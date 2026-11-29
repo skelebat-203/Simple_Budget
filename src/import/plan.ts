@@ -2,10 +2,10 @@
 // and lists the purchases, new rows and warnings. Pure: nothing is written here; the
 // confirmed plan is written by `applyImport` in one transaction.
 import type { Category } from '../storage/db'
-import { cleanDescription, dateBounds } from '../budget/validate'
+import { cleanDescription, cleanName, dateBounds } from '../budget/validate'
 import { ImportError, type Workbook } from './grid'
 import { coveredInData, detect, ignoredColumns, sourceRows, type Layout, type SheetKind, type SourceRow } from './sheets'
-import { dueDayKey, isoOf, nameKey, type MonthDay } from './cells'
+import { isoOf, nameKey, nameRank, type MonthDay } from './cells'
 
 // ---------- inputs ----------
 
@@ -21,23 +21,32 @@ export interface Snapshot {
  * A row's target as chosen in the preview: the proposal, no import, Miscellaneous, or an existing row.
  * `parentId` is for a row that needs a place (R1): it is matched by name, or created, under that
  * existing row (a top-level row or a subcategory directly under one).
+ * `add` is a row typed in the review (0017 rule 6): created under `parentId` (Income, Savings or
+ * Expenses, or a subcategory directly under one), or, with `category`, under a new or matched
+ * subcategory of that top-level row.
  */
-export type TargetChoice = 'auto' | 'skip' | 'misc' | { categoryId: number } | { parentId: number }
+export type TargetChoice = 'auto' | 'skip' | 'misc' | { categoryId: number } | { parentId: number } | AddChoice
+export interface AddChoice { add: string; parentId: number; category?: string }
 
 /** Choices made in the preview (0013 §9). Every field is optional; the plan proposes defaults. */
 export interface ImportOptions {
   year?: number
   /** Sheet indexes the user unticked. */
   excludedSheets?: number[]
-  /** Row key → target. */
+  /** Row key → target, for one sheet's row. Wins over `itemTargets` (0017 rule 5). */
   targets?: Record<string, TargetChoice>
-  /** Month (1–12) found in both a month sheet and the annual sheet → which to use (0013 §7). */
-  monthSource?: Record<number, 'month' | 'annual'>
-  /** Month (1–12) that only the annual sheet has but the app already has data for → which to use (0013 §7). */
-  annualExisting?: Record<number, 'import' | 'existing'>
-  /** Leave out rows whose item already has purchases in the same dates (0013 §6). */
-  skipDuplicates?: boolean
+  /** Item key (`PlanItem.key`) → target, for every sheet at once (0017 rule 5). */
+  itemTargets?: Record<string, TargetChoice>
+  /** Month sheet index → the month (1–12) it covers, when the guess from its headers is wrong (0017 rule 3). */
+  sheetMonths?: Record<number, number>
+  /** Sheet index → what to do when the app already has purchases in the sheet's dates; default Merge (0017 rule 9). */
+  existing?: Record<number, ExistingChoice>
 }
+
+/** Purchases the app already has in a sheet's dates: leave the sheet out, remove them first, or add to them (0017 rule 9). */
+export type ExistingChoice = 'skip' | 'overwrite' | 'merge'
+
+export interface DateRange { from: string; to: string }
 
 // ---------- outputs ----------
 
@@ -46,11 +55,48 @@ export interface PlanSheet {
   name: string
   kind: SheetKind
   included: boolean
-  /** Month sheet: its month (1–12); week and day sheets: the month of their first date. */
+  /** Month sheet: its month (1–12), the user's choice or the guess; week and day sheets: the month of their first date. */
   month?: number
+  /** Month sheet: the month guessed from its week headers. */
+  guessedMonth?: number
   from?: string
   to?: string
+  /** Annual sheet: the months it fills, those with no included month sheet (0017 rule 4). */
+  fills?: number[]
+  /** The app already has purchases in the sheet's dates (0017 rule 9). */
+  existing?: { purchases: number; ranges: DateRange[]; choice: ExistingChoice }
 }
+
+/** One item of the file, listed once for all sheets (0017 rule 5). */
+export interface PlanItem {
+  /** The item's names from the top of its sheet, as matching keys ("expenses/incidentals/coffee"). */
+  key: string
+  name: string
+  /** Keys of its rows, in sheet order. */
+  rows: string[]
+  sheets: number[]
+  purchases: number
+  total: number
+  /** Where its rows go; more than one when sheets differ. */
+  paths: string[]
+  /** How the first placed row was placed; 'need' while a row still needs a place. */
+  how: TargetHow | 'need'
+  /** The first placed row matched a row whose name is close, not the same (0017 checks 7b, 10, 11). */
+  close?: CloseKind
+  needsPlace?: true
+}
+
+/** Why a row matched a row with another name: a spelling one or two letters off, or the plural or singular. */
+export type CloseKind = 'spelling' | 'plural'
+
+/** Kinds of things to check, grouped in the review (0017 Q8). `loss` kinds lose data and stay in view. */
+export type CheckKind = 'newIncidentals' | 'sameName' | 'sheetName' | 'outsideDates' | 'unnamed' | 'badTime' | 'overlap' | 'keepsEstimate' | 'toMisc'
+export interface PlanCheck { kind: CheckKind; lines: string[]; loss?: true }
+const LOSS_KINDS = new Set<CheckKind>(['outsideDates', 'unnamed'])
+const CHECK_ORDER: CheckKind[] = ['outsideDates', 'unnamed', 'newIncidentals', 'sameName', 'sheetName', 'overlap', 'toMisc', 'keepsEstimate', 'badTime']
+
+/** A cell with something in it that is not imported (0017 check 16). */
+export interface NotImported { sheet: string; cell: string; reason: 'Error value' | 'Not an amount' }
 
 export type TargetHow = 'match' | 'new' | 'misc' | 'description' | 'chosen'
 
@@ -64,7 +110,7 @@ export interface PlanRow {
   level: number
   /** total: a row with rows under it (a subcategory); computed: Net Income; item: takes amounts. */
   role: 'total' | 'computed' | 'item'
-  target?: { categoryId: number; path: string; how: TargetHow; isNew: boolean }
+  target?: { categoryId: number; path: string; how: TargetHow; isNew: boolean; close?: CloseKind }
   /** Why nothing from this row is imported. */
   skipped?: string
   /** A top-level row the app doesn't know: the user chooses where it goes (R1). */
@@ -72,7 +118,8 @@ export interface PlanRow {
   purchases: number
   total: number
   estimate?: number
-  duplicates?: number
+  /** Its item (`PlanItem.key`), for item rows and rows that need a place. */
+  item?: string
   warnings: string[]
 }
 
@@ -107,8 +154,16 @@ export interface ImportPlan {
   select: number[]
   /** Existing rows that gain their first child: their purchases and estimate move to the new Miscellaneous child (0007 §2.1). */
   moves: { from: number; to: number; path: string }[]
-  conflicts: { month: number; source: 'month' | 'annual' }[]
-  annualExisting: { month: number; existing: number; choice: 'import' | 'existing' }[]
+  /** Dates whose existing purchases `applyImport` removes first (sheets set to Overwrite, rule 9). */
+  overwrite: DateRange[]
+  /** Each item once, for the bulk choices (rule 5). */
+  items: PlanItem[]
+  /** Cells not imported, sorted by sheet, then cell (check 16). */
+  notImported: NotImported[]
+  /** The things to check, grouped by kind, data-loss kinds first (Q8). */
+  checks: PlanCheck[]
+  /** Names the clean-up changed (0017 §5), with how many rows each covers; `existing`: it now matches a row the app has. */
+  cleaned: { from: string; to: string; rows: number; existing: boolean }[]
   ignoredColumns: { sheet: string; column: string; header: string }[]
   /** Keys of rows that need a place and have none yet (R1); `applyImport` refuses until it is empty. */
   unplaced: string[]
@@ -116,7 +171,8 @@ export interface ImportPlan {
   warnings: string[]
   /** ODS: empty covered cells in the amount area of budget sheets, which may be values lost on save; `cells` is 0 when none. */
   lostValues: { cells: number; sheets: string[] }
-  summary: { purchases: number; total: number; newCategories: number; undated: number }
+  /** `byRoot`: the amounts per top-level row (Income, Taxes, Savings, Expenses), shown apart, never added together (human, 2026-11-29). */
+  summary: { purchases: number; total: number; newCategories: number; undated: number; byRoot: { name: string; total: number }[] }
 }
 
 // ---------- the planned tree ----------
@@ -145,6 +201,9 @@ const ROOTS: { name: string; color: string; computed?: true }[] = [
   { name: 'Expenses', color: 'orange', computed: true },
 ]
 const MISC = 'Miscellaneous'
+/** Matching keys of the annual sheet's Misc row and its Misc. Breakdown heading ("Misc" is expanded like a typed name). */
+const MISC_KEY = nameKey(MISC)
+const MISC_BREAKDOWN = nameKey(`${MISC} Breakdown`)
 
 class Tree {
   nodes = new Map<number, PNode>()
@@ -175,11 +234,31 @@ class Tree {
   root(id: number) { let n = this.get(id); while (n.parentId != null) n = this.get(n.parentId); return n }
   path(id: number): string { const n = this.get(id); return n.parentId == null ? n.name : `${this.path(n.parentId)} › ${n.name}` }
 
-  /** Child by name: exact key first, then without a due-day note (R3). */
+  /** Child by name, ignoring case, accents, spaces, punctuation and brackets (0017 §5). */
   find(parentId: number | null, name: string): PNode | undefined {
     const kids = this.kids(parentId)
     const k = nameKey(name)
-    return kids.find(c => nameKey(c.name) === k) ?? kids.find(c => dueDayKey(c.name) === dueDayKey(name) && dueDayKey(name) !== '')
+    return kids.find(c => nameKey(c.name) === k)
+  }
+
+  /**
+   * Child by name, else one whose name is close (0017 checks 7b, 10, 11; human 2026-11-29: the
+   * close match is chosen for "Goes to" and the user changes it if it's wrong): the plural or
+   * singular, then the one spelling within the allowed distance. Two equally close rows: no guess.
+   */
+  findClose(parentId: number | null, name: string): { node: PNode; close?: CloseKind } | undefined {
+    const exact = this.find(parentId, name)
+    if (exact) return { node: exact }
+    const k = nameKey(name)
+    const kids = this.kids(parentId).map(c => ({ c, k: nameKey(c.name) }))
+    const plural = kids.filter(x => isPlural(x.k, k) || isPlural(k, x.k))
+    if (plural.length === 1) return { node: plural[0].c, close: 'plural' }
+    const max = fuzzyMax(k.length)
+    if (!max) return undefined
+    const near = kids.map(x => ({ ...x, d: Math.abs(x.k.length - k.length) <= max ? distance(x.k, k) : max + 1 })).filter(x => x.d <= max)
+    const best = Math.min(...near.map(x => x.d))
+    const top = near.filter(x => x.d === best)
+    return top.length === 1 ? { node: top[0].c, close: 'spelling' } : undefined
   }
 
   add(name: string, parentId: number | null, color?: string, computed?: true): PNode {
@@ -195,7 +274,17 @@ class Tree {
     return n
   }
 
-  findOrAdd(parentId: number | null, name: string): PNode { return this.find(parentId, name) ?? this.add(name, parentId) }
+  /** The existing child, else the one added earlier (renamed to the better spelling of the two), else a new one. */
+  findOrAdd(parentId: number | null, name: string): PNode {
+    const found = this.find(parentId, name)
+    if (!found) return this.add(name, parentId)
+    if (!found.existing && nameRank(name) > nameRank(found.name)) {
+      found.name = name
+      const made = this.created.find(c => c.id === found.id)
+      if (made) made.name = name
+    }
+    return found
+  }
 
   /** A known top-level row, created with its seed color when missing. */
   rootNamed(name: string): PNode {
@@ -279,8 +368,10 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
   // Sheets and their months.
   const sheets: PlanSheet[] = wb.sheets.map((s, index) => {
     const l = layouts[index]
-    const month = l.kind === 'day' ? Number(l.day!.date.slice(5, 7)) : l.kind === 'month' || l.kind === 'week' ? sheetMonthOf(l) : undefined
-    return { index, name: s.name, kind: l.kind, included: l.kind !== 'skipped' && !excluded.has(index), month }
+    const guess = l.kind === 'day' ? Number(l.day!.date.slice(5, 7)) : l.kind === 'month' || l.kind === 'week' ? sheetMonthOf(l) : undefined
+    const chosen = opts.sheetMonths?.[index]
+    const month = l.kind === 'month' && chosen && Number.isInteger(chosen) && chosen >= 1 && chosen <= 12 ? chosen : guess
+    return { index, name: s.name, kind: l.kind, included: l.kind !== 'skipped' && !excluded.has(index), month, ...(l.kind === 'month' ? { guessedMonth: guess } : {}) }
   })
   // Default year: the current year (Q1, changed 2026-11-11). Day sheets keep the year in their date.
   const defYear = snap.today.getFullYear()
@@ -297,27 +388,28 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
     } else if (l.kind === 'day') s.from = s.to = l.day!.date
   }
 
-  // A month in both a month sheet and the annual sheet: the user picks one (0013 §7).
+  // The annual sheet fills only the months with no included month sheet (0017 rule 4).
   const annual = sheets.find(s => s.included && s.kind === 'annual')
-  const monthSheets = new Map<number, PlanSheet[]>()
-  for (const s of sheets) if (s.included && s.kind === 'month') monthSheets.set(s.month!, [...(monthSheets.get(s.month!) ?? []), s])
-  const conflicts: ImportPlan['conflicts'] = []
-  if (annual) for (const m of [...monthSheets.keys()].sort((a, b) => a - b)) conflicts.push({ month: m, source: opts.monthSource?.[m] ?? 'month' })
-  for (const c of conflicts) if (c.source === 'annual') for (const s of monthSheets.get(c.month)!) s.included = false
+  const haveMonth = new Set(sheets.filter(s => s.included && s.kind === 'month').map(s => s.month!))
   const annualMonths = new Set<number>()
-  const annualExisting: ImportPlan['annualExisting'] = []
   if (annual) {
-    for (let m = 1; m <= 12; m++) {
-      if (conflicts.some(c => c.month === m && c.source === 'month')) continue
-      const from = isoOf(year, m, 1)!, to = monthEnd(year, m)
-      const existing = snap.purchases.filter(p => p.date >= from && p.date <= to).length
-      if (existing) {
-        const choice = opts.annualExisting?.[m] ?? 'existing'
-        annualExisting.push({ month: m, existing, choice })
-        if (choice === 'existing') continue
-      }
-      annualMonths.add(m)
-    }
+    for (let m = 1; m <= 12; m++) if (!haveMonth.has(m)) annualMonths.add(m)
+    annual.fills = [...annualMonths]
+  }
+
+  // Purchases the app already has in each sheet's dates, and the choice for them (0017 rule 9).
+  const overwrite: DateRange[] = []
+  for (const s of sheets) {
+    if (!s.included) continue
+    const ranges: DateRange[] = s.kind === 'annual'
+      ? [...annualMonths].map(m => ({ from: isoOf(year, m, 1)!, to: monthEnd(year, m) }))
+      : s.from && s.to ? [{ from: s.from, to: s.to }] : []
+    const n = snap.purchases.filter(p => ranges.some(g => p.date >= g.from && p.date <= g.to)).length
+    if (!n) continue
+    const c = opts.existing?.[s.index]
+    const choice: ExistingChoice = c === 'skip' || c === 'overwrite' ? c : 'merge'
+    s.existing = { purchases: n, ranges, choice }
+    if (choice === 'overwrite') overwrite.push(...ranges)
   }
 
   const tree = new Tree(snap.categories, snap.purchases)
@@ -327,55 +419,85 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
   const ignored: ImportPlan['ignoredColumns'] = []
   const unplaced: string[] = []
 
-  // Incidentals rows that are items, not one-off purchases (Q2): existing items, and rows with an estimate in any sheet.
-  const incidentalItems = new Set<string>()
+  // Things to check, grouped by kind (0017 Q8); a row warning also stays on its row.
+  const checkLines = new Map<CheckKind, string[]>()
+  const addCheck = (kind: CheckKind, line: string) => checkLines.set(kind, [...(checkLines.get(kind) ?? []), line])
+  const warn = (row: PlanRow, kind: CheckKind, text: string) => { row.warnings.push(text); addCheck(kind, `${row.sheet.trim()}, ${row.name}: ${text}`) }
+  const notImported: NotImported[] = []
+  // A row's item: its names from the top of the sheet, so one choice covers it in every sheet (rule 5).
+  const itemKey = (r: SourceRow): string => (r.parent ? `${itemKey(r.parent)}/${r.nameKey}` : r.nameKey)
+  const itemInfo = new Map<string, { name: string; level: number }>()
+  const choiceFor = (r: SourceRow, key = itemKey(r)): TargetChoice | undefined => opts.targets?.[r.key] ?? opts.itemTargets?.[key]
+  /** The row an `add` choice names, found or created; undefined when the choice doesn't fit the tree. */
+  const added = (choice: TargetChoice | undefined): PNode | undefined => {
+    if (typeof choice !== 'object' || !('add' in choice)) return undefined
+    const at = tree.nodes.get(choice.parentId)
+    const name = cleanName(choice.add), category = cleanName(choice.category ?? '')
+    if (!at || !name || at.computed && at.parentId != null) return undefined
+    if (category) return at.parentId == null ? tree.findOrAdd(tree.findOrAdd(at.id, category).id, name) : undefined
+    return tree.depth(at.id) < 2 ? tree.findOrAdd(at.id, name) : undefined
+  }
+  /** The row's own amounts or estimate, before any choice. */
+  const hasAmount = (r: SourceRow) => r.acts.some(a => a.amount.kind === 'value') || r.dayAmount?.amount.kind === 'value' || r.est?.kind === 'value'
+  /** Node each placed row landed on before any move to Miscellaneous, for the name report. */
+  const landed = new Map<string, PNode>()
+
   const parsed = sheets.map(s => (s.kind === 'skipped' ? undefined : sourceRows(wb.sheets[s.index], layouts[s.index], s.index)))
   for (const s of sheets) {
-    if (!s.included || (s.kind !== 'month' && s.kind !== 'week')) continue
-    for (const r of parsed[s.index]!.rows) {
-      if (r.parent?.nameKey === 'incidentals' && !r.children.length && r.est?.kind === 'value') incidentalItems.add(r.nameKey)
-    }
-  }
-
-  for (const s of sheets) {
-    if (!s.included) continue
+    if (!s.included || s.existing?.choice === 'skip') continue
     const layout = layouts[s.index]
     const { rows: src, unnamed } = parsed[s.index]!
     for (const c of ignoredColumns(wb.sheets[s.index], layout)) ignored.push({ sheet: s.name, ...c })
-    if (unnamed.length) warnings.push(`${s.name}: row${unnamed.length > 1 ? 's' : ''} ${unnamed.join(', ')} ${unnamed.length > 1 ? 'have' : 'has'} amounts but no name, so ${unnamed.length > 1 ? 'they were' : 'it was'} skipped.`)
+    if (unnamed.length) {
+      const w = `${s.name}: row${unnamed.length > 1 ? 's' : ''} ${unnamed.join(', ')} ${unnamed.length > 1 ? 'have' : 'has'} amounts but no name, so ${unnamed.length > 1 ? 'they were' : 'it was'} skipped.`
+      warnings.push(w)
+      addCheck('unnamed', w)
+    }
     const nodeOf = new Map<SourceRow, PNode>()
     let inBreakdown = false
 
     src.forEach((r, i) => {
       const row: PlanRow = { key: r.key, sheetIndex: s.index, sheet: s.name, row: r.r + 1, name: r.raw, level: r.level, role: r.children.length ? 'total' : 'item', purchases: 0, total: 0, warnings: [] }
       rows.push(row)
-      if (r.level === 0) inBreakdown = layout.kind === 'annual' && /^misc-breakdown$/.test(r.nameKey)
+      if (r.level === 0) inBreakdown = layout.kind === 'annual' && r.nameKey === MISC_BREAKDOWN
+      const key = inBreakdown && r.level > 0 ? `expenses/incidentals/${r.nameKey}` : itemKey(r)
+      const isItem = !r.children.length || r.level === 0
+      if (isItem) { row.item = key; if (!itemInfo.has(key)) itemInfo.set(key, { name: r.name, level: r.level }) }
 
       // ----- where the row goes -----
       let node: PNode | undefined
       let how: TargetHow = 'match'
       let label: string | undefined
+      let close: CloseKind | undefined
       const parentNode = r.parent ? nodeOf.get(r.parent) : undefined
 
       if (inBreakdown) {
         if (r.level === 0) { row.role = 'total'; row.skipped = 'Heading of the Misc. Breakdown table'; return }
-        node = tree.findOrAdd(tree.findOrAdd(tree.rootNamed('Expenses').id, 'Incidentals').id, MISC)
-        how = 'misc'; label = r.name
+        // The Misc. Breakdown rows are items under Incidentals (0017 rule 10).
+        const incidentals = tree.findOrAdd(tree.rootNamed('Expenses').id, 'Incidentals')
+        const found = tree.findClose(incidentals.id, r.name)
+        node = found?.node ?? tree.add(r.name, incidentals.id)
+        if (!found) how = 'new'
+        close = found?.close
       } else if (r.level === 0) {
         const next = src.slice(i + 1).find(x => x.level === 0)
-        if (r.nameKey === 'net-income') { row.role = 'computed'; row.skipped = 'Net Income is worked out by the app'; return }
-        if (r.nameKey === 'pay' || r.nameKey === 'incidental-income') node = tree.findOrAdd(tree.rootNamed('Income').id, r.nameKey === 'pay' ? 'Pay' : 'Incidental Income')
-        else if (!r.children.length && next?.nameKey === 'incidental-income') {
+        if (r.nameKey === 'netincome') { row.role = 'computed'; row.skipped = 'Net Income is worked out by the app'; return }
+        if (r.nameKey === 'pay' || r.nameKey === 'incidentalincome') node = tree.findOrAdd(tree.rootNamed('Income').id, r.nameKey === 'pay' ? 'Pay' : 'Incidental Income')
+        else if (!r.children.length && next?.nameKey === 'incidentalincome') {
           node = tree.findOrAdd(tree.rootNamed('Income').id, 'Pay'); label = r.name
         } else {
-          node = tree.find(null, r.name)
+          const found = tree.findClose(null, r.name)
+          node = found?.node
+          close = found?.close
           if (!node) {
             // Not a top-level row the app knows: the user chooses where it goes (R1).
             row.needsPlace = true
-            const choice = opts.targets?.[r.key]
+            const choice = choiceFor(r, key)
             if (choice === 'skip') { row.skipped = 'Not imported (your choice)'; return }
-            const chosen = typeof choice === 'object' ? tree.nodes.get('categoryId' in choice ? choice.categoryId : choice.parentId) : undefined
-            if (chosen?.existing && typeof choice === 'object' && 'categoryId' in choice) { node = chosen; how = 'chosen' }
+            const chosen = typeof choice === 'object' && !('add' in choice) ? tree.nodes.get('categoryId' in choice ? choice.categoryId : choice.parentId) : undefined
+            const made = added(choice)
+            if (made) { node = made; how = 'chosen' }
+            else if (chosen?.existing && typeof choice === 'object' && 'categoryId' in choice) { node = chosen; how = 'chosen' }
             else if (chosen?.existing && tree.depth(chosen.id) < 2) {
               node = tree.findOrAdd(chosen.id, r.name); how = node.existing ? 'match' : 'new'
             } else { row.skipped = 'Needs a place: choose where it goes'; unplaced.push(r.key); return }
@@ -388,74 +510,53 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
         node = parentNode; how = 'description'; label = r.name
       } else if (r.minutes != null) {
         // Day sheet purchase row (0013 §5).
-        const match = tree.find(parentNode.id, r.name)
-        if (match) node = match
-        else if (parentNode.computed) { node = tree.add(r.name, parentNode.id); how = 'new' }
-        else { node = parentNode; how = 'description'; label = r.name }
-        if (r.minutes < 0) row.warnings.push('Its time couldn’t be read, so it has none.')
-      } else if (!r.children.length && nameKey(parentNode.name) === 'incidentals' && !tree.find(parentNode.id, r.name)?.existing && !incidentalItems.has(r.nameKey)
-        && !(layout.kind === 'annual' && r.nameKey === 'misc')) {
-        // A one-off purchase in Incidentals (Q2).
-        node = tree.findOrAdd(parentNode.id, MISC); how = 'misc'; label = r.name
+        const match = tree.findClose(parentNode.id, r.name)
+        if (match) { node = match.node; close = match.close }
+        else { node = tree.add(r.name, parentNode.id); how = 'new' }
+        if (r.minutes < 0) warn(row, 'badTime', 'Its time couldn’t be read, so it has none.')
       } else {
-        const found = tree.find(parentNode.id, r.name)
-        node = found ?? tree.add(r.name, parentNode.id)
+        const found = tree.findClose(parentNode.id, r.name)
+        node = found?.node ?? tree.add(r.name, parentNode.id)
         if (!found) how = 'new'
+        close = found?.close
       }
       if (r.children.length) {
         nodeOf.set(r, node)
-        row.target = { categoryId: node.id, path: tree.path(node.id), how, isNew: !node.existing }
+        row.target = { categoryId: node.id, path: tree.path(node.id), how, isNew: !node.existing, ...(close ? { close } : {}) }
         row.skipped = 'Has rows under it, so its amounts are totals'
-        // The sheet's own total against the rows under it.
-        const own = layout.kind === 'day' ? r.dayAmount?.amount : r.totalAct
-        const sum = r.children.reduce((t, c) => {
-          const a = layout.kind === 'day' ? c.dayAmount?.amount : c.totalAct
-          return t + (a?.kind === 'value' ? cents(a.value) : 0)
-        }, 0)
-        if (own?.kind !== 'bad' && sum !== (own?.kind === 'value' ? cents(own.value) : 0)) {
-          row.warnings.push(`The rows under it add up to ${money(sum / 100)}, but it says ${money(own?.kind === 'value' ? own.value : 0)}.`)
-        }
         return
       }
-      if (layout.kind === 'annual' && r.nameKey === 'misc' && nameKey(parentNode?.name ?? '') === 'incidentals') {
+      if (layout.kind === 'annual' && r.nameKey === MISC_KEY && nameKey(parentNode?.name ?? '') === 'incidentals') {
         row.skipped = 'The Misc. Breakdown rows are imported instead'
-        // Its month amounts against the Misc. Breakdown table.
-        const start = src.findIndex(x => x.level === 0 && x.nameKey === 'misc-breakdown')
-        const breakdown = start < 0 ? [] : src.slice(start + 1).filter(x => x.level > 0)
-        const off = layout.columns.flatMap((col, ci) => {
-          if (!annualMonths.has(col.from.month)) return []
-          const a = r.acts[ci].amount
-          const stated = a.kind === 'value' ? cents(a.value) : 0
-          const sum = breakdown.reduce((t, b) => t + (b.acts[ci].amount.kind === 'value' ? cents((b.acts[ci].amount as { value: number }).value) : 0), 0)
-          return sum === stated ? [] : [`${monthName(col.from.month)} ${money(sum / 100)} (Misc says ${money(stated / 100)})`]
-        })
-        if (off.length) row.warnings.push(`The Misc. Breakdown rows differ from this row: ${off.join('; ')}.`)
         return
       }
 
       // ----- the user's choice (0013 §9) -----
-      const choice = opts.targets?.[r.key] ?? 'auto'
+      if (how === 'match' || how === 'new') landed.set(r.key, node!)
+      const choice = choiceFor(r, key) ?? 'auto'
       if (choice === 'skip') { row.skipped = 'Not imported (your choice)'; return }
       if (choice === 'misc' && node) {
         const base = node.name === MISC && node.parentId != null ? tree.get(node.parentId) : how === 'description' ? node : node.parentId != null ? tree.get(node.parentId) : node
         node = tree.findOrAdd(base.id, MISC); how = 'misc'; label = r.name
       } else if (typeof choice === 'object' && 'categoryId' in choice && tree.nodes.get(choice.categoryId)?.existing) {
         node = tree.get(choice.categoryId); how = 'chosen'; label = undefined
+      } else if (added(choice)) {
+        node = added(choice); how = 'chosen'; label = undefined
       }
       if (!node) return
-      row.target = { categoryId: node.id, path: tree.path(node.id), how, isNew: !node.existing }
+      row.target = { categoryId: node.id, path: tree.path(node.id), how, isNew: !node.existing, ...(close && how === 'match' ? { close } : {}) }
 
       // ----- amounts -----
       const dated: { amount: number; date: string | undefined; note?: string; undated?: true; minutes?: number; cell: string }[] = []
-      const bad = (cell: string, text: string) => row.warnings.push(`Cell ${cell} “${text}” isn’t an amount, so it was skipped.`)
+      const bad = (cell: string, a: { error?: true }) => notImported.push({ sheet: s.name.trim(), cell, reason: a.error ? 'Error value' : 'Not an amount' })
       if (layout.kind === 'day') {
         const a = r.dayAmount!
         if (a.amount.kind === 'value') dated.push({ amount: a.amount.value, date: layout.day!.date, note: a.note, minutes: r.minutes != null && r.minutes >= 0 ? r.minutes : undefined, cell: a.cell })
-        else if (a.amount.kind === 'bad') bad(a.cell, a.amount.text)
+        else if (a.amount.kind === 'bad') bad(a.cell, a.amount)
       } else {
         layout.columns.forEach((col, ci) => {
           const a = r.acts[ci]
-          if (a.amount.kind === 'bad') { bad(a.cell, a.amount.text); return }
+          if (a.amount.kind === 'bad') { if (layout.kind !== 'annual' || annualMonths.has(col.from.month)) bad(a.cell, a.amount); return }
           if (a.amount.kind !== 'value') return
           if (layout.kind === 'annual') {
             if (!annualMonths.has(col.from.month)) return
@@ -467,16 +568,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
         })
       }
 
-      // Week totals against the Monthly / Weekly / Total column (0013 §5 Checks).
-      if (layout.kind !== 'day' && r.totalAct?.kind !== 'bad') {
-        const sum = r.acts.reduce((t, a) => t + (a.amount.kind === 'value' ? cents(a.amount.value) : 0), 0)
-        const stated = r.totalAct?.kind === 'value' ? cents(r.totalAct.value) : 0
-        if (layout.total && sum !== stated) {
-          const what = layout.kind === 'month' ? 'week' : layout.kind === 'week' ? 'day' : 'month'
-          row.warnings.push(`Its ${what} amounts add up to ${money(sum / 100)}, but its ${layout.kind === 'month' ? 'Monthly' : layout.kind === 'week' ? 'Weekly' : 'Total'} column says ${money(stated / 100)}.`)
-        }
-      }
-      if (nameKey(tree.root(node.id).name) === 'savings' && dated.some(d => d.amount < 0)) row.warnings.push('Has negative amounts. They are imported as credits.')
+      // Savings: a negative amount is money taken out, a positive one money put in (human, 2026-11-29); neither needs a warning.
 
       // A row note that starts with one of the row's amounts ("$172.50 New Glasses") belongs to that purchase only (R4).
       const lead = /^\$?\s*(-?[\d,]+\.\d{2})\b/.exec(r.note ?? '')
@@ -484,12 +576,12 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
       const rowNoteFor = (d: (typeof dated)[number]) => (owner.length === 1 ? (owner[0] === d ? r.note : undefined) : r.note)
       for (const d of dated) {
         if (!d.date || d.date < bounds.min || d.date > bounds.max) {
-          row.warnings.push(`Cell ${d.cell} has a date outside ${bounds.min.slice(0, 4)} to next year, so it was skipped.`)
+          warn(row, 'outsideDates', `Cell ${d.cell} has a date outside ${bounds.min.slice(0, 4)} to next year, so it was skipped.`)
           continue
         }
         purchases.push({
           rowKey: r.key, categoryId: node.id, amount: d.amount, date: d.date,
-          description: describe(label, d.note ?? rowNoteFor(d)),
+          description: describe(label, r.due && `Due date? ${r.due}`, d.note ?? rowNoteFor(d)),
           ...(d.undated ? { undated: true as const } : {}), ...(d.minutes != null ? { minutes: d.minutes } : {}),
         })
       }
@@ -517,32 +609,15 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
     if (est) { estimates.delete(n.id); if (!estimates.has(misc.id)) estimates.set(misc.id, est) }
     for (const row of rows) if (row.target?.categoryId === n.id && row.role === 'item') {
       row.target = { ...row.target, categoryId: misc.id, path: tree.path(misc.id), isNew: !misc.existing }
-      row.warnings.push(`${n.name} has items, so its amounts go to ${n.name} › ${MISC}.`)
+      warn(row, 'toMisc', `${n.name} has items, so its amounts go to ${n.name} › ${MISC}.`)
     }
     // An existing row that gains its first child keeps nothing of its own (Charity has its own rule, 0009 §6).
     if (movesExisting && !n.children.some(id => tree.get(id).existing)) moves.push({ from: n.id, to: misc.id, path: tree.path(misc.id) })
   }
   for (const row of rows) if (row.target) row.target.path = tree.path(row.target.categoryId)
 
-  // ----- already imported (0013 §6) -----
   const sheetOf = new Map(sheets.map(s => [s.index, s]))
-  const keep = new Set<string>()
-  for (const row of rows) {
-    if (row.role !== 'item' || !row.target || row.target.categoryId < 0) continue
-    const s = sheetOf.get(row.sheetIndex)!
-    const mine = purchases.filter(p => p.rowKey === row.key)
-    if (!mine.length) continue
-    const ranges = s.kind === 'annual'
-      ? [...new Set(mine.map(p => p.date.slice(0, 7)))].map(ym => ({ from: `${ym}-01`, to: monthEnd(Number(ym.slice(0, 4)), Number(ym.slice(5, 7))) }))
-      : [{ from: s.from!, to: s.to! }]
-    const id = row.target.categoryId
-    const n = snap.purchases.filter(p => p.categoryId === id && ranges.some(g => p.date >= g.from && p.date <= g.to)).length
-    if (!n) continue
-    row.duplicates = n
-    row.warnings.push(`${row.target.path} already has ${n} purchase${n > 1 ? 's' : ''} in these dates.`)
-    if (opts.skipDuplicates) { keep.add(row.key); row.skipped = 'Already in the app (Skip those items)' }
-  }
-  const finalPurchases = purchases.filter(p => !keep.has(p.rowKey))
+  const finalPurchases = purchases
   for (const row of rows) {
     const mine = finalPurchases.filter(p => p.rowKey === row.key)
     row.purchases = mine.length
@@ -566,7 +641,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
         if (noted.has(key)) continue
         noted.add(key)
         const row = rowOf.get(x.rowKey)
-        row?.warnings.push(`${other.name.trim()} also has ${row.target?.path ?? 'this row'} purchases in these dates. Importing both may count them twice.`)
+        if (row) warn(row, 'overlap', `${other.name.trim()} also has ${row.target?.path ?? 'this row'} purchases in these dates. Importing both may count them twice.`)
       }
     }
   }
@@ -590,21 +665,104 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
   const estimateList = [...estimates].filter(([id]) => id < 0 || !tree.get(id).hasEstimate).map(([categoryId, e]) => ({ categoryId, estimate: e.estimate, frequency: e.frequency }))
   for (const [id, e] of estimates) {
     if (id > 0 && tree.get(id).hasEstimate) {
-      for (const row of rows) if (row.target?.categoryId === id && row.estimate != null) row.warnings.push(`${tree.get(id).name} keeps its estimate; the sheet’s ${money(e.estimate)} isn’t used.`)
+      for (const row of rows) if (row.target?.categoryId === id && row.estimate != null) warn(row, 'keepsEstimate', `${tree.get(id).name} keeps its estimate; the sheet’s ${money(e.estimate)} isn’t used.`)
     }
   }
 
+  // ----- the report: items, names, checks (0017 §5, rule 5, Q8) -----
+  const rowsOf = new Map<string, PlanRow[]>()
+  const srcOf = new Map(parsed.flatMap(x => x?.rows ?? []).map(r => [r.key, r]))
+  for (const row of rows) if (row.item) rowsOf.set(row.item, [...(rowsOf.get(row.item) ?? []), row])
+  const items: PlanItem[] = []
+  for (const [key, list] of rowsOf) {
+    const need = list.some(r => r.needsPlace)
+    if (!need && !list.some(r => srcOf.get(r.key) && hasAmount(srcOf.get(r.key)!))) continue
+    if (!need && list.every(r => r.role !== 'item')) continue
+    const placed = list.find(r => r.target)
+    items.push({
+      key, name: itemInfo.get(key)!.name, rows: list.map(r => r.key), sheets: [...new Set(list.map(r => r.sheetIndex))],
+      purchases: list.reduce((n, r) => n + r.purchases, 0), total: list.reduce((t, r) => t + cents(r.total), 0) / 100,
+      paths: [...new Set(list.flatMap(r => (r.target && r.role === 'item' ? [r.target.path] : [])))],
+      how: list.some(r => r.needsPlace && unplaced.includes(r.key)) ? 'need' : placed?.target?.how ?? 'match', ...(need ? { needsPlace: true as const } : {}),
+      ...(placed?.target?.close ? { close: placed.target.close } : {}),
+    })
+  }
+
+  // Names the clean-up changed, counted per row (the name kept is the row's: existing, then imported).
+  const cleanedMap = new Map<string, { from: string; to: string; rows: number; existing: boolean }>()
+  for (const [rowKey, n] of landed) {
+    const from = cleanName(srcOf.get(rowKey)!.raw)
+    if (from === n.name) continue
+    const k = `${from}\u0000${n.name}`
+    const c = cleanedMap.get(k) ?? { from, to: n.name, rows: 0, existing: n.existing }
+    c.rows++
+    cleanedMap.set(k, c)
+  }
+  const cleaned = [...cleanedMap.values()].sort((a, b) => b.rows - a.rows || a.from.localeCompare(b.from))
+
+  // New items under Incidentals (rule 10), and one name under two parents (check 13).
+  const usedNodes = new Set(finalPurchases.map(p => p.categoryId))
+  const placedNodes = [...new Set([...landed.values()].filter(n => usedNodes.has(n.id)))]
+  for (const name of new Set(placedNodes.filter(n => !n.existing && n.parentId != null && nameKey(tree.get(n.parentId).name) === 'incidentals').map(n => n.name))) addCheck('newIncidentals', name)
+  const parentsOf = new Map<string, { name: string; parents: Set<string> }>()
+  for (const n of placedNodes) {
+    if (n.parentId == null) continue
+    const e = parentsOf.get(nameKey(n.name)) ?? { name: n.name, parents: new Set<string>() }
+    e.parents.add(tree.get(n.parentId).name)
+    parentsOf.set(nameKey(n.name), e)
+  }
+  for (const e of parentsOf.values()) if (e.parents.size > 1) addCheck('sameName', `${e.name}: under ${[...e.parents].join(' and ')}`)
+  // A sheet named for one month whose headers are another (check 18).
+  for (const s of sheets) {
+    if (!s.included || s.kind !== 'month') continue
+    const named = MONTH_NAMES.findIndex(m => new RegExp(`^${m.slice(0, 3)}[a-z]*\\.?(\\s|$|\\d)`, 'i').test(s.name.trim())) + 1
+    if (named && named !== s.guessedMonth) addCheck('sheetName', `“${s.name.trim()}” has ${monthName(s.guessedMonth!)} dates`)
+  }
+  const checks: PlanCheck[] = CHECK_ORDER.flatMap(kind => {
+    const lines = checkLines.get(kind)
+    return lines?.length ? [{ kind, lines, ...(LOSS_KINDS.has(kind) ? { loss: true as const } : {}) }] : []
+  })
+  notImported.sort((a, b) => a.sheet.localeCompare(b.sheet, undefined, { numeric: true }) || cellOrder(a.cell, b.cell))
+
   const total = finalPurchases.reduce((t, p) => t + cents(p.amount), 0) / 100
+  const rootCents = new Map<number, number>()
+  for (const p of finalPurchases) { const r = tree.root(p.categoryId).id; rootCents.set(r, (rootCents.get(r) ?? 0) + cents(p.amount)) }
+  const byRoot = tree.roots.filter(id => rootCents.has(id)).map(id => ({ name: tree.get(id).name, total: rootCents.get(id)! / 100 }))
   const lost = wb.sheets.map((s, i) => ({ name: s.name.trim(), n: coveredInData(s, layouts[i]) })).filter(x => x.n > 0)
   return {
     format: wb.format, sheets, year, defaultYear: defYear,
     needsYear: sheets.some(s => s.included && s.kind !== 'day'),
     rows, newCategories, purchases: finalPurchases, estimates: estimateList, select, moves,
-    conflicts, annualExisting, ignoredColumns: ignored, unplaced, warnings,
+    overwrite, items, notImported, checks, cleaned, ignoredColumns: ignored, unplaced, warnings,
     lostValues: { cells: lost.reduce((t, x) => t + x.n, 0), sheets: lost.map(x => x.name) },
-    summary: { purchases: finalPurchases.length, total, newCategories: newCategories.length, undated: finalPurchases.filter(p => p.undated).length },
+    summary: { purchases: finalPurchases.length, total, newCategories: newCategories.length, undated: finalPurchases.filter(p => p.undated).length, byRoot },
   }
 }
 
 /** "September" for 9; for preview labels. */
 export const monthName = (m: number) => MONTH_NAMES[m - 1]
+
+/** Spreadsheet cell order: column letters, then row number ("B9" before "B10" before "AA1"). */
+function cellOrder(a: string, b: string): number {
+  const [, ca, ra] = /^([A-Z]+)(\d+)$/.exec(a) ?? ['', a, '0']
+  const [, cb, rb] = /^([A-Z]+)(\d+)$/.exec(b) ?? ['', b, '0']
+  return ca.length - cb.length || ca.localeCompare(cb) || Number(ra) - Number(rb)
+}
+
+/** Whether key `b` is the plural of `a`: +s, +es, or y → ies. */
+const isPlural = (a: string, b: string) => b === `${a}s` || b === `${a}es` || (a.endsWith('y') && b === `${a.slice(0, -1)}ies`)
+
+/** Allowed edit distance for a close spelling by name length (0017 Q11): none up to 3 letters, 1 up to 7, then 2. */
+const FUZZY_SHORT = 3, FUZZY_MEDIUM = 7
+const fuzzyMax = (length: number) => (length <= FUZZY_SHORT ? 0 : length <= FUZZY_MEDIUM ? 1 : 2)
+
+/** Levenshtein distance between two keys. */
+function distance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    prev = cur
+  }
+  return prev[b.length]
+}

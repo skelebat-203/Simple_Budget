@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.8.2",
+      "changes": [
+        "Import shows fewer warnings, grouped by kind.",
+        "Import fixes common typos and short forms in names.",
+        "Close names, like a plural, go to the row you already have.",
+        "Choose where each item goes once, for all sheets.",
+        "Add a new row or category while you review an import.",
+        "Skip, replace or add to data you already have.",
+        "Set the month of a sheet if the app guessed wrong.",
+        "A list shows the cells that were not imported.",
+        "Import shows Income, Taxes, Savings and Expenses apart.",
+        "Windows fill the screen on phones."
+      ]
+    },
+    {
       "version": "0.8.1",
       "changes": [
         "Click outside a window to close it.",

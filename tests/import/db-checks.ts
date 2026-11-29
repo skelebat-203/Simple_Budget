@@ -101,27 +101,41 @@ export async function run(check: Check) {
   const times = (await budgetItemRepo.list()).sort((a, b) => a.createdAt - b.createdAt).map(i => new Date(i.createdAt).toTimeString().slice(0, 5))
   check(times.length > 0 && times.every((t, i) => i === 0 || t >= times[i - 1]) && times.some(t => t !== '00:00'), `day sheet times kept: ${times.join(' ')}`)
 
-  // Already imported (§6) and annual-only months that already have data (§7).
+  // Sheets whose dates already have purchases (0017 rule 9): Merge by default, Do not import, or Overwrite.
   const sep = readTestFile('test_csv_4_wk_mn.csv'), ann = readTestFile('test_csv_annual.csv')
   await reset(true)
-  await applyImport(await preview('sep.csv', sep))
-  const again = await preview('sep.csv', sep), kept = await preview('sep.csv', sep, { skipDuplicates: true })
-  const dupRows = again.rows.filter(r => r.duplicates).length
-  check(dupRows > 0 && kept.summary.purchases < again.summary.purchases, `second import warns on ${dupRows} rows; Skip those items keeps ${kept.summary.purchases} of ${again.summary.purchases}`)
-  const annual = await preview('annual.csv', ann), annualImport = await preview('annual.csv', ann, { annualExisting: { 9: 'import' } })
+  const first = await preview('sep.csv', sep)
+  await applyImport(first)
+  const again = await preview('sep.csv', sep), left = await preview('sep.csv', sep, { existing: { 0: 'skip' } }), over = await preview('sep.csv', sep, { existing: { 0: 'overwrite' } })
+  const ex = again.sheets[0].existing
+  check(ex?.purchases === first.summary.purchases && ex.choice === 'merge' && again.summary.purchases === first.summary.purchases && again.overwrite.length === 0,
+    `second import: the sheet shows ${ex?.purchases} existing purchases; Merge (the default) adds all ${again.summary.purchases}`)
+  check(left.summary.purchases === 0 && left.sheets[0].existing?.choice === 'skip', 'Do not import leaves the sheet out')
+  check(over.summary.purchases === first.summary.purchases && over.overwrite.length === 1 && over.overwrite[0].from === first.sheets[0].from && over.overwrite[0].to === first.sheets[0].to, 'Overwrite lists the sheet’s dates to clear')
+  // Overwrite: the sheet's dates are cleared and imported once; a purchase outside them stays.
+  const anyCat = (await categoryRepo.list()).find(c => c.parentId != null)!
+  await budgetItemRepo.add({ categoryId: anyCat.id!, amount: 1.23, date: '2020-01-02' })
+  const done = await applyImport(await preview('sep.csv', sep, { existing: { 0: 'overwrite' } }))
+  const after = await budgetItemRepo.list()
+  check(done.removed === first.summary.purchases && after.length === first.summary.purchases + 1 && after.some(i => i.date === '2020-01-02'),
+    `Overwrite removed ${done.removed} purchases in the sheet’s dates and kept the one outside them (${after.length} now)`)
+  const annual = await preview('annual.csv', ann), annualLeft = await preview('annual.csv', ann, { existing: { 0: 'skip' } })
   const inSep = (p: typeof annual) => p.purchases.filter(x => x.date.slice(5, 7) === '09').length
-  check(annual.annualExisting.length === 1 && annual.annualExisting[0].month === 9 && inSep(annual) === 0 && inSep(annualImport) > 0, 'annual-only month with data: asks; default keeps the existing data')
+  check(!!annual.sheets[0].existing && inSep(annual) > 0 && annualLeft.summary.purchases === 0, 'annual sheet over existing data: Merge by default; Do not import leaves it out')
 
-  // Month sheets and the annual sheet in one workbook (Q7).
+  // Month sheets and the annual sheet in one workbook (0017 rules 3 and 4).
   const wb = readTestFile('test_xlsx_import_data.xlsx')
   await reset(true)
   const def = await preview('wb.xlsx', wb)
   const annualIdx = def.sheets.find(s => s.kind === 'annual')!.index, sepIdx = def.sheets.find(s => s.kind === 'month' && s.month === 9)!.index
-  const swapped = await preview('wb.xlsx', wb, { monthSource: { 9: 'annual' }, excludedSheets: [0] })
+  const months = new Set(def.sheets.filter(s => s.kind === 'month').map(s => s.month))
   const from = (p: typeof def, i: number) => p.purchases.filter(x => x.rowKey.startsWith(`${i}:`))
-  check(def.conflicts.length > 0 && from(def, annualIdx).length === 0 && from(swapped, annualIdx).some(x => x.date.slice(5, 7) === '09')
-    && from(swapped, sepIdx).length === 0 && from(swapped, 0).length === 0,
-  `month vs annual: ${def.conflicts.length} months flagged; choosing annual for Sep swaps the source; an unticked sheet imports nothing`)
+  const noSep = await preview('wb.xlsx', wb, { excludedSheets: [sepIdx] }), aug = await preview('wb.xlsx', wb, { sheetMonths: { [sepIdx]: 8 } })
+  check(from(def, annualIdx).every(x => !months.has(Number(x.date.slice(5, 7)))) && def.sheets[annualIdx].fills!.every(m => !months.has(m))
+    && noSep.sheets[annualIdx].fills!.includes(9) && from(noSep, annualIdx).some(x => x.date.slice(5, 7) === '09') && from(noSep, sepIdx).length === 0,
+  `month vs annual: the Annual sheet fills only ${def.sheets[annualIdx].fills!.length} months with no month sheet; unticking Sep lets it fill September`)
+  check(aug.sheets[sepIdx].month === 8 && aug.sheets[sepIdx].guessedMonth === 9 && aug.sheets[annualIdx].fills!.includes(9) && !aug.sheets[annualIdx].fills!.includes(8)
+    && from(aug, sepIdx).length === from(def, sepIdx).length, 'a month sheet set to August keeps its dates; the Annual sheet then fills September, not August')
 
   // A row that still needs a place (R1) blocks the write.
   await reset(true)

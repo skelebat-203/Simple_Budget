@@ -9,7 +9,7 @@ import { buildPlan, type ImportOptions, type ImportPlan } from '../../src/import
 import { detect, sourceRows } from '../../src/import/sheets'
 import { LOST_VALUES_TITLE, lostValuesText } from '../../src/components/import/text'
 import { dateBounds, expandName } from '../../src/budget/validate'
-import { importName } from '../../src/import/cells'
+import { importName, importNameParts, nameKey, nameRank, parseAmount } from '../../src/import/cells'
 import { estimateFor, FREQUENCIES, WEEK_MONTHS } from '../../src/budget/tree'
 import { badFiles, formulaFiles, manyNotesXlsx, ods, odsDoc, odsRow, odsStr, odsTable, readTestFile, seededCategories, SHEET_YEAR, TEST_FILES, TODAY, UNKNOWN_TOP_CSV } from './fixtures'
 
@@ -48,13 +48,13 @@ function sheetTotals(file: string, wb: Workbook, p: ImportPlan, check: Check) {
   wb.sheets.forEach((s, i) => {
     const l = detect(s)
     if (l.kind === 'skipped' || !p.sheets[i].included) return
-    // Annual months that a month sheet supplies instead (Q7).
-    const fromMonthSheet = new Set(p.conflicts.filter(c => c.source === 'month').map(c => c.month))
+    // The annual sheet supplies only the months with no month sheet (0017 rule 4).
+    const fills = new Set(p.sheets[i].fills ?? [])
     let own = 0
     for (const r of sourceRows(s, l, i).rows) {
-      if (r.children.length || r.nameKey === 'net-income' || (l.kind === 'annual' && r.nameKey === 'misc')) continue
+      if (r.children.length || r.nameKey === 'netincome' || (l.kind === 'annual' && r.nameKey === 'miscellaneous')) continue
       if (l.kind === 'day') own += r.dayAmount?.amount.kind === 'value' ? cents(r.dayAmount.amount.value) : 0
-      else if (l.kind === 'annual') own += r.acts.reduce((t, a, ci) => t + (a.amount.kind === 'value' && !fromMonthSheet.has(l.columns[ci].from.month) ? cents(a.amount.value) : 0), 0)
+      else if (l.kind === 'annual') own += r.acts.reduce((t, a, ci) => t + (a.amount.kind === 'value' && fills.has(l.columns[ci].from.month) ? cents(a.amount.value) : 0), 0)
       else own += r.totalAct?.kind === 'value' ? cents(r.totalAct.value) : 0
     }
     const got = p.purchases.filter(x => x.rowKey.startsWith(`${i}:`)).reduce((t, x) => t + cents(x.amount), 0)
@@ -78,12 +78,12 @@ async function weekDayChecks(check: Check, seeded: Category[], wbX: Workbook) {
   check(week.purchases.every(p => !('minutes' in p)), 'week sheet: purchases have no time')
   check(plan(weekCsv, seeded, { year: 2024 }).purchases.every(p => p.date.startsWith('2024-')), 'week sheet: the year comes from the preview')
 
-  // Day sheet: the date and times come from the file; a row that matches no item describes a purchase on the row above.
+  // Day sheet: the date and times come from the file; a row that matches no item becomes a new item under the row above (0017 Q9 d).
   check(day.purchases.length === 5 && day.purchases.every(p => p.date === `${SHEET_YEAR}-09-12` && !p.undated && p.minutes != null), 'day sheet: five purchases on its own date, each with a time and none marked undated')
   check(day.summary.total === 65.49, `day sheet: total is the sheet’s own ${day.summary.total}`)
-  const bakery = day.purchases.find(p => p.description === 'Bakery')
-  check(!!bakery && pathOf(day, bakery) === 'Expenses › Groceries' && bakery.amount === 12.25, 'day sheet: a row that matches no item is a description on the Groceries row')
-  check(day.purchases.some(p => p.description === 'Weekly shop' && p.amount === 61.5) && day.purchases.some(p => p.amount === -32), 'day sheet: row names kept as descriptions; the negative row is a credit')
+  const pathAt = (amount: number) => { const x = day.purchases.find(q => q.amount === amount); return x && pathOf(day, x) }
+  check(pathAt(12.25) === 'Expenses › Groceries › Bakery' && !day.purchases.find(q => q.amount === 12.25)?.description, 'day sheet: a row that matches no item is a new item under Groceries, with no description')
+  check(pathAt(61.5) === 'Expenses › Groceries › Weekly shop' && day.purchases.some(p => p.amount === -32), 'day sheet: Weekly shop is a new item; the negative row is a credit')
 
   // The sample Week and Day sheets share no row and day, so importing both warns about nothing.
   const both = (dayFix: (csv: string) => string, weekBook: Workbook = weekCsv): Workbook => ({
@@ -95,8 +95,8 @@ async function weekDayChecks(check: Check, seeded: Category[], wbX: Workbook) {
 
   // A Day sheet moved onto a day the Week sheet also has: both sheets' rows for the shared items warn; others don't.
   const same = twice(plan(both(c => c.replace('09/12/2023', '09/11/2023')), seeded))
-  check(same.filter(n => n === 'Coffee Shops').length === 2 && same.includes('Weekly shop') && same.includes('Bakery') && same.includes('Groceries'),
-    `week and day sheets on one day: each shared row warns in both sheets (${same.join(', ')})`)
+  check(same.length === 2 && same.every(n => n === 'Coffee Shops'),
+    `week and day sheets on one day: only the shared row warns, in both sheets (${same.join(', ')})`)
   check(!same.some(n => /Pet Stuff|Shoes|Gas|Eat Food Out/.test(n)), 'rows with nothing on that day in the other sheet do not warn')
   const text = plan(both(c => c.replace('09/12/2023', '09/11/2023')), seeded).rows.flatMap(r => r.warnings).find(w => w.includes('may count them twice')) ?? ''
   check(/^test_csv_(week|day)\.csv also has .+ purchases in these dates\./.test(text), `the warning names the other sheet and the row (“${text}”)`)
@@ -231,9 +231,9 @@ export async function run(check: Check) {
   const ff = formulaFiles()
   const fx = plan(await read('formulas.xlsx', ff['formulas.xlsx']), seeded)
   check(fx.purchases.length === 1 && fx.purchases[0].amount === 5, 'a formula imports its stored value, never its result; formula text is skipped')
-  check(fx.rows.some(r => r.warnings.some(w => w.includes('=1+2'))), 'formula text in an amount cell is reported')
+  check(fx.notImported.some(c => c.reason === 'Not an amount'), 'formula text in an amount cell is listed as not imported')
   const fo = plan(await read('formulas.ods', ff['formulas.ods']), seeded)
-  check(fo.purchases.length === 1 && fo.purchases[0].amount === 5 && fo.rows.some(r => r.warnings.some(w => w.includes('=1+2'))), 'ODS formula imports its stored value only; formula text is reported')
+  check(fo.purchases.length === 1 && fo.purchases[0].amount === 5 && fo.notImported.some(c => c.reason === 'Not an amount'), 'ODS formula imports its stored value only; formula text is listed as not imported')
 
   // Lost values under merges (ODS): file-level warning in the review.
   const lostO = plan(wbO, seeded).lostValues
@@ -255,7 +255,47 @@ export async function run(check: Check) {
   check(lostValuesText(lostO.cells, lostO.sheets) === `This .ods file has ${ODS_LOST_IN_DATA} cells that look empty because of merged cells. Sheets: Jan, Feb, Mar and 9 more. LibreOffice can drop values under merges when it saves. Totals may be too low. Check the totals below, or save the file as .xlsx and import that.`
     && lostValuesText(1, ['Sep']).startsWith('This .ods file has 1 cell that looks empty because of merged cells. Sheet: Sep. ') && LOST_VALUES_TITLE === 'Some values may be missing', 'lost-values warning text')
   const fc = plan(await read('formula.csv', ff['formula.csv']), seeded)
-  check(fc.purchases.every(x => typeof x.amount === 'number') && fc.rows.some(r => r.warnings.some(w => w.includes('+5'))), 'CSV formula text is skipped with a warning')
+  check(fc.purchases.every(x => typeof x.amount === 'number') && fc.notImported.length > 0 && fc.rows.every(r => r.warnings.every(w => !w.includes('+5'))), 'CSV formula text is listed as not imported, with no row warning')
+  // The 0017 report on a small messy file: items once for all sheets, bulk and per-sheet choices, grouped checks, cleaned names, close matches.
+  const messy = (head: string, weeks: [string, string]) => [`${head},,,,${weeks[0]},,${weeks[1]},,Monthly,`, ',,,,Est.,Act.,Est.,Act.,Est,Act.',
+    'Expenses,,,,,,,,,', ',Incidentals,,,,,,,,', ',,Apple pie,,,$5.00,,,,', ',,Cofee Shops,,,$3.00,,,,', ',,Snack,,,$2.00,,,,', ',,Zero,,,$0.00,,,,', ',,Hair Cuts,,,$20.00,,,,', ',,Hair Cuts,,,,,$5.00,,',
+    ',,Gen. Self Care,,,$7.00,,,,', ',Insurance,,,,,,,,', ',,Car (ck),,,$10.00,,,,', ',Pets,,,,,,,,', ',,Insurance,,,$4.00,,,,', ',Home,,,,,,,,', ',,Insurance,,,$6.00,,,,'].join('\n')
+  const messyBook: Workbook = { format: 'csv', sheets: [readCsv(messy('September', ['09/03 - 09/09', '09/10 - 09/16']), 'Sep'), readCsv(messy('October', ['10/01 - 10/07', '10/08 - 10/14']), 'Sept')] }
+  const mp = plan(messyBook, seeded)
+  const itemOf = (k: string) => mp.items.find(i => i.key === k)
+  const apple = itemOf('expenses/incidentals/applepie'), hair = itemOf('expenses/incidentals/haircuts')
+  check(!!apple && apple.sheets.length === 2 && apple.rows.length === 2 && apple.how === 'new' && apple.paths[0] === 'Expenses › Incidentals › Apple pie' && !itemOf('expenses/incidentals/zero'),
+    'an unknown Incidentals row is one new item for both sheets; a row with only $0.00 is not an item')
+  check(!!hair && hair.rows.length === 4 && hair.purchases === 4 && hair.how === 'match', 'the same name twice under one parent is one item, its purchases added')
+  const roots = mp.summary.byRoot
+  check(roots.map(r => r.name).join() === 'Expenses' && cents(roots[0].total) === cents(mp.summary.total), `amounts per top-level row: ${roots.map(r => `${r.name} ${r.total}`).join(', ')}`)
+  const kinds = mp.checks.map(c => c.kind)
+  check(mp.checks.find(c => c.kind === 'newIncidentals')?.lines.join() === 'Apple pie' && mp.checks.find(c => c.kind === 'sameName')?.lines.join() === 'Insurance: under Pets and Home'
+    && mp.checks.find(c => c.kind === 'sheetName')?.lines.join() === '“Sept” has October dates' && mp.rows.every(r => r.warnings.every(w => !/add up to/.test(w))), `checks are grouped by kind: ${kinds.join(', ')}`)
+  const cleanedFrom = (from: string) => mp.cleaned.find(c => c.from === from)
+  check(cleanedFrom('Gen. Self Care')?.to === 'General Self Care' && cleanedFrom('Gen. Self Care')!.rows === 2 && cleanedFrom('Car (ck)')?.to === 'Car' && cleanedFrom('Car (ck)')!.existing, 'cleaned names: abbreviations and bracket notes, counted per row, matched to existing rows')
+  const cofee = itemOf('expenses/incidentals/cofeeshops'), snack = itemOf('expenses/incidentals/snack')
+  check(cofee?.paths.join() === 'Expenses › Incidentals › Coffee Shops' && cofee.how === 'match' && cofee.close === 'spelling' && cleanedFrom('Cofee Shops')?.to === 'Coffee Shops'
+    && snack?.paths.join() === 'Expenses › Incidentals › Snacks' && snack.close === 'plural' && apple.close == null,
+    'a name one letter off, or the singular, goes to the existing row; it is marked as a close match (0017 checks 7b, 11)')
+  const treats = seeded.find(c => c.name === 'Treats')!
+  const secondApple = apple!.rows[1]
+  const chosen = plan(messyBook, seeded, { itemTargets: { [apple!.key]: { categoryId: treats.id! } }, targets: { [secondApple]: 'skip' } })
+  const applePs = chosen.purchases.filter(x => apple!.rows.includes(x.rowKey))
+  check(applePs.length === 1 && applePs[0].categoryId === treats.id && chosen.rows.find(r => r.key === secondApple)?.skipped === 'Not imported (your choice)',
+    'a bulk choice applies to every sheet; a per-sheet choice wins for its sheet')
+  // Rows typed in the review (0017 rule 6): directly under a top-level row, or under a new category of one.
+  const expensesRoot = seeded.find(c => c.name === 'Expenses' && c.parentId == null)!
+  const typed = plan(messyBook, seeded, { itemTargets: { [apple!.key]: { add: 'Desserts', parentId: expensesRoot.id! }, [itemOf('expenses/pets/insurance')!.key]: { add: 'Vet bills', parentId: expensesRoot.id!, category: 'Animals' } } })
+  const pathsOf = (k: string) => [...new Set(typed.rows.filter(r => r.item === k && r.target).map(r => r.target!.path))]
+  check(pathsOf(apple!.key).join() === 'Expenses › Desserts' && pathsOf('expenses/pets/insurance').join() === 'Expenses › Animals › Vet bills'
+    && typed.newCategories.filter(c => ['Desserts', 'Animals', 'Vet bills'].includes(c.name)).length === 3 && typed.rows.filter(r => r.item === apple!.key).every(r => r.target?.how === 'chosen'),
+    'a typed row goes directly under Expenses, or under a new category; each is created once')
+  // Cells not imported (0017 check 16): one list, sorted by sheet then cell, with the reason.
+  const sepText = new TextDecoder().decode(readTestFile('test_csv_4_wk_mn.csv')).replace('$6225.00,$6225.00,,,$6225.00', '$6225.00,#REF!,,,$6225.00').replace(',$992.25,$992.25,', ',$992.25,abc,')
+  const errs = plan({ format: 'csv', sheets: [readCsv(sepText, 'Sep')] }, seeded).notImported
+  check(errs.length === 2 && errs[0].cell === 'H3' && errs[0].reason === 'Error value' && errs[1].cell === 'H5' && errs[1].reason === 'Not an amount' && errs.every(e => e.sheet === 'Sep'),
+    `error and text cells are listed in cell order: ${errs.map(e => `${e.sheet}!${e.cell} - ${e.reason}`).join('; ')}`)
 
   // Typed-name abbreviations (v0.7 step 10): whole words, any case, rest of the name kept; a rename that shortens a full name keeps the edit.
   const names: [string, string | undefined, string][] = [
@@ -271,7 +311,27 @@ export async function run(check: Check) {
     const got = expandName(typed, prev)
     check(got === want, `expandName("${typed}"${prev ? `, was "${prev}"` : ''}) = "${got}" (want "${want}")`)
   }
-  check(importName("Car Pmt") === "Car Pmt", 'import names are not expanded ("Car Pmt" stays)')
+  // Import names (0017 §5, §7): the shared abbreviations, known misspellings, brackets kept, matching key ignores brackets, accents and spelling variants.
+  const imported: [string, string][] = [
+    ['Car Pmt', 'Car Payment'], ['Gen. Self Care', 'General Self Care'], ['Trad 401k', 'Traditional 401k'], ['Medical Ins. (ck)', 'Medical Insurance (ck)'],
+    ['Expences', 'Expenses'], ['maintainance', 'maintenance'], ['Hair  cut', 'Haircut'], ['Child care', 'Childcare'], ['Kid’s Clothes', "Kid's Clothes"],
+    ['- Coffee.', 'Coffee'], ['GAS BILL', 'Gas Bill'], ['ROTH IRA', 'Roth IRA'], ['TRAD 401K', 'Traditional 401K'], ['MISC', 'Miscellaneous'], ['IRA', 'IRA'], ['Power 8th', 'Power'], ['Charity (cash / dd)', 'Charity (cash / dd)'], ['Insurance', 'Insurance'],
+  ]
+  for (const [raw, want] of imported) check(importName(raw) === want, `importName("${raw}") = "${importName(raw)}" (want "${want}")`)
+  // Amount text (0017 check 15): dashes as minus, a trailing minus, and "n/a" or a lone dash as no amount.
+  const amounts: [string, number | undefined][] = [['–135.50', -135.5], ['—135.50', -135.5], ['135.50-', -135.5], ['$1,000.00-', -1000], ['n/a', undefined], ['N/A', undefined], ['none', undefined], ['—', undefined], ['–', undefined], ['-', undefined], ['$-135.50', -135.5], ['(135.50)', -135.5]]
+  for (const [text, want] of amounts) {
+    const a = parseAmount({ v: text })
+    check(want == null ? a.kind === 'none' : a.kind === 'value' && a.value === want, `parseAmount("${text}") = ${JSON.stringify(a)}`)
+  }
+  check(parseAmount({ v: 'abc' }).kind === 'bad' && parseAmount({ v: '=1+2' }).kind === 'bad', 'other text is still not an amount')
+  check(importNameParts('Power 11th / 13th').due === '11th / 13th', 'a trailing due day is split off the name')
+  const same: [string, string][] = [
+    ['Medical Insurance (ck)', 'Medical Insurance'], ['Café', 'cafe'], ['Kid’s  Clothes', 'kids clothes'], ['Food & Drink', 'Food and Drink'],
+    ['Licence', 'License'], ['Charity (cash / dd)', 'Charity'], ['GROCERIES', 'Groceries'],
+  ]
+  for (const [a, b] of same) check(nameKey(a) === nameKey(b), `"${a}" matches "${b}"`)
+  check(nameKey('Gas') !== nameKey('Gas Bill') && nameRank('Café') > nameRank('Cafe') && nameRank('License') > nameRank('Licence'), 'name rank: accent first, then US spelling')
   // Quarterly and Annual in every category (v0.7 step 11b): the list is the same everywhere and the estimate scales by frequency only.
   check(['quarter', 'annual'].every(f => FREQUENCIES.some(x => x.value === f)), 'every Recurrence list offers Quarterly and Annual')
   for (const [frequency, estimate] of [['quarter', 300], ['annual', 1200]] as const) {

@@ -608,10 +608,10 @@ nav.toolbar .btn.icon { flex: none; }
 
 /* --- Backup dialog: Import section (0013 §9; mockup out/review/step14 14a, 14e) --- */
 .import-help { margin: 0; padding-left: var(--space-lg); font-size: var(--font-size-sm); }
-.import-more summary, .sheet-block > summary { text-decoration: underline; }
+.import-more summary { text-decoration: underline; }
 .import-more summary { cursor: pointer; min-height: var(--size-touch); display: flex; align-items: center; font-weight: var(--font-weight-bold); font-size: var(--font-size-sm); }
-.import-more summary::before, .sheet-block > summary::before { content: "\25B8"; display: inline-block; width: var(--space-md); flex: none; text-decoration: none; }
-.import-more[open] > summary::before, .sheet-block[open] > summary::before { content: "\25BE"; }
+.import-more summary::before, .review-sec > summary::before { content: "\25B8"; display: inline-block; width: var(--space-md); flex: none; text-decoration: none; }
+.import-more[open] > summary::before, .review-sec[open] > summary::before { content: "\25BE"; }
 .import-more summary:focus-visible { outline-offset: var(--focus-offset); }
 
 /* --- Review dialog (large, 0012 G6; full screen below 640px like Budget setup) --- */
@@ -620,59 +620,46 @@ nav.toolbar .btn.icon { flex: none; }
 .dialog.review .field { max-width: none; }
 .dialog.review .field.narrow-field { max-width: var(--size-field-wide); }
 .review-file { font-size: var(--font-size-sm); }
-.sheet-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size-sheet-min), 1fr)); gap: 0 var(--space-md); }
+/* The summary's amounts, one line per top-level row, never added together (human, 2026-11-29). */
+.review-amounts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); }
+.sheet-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--size-sheet-min), 100%), 1fr)); gap: var(--space-sm) var(--space-md); }
 .sheet-list .check { align-items: center; }
 .sheet-list .check input { flex: none; }
 .sheet-kind { display: block; font-size: var(--font-size-sm); color: var(--color-text-description); }
 .sheet-list .skipped .sheet-kind { color: var(--color-text); }
-.toggle-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size-toggle-list-min), 1fr)); gap: var(--space-sm) var(--space-md); }
-.sheet-block { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); }
-.sheet-block + .sheet-block { margin-top: var(--space-sm); }
-.sheet-block > summary { min-height: var(--size-touch); padding: var(--space-xs) var(--space-md); display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; cursor: pointer; font-weight: var(--font-weight-bold); }
-.sheet-block > summary:focus-visible { outline-offset: var(--focus-offset-inset); }
-.sheet-block > summary .sheet-count { margin-left: auto; font-weight: var(--font-weight-normal); font-size: var(--font-size-sm); text-decoration: none; }
-.review-table { table-layout: auto; border: 0; border-top: var(--border-thin) solid var(--color-secondary-background); }
-.review-table td, .review-table th { white-space: normal; vertical-align: top; }
-.review-table .target { min-width: var(--size-sheet-min); text-align: left; }
-.review-table .target .input { width: var(--size-fill); }
-.review-table .target-path { display: block; margin-bottom: var(--space-xs); }
-.review-table .row-name { font-weight: var(--font-weight-bold); }
-.review-table .row-where { display: block; font-size: var(--font-size-sm); color: var(--color-text-description); font-weight: var(--font-weight-normal); }
-.review-table tr.is-skipped td, .review-table tr.is-skipped .target-path { color: var(--color-text-description); }
-.review-table .row-notes { list-style: none; margin: var(--space-xs) 0 0; padding: 0; font-size: var(--font-size-sm); }
-.review-table .row-notes li { display: flex; gap: var(--space-xs); }
-.review-table .row-notes li::before { content: "\26A0"; color: var(--color-warn); }
-.review-table .row-notes li.is-skip::before { content: "\2212"; color: var(--color-text-description); }
-.review-table .row-notes li.is-info::before { content: "\2022"; color: var(--color-info); }
-.badge { display: inline-block; font-size: var(--font-size-sm); border: var(--border-thin) solid var(--color-secondary-background); border-radius: var(--radius-sm); padding: 0 var(--space-xs); margin-left: var(--space-xs); font-weight: var(--font-weight-normal); color: var(--color-text); }
-.badge.new { border-color: var(--color-info); }
-.table-foot { padding: var(--space-sm) var(--space-md); }
-.link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--color-primary-background); text-decoration: underline; cursor: pointer; }
-.place-card { border: var(--border-thin) solid var(--color-warn); background: color-mix(in srgb, var(--color-warn), white var(--tint-banner)); border-radius: var(--radius-sm); padding: var(--space-md); margin: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
-.place-card legend { font-weight: var(--font-weight-bold); padding: 0 var(--space-xs); }
-.place-card .field { max-width: var(--size-field-wide); }
-.place-card + .place-card { margin-top: var(--space-sm); }
+.sheet-card .field, .sheet-card .check { min-width: 0; }
+.sheet-card .check span { overflow-wrap: anywhere; }
+.sheet-card { min-width: 0; border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); padding: var(--space-xs) var(--space-sm); display: flex; flex-direction: column; gap: var(--space-xs); }
+/* Sections of the review (0017, prototype 0018): native expanders with a status line. */
+.dialog.review .dialog-body { gap: var(--space-sm); }
+.review-sec { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); }
+.review-sec > summary { min-height: var(--size-touch); padding: var(--space-xs) var(--space-sm); display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); cursor: pointer; list-style: none; }
+.review-sec > summary::-webkit-details-marker { display: none; }
+.review-sec > summary:hover { background: color-mix(in srgb, var(--color-primary-background), white var(--tint-selected)); }
+.review-sec > summary:focus-visible { outline-offset: var(--focus-offset-inset); }
+.review-sec-title { font-weight: var(--font-weight-bold); }
+.review-status { font-size: var(--font-size-sm); color: var(--color-text-description); }
+.review-status.attn { color: var(--color-warn); font-weight: var(--font-weight-bold); }
+.review-sec-body { padding: var(--space-sm) var(--space-md) var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
+.review-sub .review-sec-title { font-weight: var(--font-weight-normal); }
+/* One card per item (rule 5). */
+.item-list { display: flex; flex-direction: column; gap: var(--space-sm); }
+.item-card { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
+.item-card .combo, .item-card .input { max-width: var(--size-field-wide); }
+.item-tags { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: 0; }
+.tag { font-size: var(--font-size-sm); border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-pill); padding: 0 var(--space-sm); }
+.tag.chosen { border-color: var(--color-info); color: var(--color-info); }
+.tag.need { border-color: var(--color-alert); color: var(--color-alert); font-weight: var(--font-weight-bold); }
+.item-add { border-left: var(--border-accent) solid var(--color-info); padding-left: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-xs); }
+.option-add { font-weight: var(--font-weight-bold); color: var(--color-primary-background); border-top: var(--border-thin) solid var(--color-border); }
+.existing-card { display: flex; flex-direction: column; gap: var(--space-xs); }
 .sticky-footer { position: sticky; bottom: 0; z-index: 3; background: var(--color-background-page); border-top: var(--border-thin) solid var(--color-border); padding-block: var(--space-md); margin-bottom: calc(-1 * var(--space-lg)); flex-wrap: nowrap; }
 @media (max-height: 480px) { .sticky-footer { position: static; margin-bottom: 0; } }
 @media (max-width: 639.98px) {
   .dialog.review { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; border-radius: 0; }
   .sticky-footer { margin-bottom: calc(-1 * var(--space-lg)); }
   .dialog.review .dialog-actions .btn { flex: 1 1 0; }
-  .toggle-list { grid-template-columns: 1fr; }
-  .review-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
-  .review-table, .review-table tbody, .review-table tr, .review-table td, .review-table tbody th { display: block; width: 100%; }
-  .review-table tr { padding: var(--space-sm) var(--space-md); border-bottom: var(--border-thin) solid var(--color-secondary-background); }
-  .review-table td, .review-table tbody th { border: 0; padding: var(--space-xs) 0; text-align: left; }
-  .review-table td[data-label]::before { content: attr(data-label) ": "; font-weight: var(--font-weight-bold); font-size: var(--font-size-sm); }
-  .review-table td.target::before { display: block; }
-  .review-table .target { min-width: 0; }
 }
-.bulk { margin-bottom: var(--space-sm); }
-@media (min-width: 640px) {
-  .review-table .depth-1 .row-name { padding-left: var(--space-md); }
-  .review-table .depth-2 .row-name { padding-left: calc(var(--space-md) * 2); }
-}
-.sheet-block .table-box { max-height: none; } /* the dialog scrolls, not each table */
 
 /* --- Sync placement (v0.7 step 3b) --- */
 /* Budget screen: date controls left, Sync right (from 640px; narrower, Sync sits beside the Screens button). */
@@ -712,3 +699,15 @@ nav.toolbar .btn.icon { flex: none; }
 .update-list { margin: var(--space-sm) 0 0; padding-inline-start: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); }
 .update-issues { border-inline-start: var(--border-accent) solid var(--color-warn); padding-inline-start: var(--space-sm); }
 .update-issues h3 { color: var(--color-warn); }
+
+/* --- Small screens (human, 2026-11-29): every dialog fills the screen, the page behind it doesn't scroll,
+   and the review's top-level sections lose their side spacing so their content gets the width. Last in the file so it wins. --- */
+@media (max-width: 639.98px) {
+  .dialog[open] { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; border-radius: 0; }
+  html:has(.dialog[open]) { overflow: hidden; }
+  .review-sec:not(.review-sub) { border-inline: 0; border-radius: 0; }
+  .review-sec:not(.review-sub) > summary { padding-inline: 0; }
+  .review-sec:not(.review-sub) > .review-sec-body { padding-inline: 0; }
+  .review-view .toggle-field, .review-view .toggle-row, .review-view .toggle { width: 100%; }
+  .review-view .toggle { grid-auto-columns: 1fr; }
+}

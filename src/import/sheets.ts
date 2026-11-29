@@ -1,6 +1,9 @@
 // Finding the data in a sheet (0013 §3): its type, its date columns and its rows as a tree.
-import { cellText, colName, type Sheet } from './grid'
-import { fullDate, importName, monthDay, nameKey, parseAmount, timeOfDay, weekRange, type Amount, type MonthDay } from './cells'
+import { cellText as gridText, colName, type Cell, type Sheet } from './grid'
+import { ERROR_TEXT, fullDate, importNameParts, monthDay, nameKey, parseAmount, timeOfDay, weekRange, type Amount, type MonthDay } from './cells'
+
+/** Cell text, with an error value ("#REF!") read as empty: it is never a name or a header. */
+const cellText = (c: Cell | undefined) => { const t = gridText(c); return ERROR_TEXT.test(t) ? '' : t }
 
 export type SheetKind = 'month' | 'week' | 'day' | 'annual' | 'skipped'
 
@@ -73,6 +76,8 @@ export interface SourceRow {
   r: number
   raw: string
   name: string
+  /** A trailing due day taken out of the name ("8th"); goes in the purchase description. */
+  due?: string
   nameKey: string
   level: number
   parent?: SourceRow
@@ -105,11 +110,11 @@ export function sourceRows(sheet: Sheet, layout: Layout, sheetIndex: number): { 
       continue
     }
     const raw = cellText(cells[level])
-    const name = importName(raw)
+    const { name, due } = importNameParts(raw)
     let note: string | undefined
     for (let c = 0; c < layout.nameCols && !note; c++) note = cells[c]?.note
     const row: SourceRow = {
-      key: `${sheetIndex}:${r + 1}`, r, raw, name, nameKey: nameKey(name), level, children: [], note,
+      key: `${sheetIndex}:${r + 1}`, r, raw, name, due, nameKey: nameKey(name), level, children: [], note,
       acts: layout.columns.map(d => cellOf(d.act)),
       est: layout.total?.est != null ? parseAmount(cells[layout.total.est]) : undefined,
       totalAct: layout.total ? parseAmount(cells[layout.total.act]) : undefined,

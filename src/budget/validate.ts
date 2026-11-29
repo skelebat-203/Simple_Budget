@@ -18,6 +18,7 @@ const ABBREVIATIONS: [string[], string][] = [
   [['Misc', 'Misc.'], 'Miscellaneous'], [['Ins.'], 'Insurance'], [['Mtg'], 'Mortgage'], [['Util.', 'Utils'], 'Utilities'],
   [['Sub', 'Subs'], 'Subscriptions'], [['Groc.'], 'Groceries'], [['Med.'], 'Medical'], [['Ent.'], 'Entertainment'],
   [['Pmt'], 'Payment'], [['Acct'], 'Account'], [['Dept'], 'Department'], [['Govt'], 'Government'],
+  [['Gen', 'Gen.'], 'General'], [['Trad'], 'Traditional'],
 ]
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const wordRe = (forms: string[]) =>
@@ -28,7 +29,7 @@ const ABBR_RES = ABBREVIATIONS.map(([forms, full]) => ({ re: wordRe(forms), full
  * Expand common abbreviations in a typed name: whole words, any case; the rest of the
  * name is kept. `previous` is the stored name when renaming: an abbreviation is kept
  * as typed when the previous name had its full form (the user shortened it on purpose).
- * Not used for imports.
+ * Imports use the same list (0017 rule 8).
  */
 export function expandName(typed: string, previous?: string): string {
   let s = cleanName(typed)

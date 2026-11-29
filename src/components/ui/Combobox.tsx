@@ -34,14 +34,16 @@ export interface ComboGroup {
  *
  * - Before the user types, only options passing `initial` show; typing searches every option.
  * - `announceCount` announces how many choices match while the user types.
+ * - `search` is the text the options are filtered by when it differs from the text shown (a field showing its chosen value lists every choice).
  * - The caller labels the text box with a `<label htmlFor={id}>` or `inputLabel`.
  */
-export function Combobox({ id, label, groups, query, onQueryChange, onPick, initial, emptyText, announceCount, invalid, describedBy, required, inputLabel, chevron }: {
+export function Combobox({ id, label, groups, query, search, onQueryChange, onPick, initial, emptyText, announceCount, invalid, describedBy, required, inputLabel, chevron }: {
   id: string
   /** Listbox name. */
   label: string
   groups: ComboGroup[]
   query: string
+  search?: string
   onQueryChange: (text: string) => void
   onPick: (option: ComboOption) => void
   initial?: (option: ComboOption) => boolean
@@ -61,7 +63,7 @@ export function Combobox({ id, label, groups, query, onQueryChange, onPick, init
   const listId = `${id}-listbox`
   const optId = (o: ComboOption) => o.id ?? `${id}-opt-${o.value}`
 
-  const q = query.trim().toLowerCase()
+  const q = (search ?? query).trim().toLowerCase()
   const match = (o: ComboOption) => q ? (o.search ?? [o.label]).some(s => s.toLowerCase().includes(q)) : !initial || initial(o)
   const shown = groups
     .map(g => {

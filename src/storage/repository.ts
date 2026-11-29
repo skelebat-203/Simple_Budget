@@ -477,11 +477,17 @@ export function checkBackup(data: unknown): Backup {
  * purchases; then the Charity rule. Every row the preview named is checked again inside
  * the transaction, since another tab may have changed the tree while the preview was open.
  */
-export async function applyImport(plan: ImportPlan): Promise<{ purchases: number; categories: number; charityMoved: number }> {
+export async function applyImport(plan: ImportPlan): Promise<{ purchases: number; categories: number; charityMoved: number; removed: number }> {
   if (plan.unplaced.length) throw new ImportError('File has rows that need a place. Choose where they go in the preview, or skip them.')
   return db.transaction('rw', db.categories, db.budgetItems, async () => {
     const existing = new Map((await db.categories.toArray()).map(c => [c.id!, c]))
     const changed = () => new ImportError('File changed in another tab while the preview was open. Choose the file again.')
+    // Sheets set to Overwrite (0017 rule 9): their dates' existing purchases go first, in this transaction.
+    let removed = 0
+    for (const g of plan.overwrite) {
+      if (!DATE_RE.test(g.from) || !DATE_RE.test(g.to) || g.from > g.to) throw new ImportError('File has a date range that isn’t valid.')
+      removed += await db.budgetItems.where('date').between(g.from, g.to, true, true).delete()
+    }
     const real = new Map<number, number>()
     const idOf = (id: number) => {
       const r = id < 0 ? real.get(id) : existing.has(id) ? id : undefined
@@ -521,7 +527,7 @@ export async function applyImport(plan: ImportPlan): Promise<{ purchases: number
     })
     await db.budgetItems.bulkAdd(rows)
     const charityMoved = await settleCharity()
-    return { purchases: rows.length, categories: plan.newCategories.length, charityMoved }
+    return { purchases: rows.length, categories: plan.newCategories.length, charityMoved, removed }
   })
 }
 

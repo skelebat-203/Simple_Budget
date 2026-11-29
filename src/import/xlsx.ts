@@ -168,8 +168,8 @@ export function readXlsx(data: Uint8Array): Workbook {
           const n = Number(raw)
           const kind = styles.get(Number(cell.s ?? 0))
           v = !Number.isFinite(n) ? undefined : kind ? serialText(n, kind, base1904) : n
-        } else if (t === 'd') v = raw.slice(0, IMPORT_MAX_TEXT)
-        // 'e' (error values) and empty cells hold nothing.
+        } else if (t === 'd' || t === 'e') v = raw.slice(0, IMPORT_MAX_TEXT)
+        // An error value keeps its text ("#REF!"), so the review can list the cell (0017 check 16); empty cells hold nothing.
         const note = sheetNotes.get(`${colName(c)}${r + 1}`)
         if (v === undefined || v === '') { if (note) { budget.take(); cells[c] = { v: '', note } } continue }
         budget.take()

@@ -2,8 +2,9 @@
 // focus start, Tab trap, Escape, focus return and stacked dialogs.
 // Run: npm run build, then npm run test:dialogs. See README.md.
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import puppeteer from 'puppeteer-core'
 
@@ -12,6 +13,9 @@ const URL = `http://127.0.0.1:${PORT}/`
 const SHELL_PATH = 'tools/browsers/chrome-headless-shell-linux64/chrome-headless-shell'
 const WIDTH = 1280
 const NARROW = 375
+const SMALLEST = 320
+/** --space-control: the margin on every side of a control (components.md). */
+const CONTROL_MARGIN = 5
 const HEIGHT = 900
 const SETTLE_MS = 150
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -56,6 +60,94 @@ async function standard(name, id, openerId, { returns = true, selfFocus = true }
   await press('Escape')
   check(`${name}: Escape closes it`, !(await openIds()).includes(id), JSON.stringify(await openIds()))
   if (returns && openerId) check(`${name}: focus returns to the opener`, (await activeId()) === openerId, `active: ${await activeId()}`)
+}
+
+/** A small messy month sheet: an unknown top-level row, new Incidentals items, an error cell and a text cell. */
+const REVIEW_CSV = ['Sep,,,,09/03 - 09/09,,09/10 - 09/16,,Monthly,', ',,,,Est.,Act.,Est.,Act.,Est,Act.',
+  'Pet sitting,,,,,$30.00,,,,', 'Expenses,,,,,,,,,', ',Incidentals,,,,,,,,', ',,Apple pie,,,$5.00,,#REF!,,', ',,Cofee Shops,,,$3.00,,abc,,', ',,GEN. SELF CARE,,,$7.00,,,,'].join('\n')
+
+async function reviewChecks(backupId) {
+  const dir = mkdtempSync(join(tmpdir(), 'review-'))
+  const file = join(dir, 'review-test.csv')
+  writeFileSync(file, REVIEW_CSV)
+  await clickId(backupId)
+  const input = await page.$('#import-file')
+  await input.uploadFile(file)
+  await sleep(SETTLE_MS * 4)
+  check('Import review: opens after a file is chosen', (await openIds()).at(-1) === 'import-review', JSON.stringify(await openIds()))
+  const secs = () => page.evaluate(() => [...document.querySelectorAll('#import-review .review-sec[id]:not(.review-sub)')].map(d => `${d.id}:${d.open ? 'open' : 'closed'}`))
+  const s0 = await secs()
+  check('Import review: every part is an expander; only Rows and where they go starts open',
+    ['review-cleaned', 'review-checks', 'review-cells', 'review-sheets', 'review-year', 'review-existing', 'review-rows'].every(id => s0.some(x => x.startsWith(id))) && s0.filter(x => x.endsWith(':open')).join() === 'review-rows:open', s0.join(' '))
+  const importBtn = () => page.evaluateHandle(() => [...document.querySelectorAll('#import-review .dialog-actions button')].find(b => b.textContent.trim() === 'Import'))
+  const disabled = () => page.evaluate(() => [...document.querySelectorAll('#import-review .dialog-actions button')].find(b => b.textContent.trim() === 'Import')?.getAttribute('aria-disabled') === 'true')
+  check('Import review: Import waits while a row needs a place', await disabled())
+  await (await importBtn()).click(); await settle()
+  const pet = 'item-petsitting-goes'
+  check('Import review: Import moves focus to the row that needs a place and marks it invalid', (await activeId()) === pet
+    && await page.evaluate(id => document.getElementById(id)?.getAttribute('aria-invalid') === 'true' && !!document.getElementById('item-petsitting-error'), pet), await activeId())
+  // Goes to: Expenses itself is a choice (a new row directly under it).
+  await page.keyboard.type('Expenses'); await settle()
+  await press('ArrowDown'); await press('Enter')
+  check('Import review: choosing Expenses places the row; Import is ready', !(await disabled())
+    && await page.evaluate(() => document.querySelector('#item-petsitting .tag')?.textContent === 'You chose' && document.getElementById('item-petsitting-goes')?.value === 'Expenses › Pet sitting'),
+    await page.evaluate(() => document.getElementById('item-petsitting-goes')?.value))
+  // Items sit in groups by how the app placed them; only Needs a place starts open, and a choice doesn't move an item.
+  const groups = () => page.evaluate(() => [...document.querySelectorAll('#review-rows .review-sub[id^=review-group-]')].map(d => `${d.id.slice(13)}:${d.open ? 'open' : 'closed'}:${d.querySelectorAll('.item-card').length}`).join(' '))
+  check('Import review: items are grouped as Needs a place, Matched and New; the placed row stays in its group', (await groups()) === 'need:open:1 match:closed:2 new:closed:1', await groups())
+  await page.evaluate(() => { for (const id of ['review-group-match', 'review-group-new']) document.querySelector(`#${id} > summary`).click() }); await settle()
+  check('Import review: the summary lists the amounts per top-level row, not one sum', await page.evaluate(() => [...document.querySelectorAll('#review-summary .review-amounts li')].map(l => l.textContent).join('|')) === 'Expenses $45.00',
+    await page.evaluate(() => document.querySelector('#review-summary')?.textContent))
+  // A typed row with a typed category and its Parent.
+  const apple = 'item-expenses_incidentals_applepie'
+  await page.focus(`#${apple}-goes`)
+  await page.evaluate(id => { const el = document.getElementById(id); el.select() }, `${apple}-goes`)
+  await page.keyboard.type('Desserts'); await settle()
+  check('Import review: typed text that names nothing offers to add it', await page.evaluate(id => [...document.querySelectorAll(`#${id}-goes-listbox [role=option]`)].some(o => o.textContent === 'Add “Desserts” as a new row'), apple))
+  await press('ArrowDown'); await press('Enter'); await settle()
+  check('Import review: adding a row moves focus to its Category', (await activeId()) === `${apple}-category`, await activeId())
+  await page.keyboard.type('Sweets'); await settle()
+  await press('ArrowDown'); await press('Enter'); await settle()
+  check('Import review: a typed category asks for its Parent', (await activeId()) === `${apple}-parent`, await activeId())
+  const expensesValue = await page.evaluate(id => [...document.getElementById(id).options].find(o => o.textContent === 'Expenses')?.value, `${apple}-parent`)
+  await page.select(`#${apple}-parent`, expensesValue); await settle()
+  check('Import review: the new row goes to Expenses › Sweets › Desserts', await page.evaluate(id => document.getElementById(`${id}-goes`)?.value === 'Expenses › Sweets › Desserts', apple),
+    await page.evaluate(id => document.getElementById(`${id}-goes`)?.value, apple))
+  await page.focus('#item-expenses_incidentals_cofeeshops-goes'); await settle()
+  check('Import review: the typed row appears in every other Goes to list', await page.evaluate(() => [...document.querySelectorAll('#item-expenses_incidentals_cofeeshops-goes-listbox [role=option]')].some(o => o.textContent === 'Sweets › Desserts (new)')))
+  await press('Escape')
+  check('Import review: the close spelling is chosen and marked', await page.evaluate(() => document.getElementById('item-expenses_incidentals_cofeeshops-goes')?.value === 'Expenses › Incidentals › Coffee Shops'
+    && [...document.querySelectorAll('#item-expenses_incidentals_cofeeshops .tag')].map(t => t.textContent).join() === 'Close spelling'))
+  // The cells list, sorted, with reasons.
+  await page.evaluate(() => { document.querySelector('#review-cells > summary').click() }); await settle()
+  check('Import review: cells not imported, sorted by cell, with the reason', await page.evaluate(() => [...document.querySelectorAll('#review-cells li')].map(l => l.textContent).join('|')) === 'review-test!H6 - Error value|review-test!H7 - Not an amount',
+    await page.evaluate(() => [...document.querySelectorAll('#review-cells li')].map(l => l.textContent).join('|')))
+  // By sheet: one select per item, "Same as all sheets" first.
+  await page.click('#review-rows .toggle-option:nth-child(2)'); await settle()
+  check('Import review: By sheet lists each sheet with a select per item', await page.evaluate(() => document.querySelectorAll('#review-rows .review-sub').length === 1 && document.querySelectorAll('#review-rows .review-sub select').length >= 3))
+  await page.click('#review-rows .toggle-option:nth-child(1)'); await settle()
+  // Narrow screen: nothing wider than the dialog.
+  await page.setViewport({ width: NARROW, height: HEIGHT }); await settle()
+  check('Import review: no sideways scroll at 375px', await page.evaluate(() => { const d = document.getElementById('import-review'); return d.scrollWidth <= d.clientWidth }),
+    await page.evaluate(() => { const d = document.getElementById('import-review'); return `${d.scrollWidth} > ${d.clientWidth}` }))
+  if (process.env.REVIEW_SHOTS) await page.screenshot({ path: join(process.env.REVIEW_SHOTS, 'review-375.png'), fullPage: true })
+  await page.setViewport({ width: SMALLEST, height: HEIGHT }); await settle()
+  await page.evaluate(() => { document.querySelector('#review-sheets > summary').click() }); await settle()
+  const small = await page.evaluate(() => {
+    const d = document.getElementById('import-review'), r = d.getBoundingClientRect()
+    const over = [...d.querySelectorAll('#review-sheets .sheet-card, #review-sheets select, #review-rows .item-card')].filter(el => el.getBoundingClientRect().right > r.right + 0.5).length
+    return { fill: Math.round(r.width) === window.innerWidth && Math.round(r.height) === window.innerHeight, sideways: d.scrollWidth > d.clientWidth, over, pageScroll: getComputedStyle(document.documentElement).overflow }
+  })
+  const show = await page.evaluate(() => { const t = document.querySelector('#review-rows .review-view .toggle')?.getBoundingClientRect(), b = document.querySelector('#review-rows > .review-sec-body')?.getBoundingClientRect(); return t && b ? { t: Math.round(t.width), b: Math.round(b.width) } : null })
+  check('Import review at 320px: the Show toggle is full width (less its control margin)', !!show && show.t + 2 * CONTROL_MARGIN === show.b, JSON.stringify(show))
+  check('Import review at 320px: fills the screen, nothing sticks out, no sideways scroll, the page behind does not scroll',
+    small.fill && !small.sideways && small.over === 0 && small.pageScroll === 'hidden', JSON.stringify(small))
+  if (process.env.REVIEW_SHOTS) await page.screenshot({ path: join(process.env.REVIEW_SHOTS, 'review-320.png') })
+  await page.setViewport({ width: WIDTH, height: HEIGHT }); await settle()
+  if (process.env.REVIEW_SHOTS) await page.screenshot({ path: join(process.env.REVIEW_SHOTS, 'review-1280.png'), fullPage: true })
+  await standard('Import review', 'import-review', 'import-file', { returns: false, selfFocus: false }) // focus is on a field after the steps above
+  check('Import review: Escape goes back to the file control', (await activeId()) === 'import-file', await activeId())
+  await press('Escape')
 }
 
 /**
@@ -165,6 +257,9 @@ try {
   check('Backup button has an id', !!backupId)
   await clickId(backupId)
   await standard('Backup', 'backup-dialog', backupId)
+
+  // Import review (0017, prototype 0018): sections as expanders, a row that needs a place, rows typed in the review, the cells list.
+  await reviewChecks(backupId)
 
   // Budget setup, through the wizard's Advanced options.
   await clickId('help-button')

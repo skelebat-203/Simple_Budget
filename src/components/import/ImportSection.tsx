@@ -24,8 +24,9 @@ export function ImportSection({ onImported, note }: {
   const [done, setDone] = useState<(ImportDone & { fileName: string }) | null>(null)
   const doneText = done && `Added ${plural(done.purchases, 'purchase')} and ${plural(done.categories, 'new row')}`
   const doneExtra = done && done.undated > 0 ? ` ${done.undated === done.purchases ? `All ${done.undated} purchases` : `${plural(done.undated, 'purchase')}`} had no date in the file.` : ''
+  const doneRemoved = done && done.removed > 0 ? ` It first removed ${plural(done.removed, 'purchase')} that ${done.removed === 1 ? 'was' : 'were'} already in the app.` : ''
   useAnnounce(message?.text ?? '')
-  useAnnounce(done ? `Import finished. ${doneText}.${doneExtra}` : '')
+  useAnnounce(done ? `Import finished. ${doneText}.${doneRemoved}${doneExtra}` : '')
 
   async function choose(file: File | undefined) {
     setMessage(null); setDone(null); setReading(null)
@@ -63,7 +64,7 @@ export function ImportSection({ onImported, note }: {
           <li>The file can be up to 5 MB and have up to 13 sheets.</li>
         </ul>
       </details>
-      {done && <Banner kind="success" title="Import finished"><p>{doneText} from {done.fileName}.{doneExtra}</p></Banner>}
+      {done && <Banner kind="success" title="Import finished"><p>{doneText} from {done.fileName}.{doneRemoved}{doneExtra}</p></Banner>}
       {reading && (
         <ImportReview {...reading} onCancel={back}
           onDone={d => { setReading(null); setDone({ ...d, fileName: reading.fileName }); onImported(); requestAnimationFrame(() => fileRef.current?.focus()) }}

@@ -8,7 +8,7 @@ import { IMPORT_MAX_BYTES, ImportError, type Workbook } from './grid'
 import { buildPlan, type ImportOptions, type ImportPlan, type Snapshot } from './plan'
 
 export { ImportError, type Workbook } from './grid'
-export type { ImportOptions, ImportPlan, PlanRow, PlanSheet, Snapshot, TargetChoice } from './plan'
+export type { AddChoice, CheckKind, DateRange, ExistingChoice, ImportOptions, ImportPlan, NotImported, PlanCheck, PlanItem, PlanRow, PlanSheet, Snapshot, TargetChoice } from './plan'
 export { money, monthName } from './plan'
 export { applyImport } from '../storage/repository'
 

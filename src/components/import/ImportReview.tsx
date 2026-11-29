@@ -1,26 +1,42 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { applyImport, ImportError, money, monthName, previewImport, type ImportOptions, type PlanRow, type Snapshot, type Workbook } from '../../import'
+import { applyImport, ImportError, money, monthName, previewImport, type ExistingChoice, type ImportOptions, type PlanItem, type Snapshot, type TargetChoice, type Workbook } from '../../import'
 import { dateBounds } from '../../budget/validate'
 import { Banner, Button, Dialog, Toggle } from '../ui'
-import { PlaceField } from './PlaceField'
 import { announce } from '../ui/announcer'
-import { amountRows, choiceValue, placeGroups, toChoice } from './choices'
-import { ImportRows } from './ImportRows'
-import { LOST_VALUES_TITLE, lostValuesText, plural } from './text'
+import { addedRows, categoryGroups, choicePath, choiceValue, flatPlaces, goesToGroups, parentRoots, places, toChoice } from './choices'
+import { ItemCard, SheetItems } from './ImportItems'
+import { CHECK_TITLES, LOST_VALUES_TITLE, lostValuesText, monthsText, plural, rangeText } from './text'
 
 /** What the review returns when the import was written. */
-export interface ImportDone { purchases: number; categories: number; undated: number }
+export interface ImportDone { purchases: number; categories: number; undated: number; removed: number }
 
 const KIND: Record<string, string> = { month: 'Month sheet', week: 'Week sheet', day: 'Day sheet', annual: 'Annual sheet (Jan to Dec)', skipped: 'Not a budget sheet, so it is skipped' }
-const MAX_WARNINGS = 10
-const DUPLICATE_NOTE = /already has \d+ purchases? in these dates\.$/
+const EXISTING: { value: ExistingChoice; label: string }[] = [{ value: 'skip', label: 'Do not import' }, { value: 'overwrite', label: 'Overwrite' }, { value: 'merge', label: 'Merge' }]
+const EXISTING_SAID: Record<ExistingChoice, string> = { skip: 'do not import', overwrite: 'overwrite', merge: 'merge' }
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
 
-type Targets = NonNullable<ImportOptions['targets']>
-type Source = 'month' | 'annual'
-type Kept = 'import' | 'existing'
+type Section = 'cleaned' | 'checks' | 'cells' | 'columns' | 'sheets' | 'year' | 'existing' | 'rows'
+type View = 'all' | 'sheet'
+/** Groups of "Rows and where they go" by how the app placed each item before any choice (human, 2026-11-29). */
+type Group = 'need' | 'match' | 'new'
+const GROUPS: { id: Group; title: string }[] = [{ id: 'need', title: 'Needs a place' }, { id: 'match', title: 'Matched' }, { id: 'new', title: 'New' }]
+const groupOf = (it: PlanItem): Group => (it.how === 'need' ? 'need' : it.how === 'new' ? 'new' : 'match')
+const domKey = (key: string) => `item-${key.replace(/[^\w-]/g, '_')}`
 
-/** Review dialog (0013 §9, plan step 14): sheets, year, month choices, rows that need a place, then every row's target. Nothing is written until Import. */
+/** A section of the review: a native expander with its status line (prototype 0018). */
+function Sec({ id, title, status, attn, open, onOpen, children }: {
+  id: Section; title: string; status: string; attn?: boolean; open: boolean; onOpen: (open: boolean) => void; children: ReactNode
+}) {
+  return (
+    <details className="review-sec" id={`review-${id}`} open={open} onToggle={e => { if (e.currentTarget.open !== open) onOpen(e.currentTarget.open) }}>
+      <summary><span className="review-sec-title">{title}</span> <span className={`review-status${attn ? ' attn' : ''}`}>{status}</span></summary>
+      <div className="review-sec-body">{children}</div>
+    </details>
+  )
+}
+
+/** Review dialog (0017, prototype 0018): one expander per part; only "Rows and where they go" starts open. Nothing is written until Import. */
 export function ImportReview({ fileName, workbook, snapshot, onCancel, onDone, onFail }: {
   fileName: string
   workbook: Workbook
@@ -33,33 +49,41 @@ export function ImportReview({ fileName, workbook, snapshot, onCancel, onDone, o
   const [options, setOptions] = useState<ImportOptions>({})
   const [yearText, setYearText] = useState<string | null>(null)
   const [yearError, setYearError] = useState('')
-  const [showAll, setShowAll] = useState(false)
-  const [moreChecks, setMoreChecks] = useState(false)
-  const [openSheets, setOpenSheets] = useState<Set<number> | null>(null) // null: only the first sheet is open
+  const [open, setOpen] = useState<Partial<Record<Section, boolean>>>({ rows: true })
+  const [view, setView] = useState<View>('all')
+  const [openGroups, setOpenGroups] = useState<Partial<Record<Group, boolean>>>({ need: true })
   const [placeErrors, setPlaceErrors] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const pending = useRef('')
   const lostSaid = useRef(false)
   const [tick, setTick] = useState(0)
-  const placeRefs = useRef(new Map<string, HTMLElement>())
 
   const plan = useMemo(() => previewImport(workbook, snapshot, options), [workbook, snapshot, options])
-  const existing = useMemo(() => amountRows(snapshot.categories), [snapshot.categories])
-  const placeOptions = useMemo(() => placeGroups(snapshot.categories), [snapshot.categories])
-  const targets: Targets = options.targets ?? {}
+  // The same plan without the row choices: an item stays in its group (Matched, New) while the user changes where it goes.
+  const { year, excludedSheets, sheetMonths, existing } = options
+  const base = useMemo(() => previewImport(workbook, snapshot, { year, excludedSheets, sheetMonths, existing }), [workbook, snapshot, year, excludedSheets, sheetMonths, existing])
+  const groupKey = useMemo(() => new Map(base.items.map(it => [it.key, groupOf(it)])), [base])
+  const tree = useMemo(() => places(snapshot.categories), [snapshot.categories])
+  const itemTargets = useMemo(() => options.itemTargets ?? {}, [options.itemTargets])
+  const targets = useMemo(() => options.targets ?? {}, [options.targets])
+  const added = useMemo(() => addedRows([...Object.values(itemTargets), ...Object.values(targets)]), [itemTargets, targets])
+  const goesTo = useMemo(() => goesToGroups(tree, added), [tree, added])
+  const catGroups = useMemo(() => categoryGroups(tree, added), [tree, added])
+  const flat = useMemo(() => flatPlaces(goesTo), [goesTo])
   const excluded = new Set(options.excludedSheets ?? [])
-  const placeRows = plan.rows.filter(r => r.needsPlace)
-  const { purchases, total, newCategories, undated } = plan.summary
+  const { purchases, newCategories, undated, byRoot } = plan.summary
+  const amounts = byRoot.map(r => `${r.name} ${money(r.total)}`).join(' · ')
   const unplaced = plan.unplaced.length
-  // File-level (ODS): the same for every choice in the review.
+  const needItems = plan.items.filter(i => i.how === 'need')
   const lostText = plan.lostValues.cells ? lostValuesText(plan.lostValues.cells, plan.lostValues.sheets) : ''
   const blocked = unplaced > 0 || !!yearError || purchases === 0
+  const sheetName = (i: number) => plan.sheets[i]?.name.trim() || 'Sheet'
+  const setSec = (id: Section, on: boolean) => setOpen(o => ({ ...o, [id]: on }))
 
   // ----- summary and its polite announcement -----
-  const summaryTitle = unplaced ? `${plural(unplaced, 'row')} ${unplaced === 1 ? 'needs' : 'need'} a place` : purchases === 0 ? 'Nothing to import' : 'Ready to import'
-  const summaryLine = unplaced
-    ? `${summaryTitle}.`
-    : purchases === 0 ? `${summaryTitle}.` : `${summaryTitle}. ${plural(purchases, 'purchase')}, ${money(total)}, ${plural(newCategories, 'new row')}.`
+  const summaryTitle = unplaced ? `${plural(needItems.length || unplaced, 'row')} ${(needItems.length || unplaced) === 1 ? 'needs' : 'need'} a place` : purchases === 0 ? 'Nothing to import' : 'Ready to import'
+  const summaryLine = unplaced || purchases === 0 ? `${summaryTitle}.` : `${summaryTitle}. ${plural(purchases, 'purchase')}, ${plural(newCategories, 'new row')}. ${amounts}.`
   useEffect(() => {
     // The lost-values warning goes out once, with the first summary, so neither replaces the other in the one live region.
     const lost = lostText && !lostSaid.current ? `${LOST_VALUES_TITLE}. ${lostText}` : ''
@@ -75,9 +99,9 @@ export function ImportReview({ fileName, workbook, snapshot, onCancel, onDone, o
   }
 
   // ----- sheets and year -----
-  function toggleSheet(index: number, on: boolean) {
-    change({ excludedSheets: on ? (options.excludedSheets ?? []).filter(i => i !== index) : [...(options.excludedSheets ?? []), index] })
-  }
+  const toggleSheet = (index: number, on: boolean) =>
+    change({ excludedSheets: on ? (options.excludedSheets ?? []).filter(i => i !== index) : [...(options.excludedSheets ?? []), index] }, `${sheetName(index)} ${on ? 'included' : 'left out'}.`)
+  const setMonth = (index: number, m: number) => change({ sheetMonths: { ...options.sheetMonths, [index]: m } }, `${sheetName(index)} covers ${monthName(m)}.`)
   const bounds = dateBounds(snapshot.today)
   function typeYear(text: string) {
     setYearText(text)
@@ -86,63 +110,80 @@ export function ImportReview({ fileName, workbook, snapshot, onCancel, onDone, o
     if (/^\d{4}$/.test(text.trim()) && n >= min && n <= max) { setYearError(''); change({ year: n }) }
     else { const e = `Invalid: Year use a four-digit year from ${min} to ${max}`; setYearError(e); announce(e) }
   }
+  const annual = plan.sheets.find(s => s.included && s.kind === 'annual')
+  const fillText = !annual?.fills ? '' : annual.fills.length === 12 ? 'The Annual sheet fills every month.'
+    : annual.fills.length === 0 ? 'Every month has a month sheet, so the Annual sheet adds nothing.'
+    : `${monthsText(annual.fills)} come from the Annual sheet (one purchase per row, dated the 1st). The other months use their month sheets.`
+  const budgetSheets = plan.sheets.filter(s => s.kind !== 'skipped')
 
-  // ----- month choices (toggles) -----
-  const source = (m: number): Source => plan.conflicts.find(c => c.month === m)?.source ?? 'month'
-  const kept = (m: number): Kept => plan.annualExisting.find(c => c.month === m)?.choice ?? 'existing'
-  const allSame = <T,>(vals: T[]): T | null => (vals.length && vals.every(v => v === vals[0]) ? vals[0] : null)
-  const setSources = (months: number[], v: Source, said?: string) =>
-    change({ monthSource: { ...options.monthSource, ...Object.fromEntries(months.map(m => [m, v])) } }, said)
-  const setKept = (months: number[], v: Kept, said?: string) =>
-    change({ annualExisting: { ...options.annualExisting, ...Object.fromEntries(months.map(m => [m, v])) } }, said)
-  const conflictMonths = plan.conflicts.map(c => c.month)
-  const existingMonths = plan.annualExisting.map(c => c.month)
-  const sourceLabel = { month: 'Month', annual: 'Annual' } as const
-  const keptLabel = { import: 'Annual', existing: 'Existing' } as const
+  // ----- data already in the app (rule 9) -----
+  const withData = plan.sheets.filter(s => s.included && s.existing)
+  const choiceOf = (i: number): ExistingChoice => plan.sheets[i].existing?.choice ?? 'merge'
+  const setExisting = (indexes: number[], v: ExistingChoice, said: string) =>
+    change({ existing: { ...options.existing, ...Object.fromEntries(indexes.map(i => [i, v])) } }, said)
+  const allChoice = withData.length && withData.every(s => choiceOf(s.index) === choiceOf(withData[0].index)) ? choiceOf(withData[0].index) : null
+  const rangesText = (s: (typeof plan.sheets)[number]) => s.kind === 'annual' ? monthsText(s.fills ?? []) : s.existing!.ranges.map(r => rangeText(r.from, r.to)).join('; ')
+  const overwriting = withData.filter(s => s.existing!.choice === 'overwrite')
+  const overwriteCount = overwriting.reduce((n, s) => n + s.existing!.purchases, 0)
+  const summaryNotes = [
+    undated > 0 && `${undated === purchases ? `All ${undated} have` : `${undated} have`} no date in the file, so they are placed on the first day of their week or month and marked in the Day table.`,
+    overwriteCount > 0 && `It first removes ${plural(overwriteCount, 'purchase')} already in the app.`,
+  ].filter(Boolean).join(' ')
 
-  /** Existing purchases in a month of the chosen year, for the hint. */
-  function existingHint(m: number) {
-    const from = `${plan.year}-${String(m).padStart(2, '0')}-01`, to = `${plan.year}-${String(m).padStart(2, '0')}-31`
-    const mine = snapshot.purchases.filter(p => p.date >= from && p.date <= to)
-    return `The app already has ${plural(mine.length, 'purchase')} (${money(mine.reduce((t, p) => t + Math.round((p.amount ?? 0) * 100), 0) / 100)}).`
+  // ----- rows and where they go (rules 5 and 6) -----
+  const itemsInSheet = (i: number) => plan.items.filter(it => it.sheets.includes(i))
+  const rowsIn = (it: PlanItem, sheet: number) => it.rows.filter(k => k.startsWith(`${sheet}:`))
+  const sheetValue = (it: PlanItem, sheet: number) => {
+    const vals = [...new Set(rowsIn(it, sheet).map(k => choiceValue(targets[k])))]
+    return vals.length === 1 ? vals[0] : ''
   }
-
-  // ----- rows -----
-  const setTarget = (key: string, value: string | null) => {
+  function setItem(it: PlanItem, c: TargetChoice | undefined, said: string) {
+    const next = { ...itemTargets }
+    if (c) next[it.key] = c; else delete next[it.key]
+    change({ itemTargets: next }, said)
+  }
+  function setSheetItem(it: PlanItem, sheet: number, value: string, said: string) {
     const next = { ...targets }
-    const c = toChoice(value)
-    if (c && c !== 'auto') next[key] = c; else delete next[key]
-    if (JSON.stringify(next) !== JSON.stringify(targets)) change({ targets: next }) // typing in the picker must not re-announce the summary
+    const c = value ? toChoice(value, it.name) : undefined
+    for (const k of rowsIn(it, sheet)) { if (c) next[k] = c; else delete next[k] }
+    change({ targets: next }, said)
   }
-  const duplicateRows = plan.rows.filter(r => r.duplicates)
-  const sheetRows = (i: number) => plan.rows.filter(r => r.sheetIndex === i)
-  const checks = [
-    ...plan.warnings,
-    ...plan.rows.filter(r => r.target || r.skipped).flatMap((r: PlanRow) => r.warnings.filter(w => !DUPLICATE_NOTE.test(w)).map(w => `${r.sheet}, ${r.name}: ${w}`)),
-  ]
+  const sheetNotes = (it: PlanItem) => it.sheets.flatMap(i => {
+    const v = sheetValue(it, i)
+    return v ? [`The ${sheetName(i)} sheet uses a different choice (${choicePath(tree, toChoice(v, it.name)).split(' › ').pop()}).`] : []
+  })
+  const allLabel = (it: PlanItem) => choicePath(tree, itemTargets[it.key]) || it.paths.join('; ')
 
-  async function doImport() {
-    if (busy) return
-    if (blocked) {
-      if (unplaced) {
-        setPlaceErrors(true)
-        placeRefs.current.get(plan.unplaced[0])?.focus()
-      } else if (yearError) document.getElementById('import-year')?.focus()
-      announce(unplaced ? summaryLine : yearError || summaryLine)
-      return
-    }
+  // ----- import -----
+  async function write() {
+    setConfirming(false)
     setBusy(true)
     try {
       const r = await applyImport(plan)
-      onDone({ purchases: r.purchases, categories: r.categories, undated })
+      onDone({ purchases: r.purchases, categories: r.categories, undated, removed: r.removed })
     } catch (e) {
       onFail(e instanceof ImportError ? `Error: ${e.message}` : 'Error: The import couldn’t be saved. Your existing data was not changed.')
     }
   }
+  function doImport() {
+    if (busy) return
+    if (blocked) {
+      if (unplaced) {
+        setPlaceErrors(true); setView('all'); setSec('rows', true); setOpenGroups(g => ({ ...g, need: true }))
+        const first = needItems[0]
+        requestAnimationFrame(() => document.getElementById(first ? `${domKey(first.key)}-goes` : 'review-rows')?.focus())
+        announce(first ? `Error: ${first.name} needs a place.` : summaryLine)
+      } else if (yearError) { setSec('year', true); requestAnimationFrame(() => document.getElementById('import-year')?.focus()); announce(yearError) }
+      else announce(summaryLine)
+      return
+    }
+    if (overwriting.length) { setConfirming(true); return }
+    void write()
+  }
 
-  const firstOpen = plan.sheets.find(s => s.included && s.kind !== 'skipped')?.index
-  const openNow = openSheets ?? new Set(firstOpen == null ? [] : [firstOpen])
-  const setSheetOpen = (i: number, on: boolean) => setOpenSheets(() => { const next = new Set(openNow); if (on) next.add(i); else next.delete(i); return next })
+  const losses = plan.checks.filter(c => c.loss)
+  const others = plan.checks.filter(c => !c.loss)
+  const cleanedRows = plan.cleaned.reduce((n, c) => n + c.rows, 0)
 
   return createPortal(
     <Dialog id="import-review" title="Review import" onClose={onCancel} className="review" describedBy="review-file" footerClassName="sticky-footer"
@@ -154,145 +195,156 @@ export function ImportReview({ fileName, workbook, snapshot, onCancel, onDone, o
       {lostText && <Banner kind="warn" title={LOST_VALUES_TITLE}><p>{lostText}</p></Banner>}
       <Banner id="review-summary" kind={unplaced || purchases === 0 ? 'warn' : 'info'} title={summaryTitle}>
         {unplaced
-          ? <p>Choose where {unplaced === 1 ? `“${plan.rows.find(r => r.key === plan.unplaced[0])?.name}”` : 'each of them'} goes, or skip {unplaced === 1 ? 'it' : 'them'}. You can’t import until every row has an answer.</p>
+          ? <p>Choose where {needItems.length === 1 ? `“${needItems[0].name}”` : 'each of them'} goes, or choose Do not import it. You can’t import until every row has an answer.</p>
           : purchases === 0
             ? <p>The sheets and choices so far have no purchases to add.</p>
-            : <p>This will add <strong>{plural(purchases, 'purchase')}</strong> totalling <strong>{money(total)}</strong> and <strong>{plural(newCategories, 'new row')}</strong>.{undated > 0 && ` ${undated === purchases ? `All ${undated} have` : `${undated} have`} no date in the file, so they are placed on the first day of their week or month and marked in the Day table.`}</p>}
+            : <>
+              <p>This will add <strong>{plural(purchases, 'purchase')}</strong> and <strong>{plural(newCategories, 'new row')}</strong>:</p>
+              <ul className="review-amounts">{byRoot.map(r => <li key={r.name}><span>{r.name}</span> <strong>{money(r.total)}</strong></li>)}</ul>
+              {summaryNotes && <p>{summaryNotes}</p>}
+            </>}
       </Banner>
-      {checks.length > 0 && (
-        <Banner kind="warn" title={`${plural(checks.length, 'thing')} to check`}>
-          <ul>{checks.slice(0, MAX_WARNINGS).map(w => <li key={w}>{w}</li>)}</ul>
-          {checks.length > MAX_WARNINGS && (
-            <>
-              <ul id="warnings-more" hidden={!moreChecks}>{checks.slice(MAX_WARNINGS).map(w => <li key={w}>{w}</li>)}</ul>
-              {/* The label changes with the state, so there is no aria-expanded. */}
-              <div className="actions">
-                <Button type="button" className="secondary small" aria-controls="warnings-more" aria-label={`${moreChecks ? 'Hide' : 'Show'} warnings ${MAX_WARNINGS + 1} - ${checks.length}`}
-                  onClick={() => setMoreChecks(m => !m)}>{moreChecks ? 'Hide' : 'Show'} warnings {MAX_WARNINGS + 1} - {checks.length}</Button>
-              </div>
-            </>
-          )}
+      {losses.map(c => (
+        <Banner key={c.kind} kind="warn" title={CHECK_TITLES[c.kind](c.lines.length)}>
+          <ul className="import-help">{c.lines.map(l => <li key={l}>{l}</li>)}</ul>
         </Banner>
+      ))}
+
+      {cleanedRows > 0 && (
+        <Sec id="cleaned" title={`Cleaned ${plural(cleanedRows, 'name')}`} status="spelling, spaces, accents, abbreviations" open={!!open.cleaned} onOpen={v => setSec('cleaned', v)}>
+          <ul className="import-help">
+            {plan.cleaned.map(c => <li key={`${c.from}→${c.to}`}>{c.from} → {c.to} ({plural(c.rows, 'row')}{c.existing ? ', matches your existing item' : ''})</li>)}
+          </ul>
+        </Sec>
       )}
 
-      <section className="field" aria-labelledby="sheets-h">
-        <h3 id="sheets-h" className="label">Sheets to import</h3>
-        <p className="help">Untick a sheet to leave it out.</p>
+      {others.length > 0 && (
+        <Sec id="checks" title="Things to check" status={plural(others.length, 'kind')} open={!!open.checks} onOpen={v => setSec('checks', v)}>
+          {others.map(c => (
+            <details key={c.kind} className="review-sec review-sub">
+              <summary><span className="review-sec-title">{CHECK_TITLES[c.kind](c.lines.length)}</span></summary>
+              <div className="review-sec-body"><ul className="import-help">{c.lines.map(l => <li key={l}>{l}</li>)}</ul></div>
+            </details>
+          ))}
+        </Sec>
+      )}
+
+      {plan.notImported.length > 0 && (
+        <Sec id="cells" title="Cells not imported" status={plural(plan.notImported.length, 'cell')} open={!!open.cells} onOpen={v => setSec('cells', v)}>
+          <Banner kind="warn" title="Cells with errors were found in the import. These will not be imported." />
+          <p className="help">Check these cells in the original file.</p>
+          <ul className="import-help">
+            {plan.notImported.map(c => <li key={`${c.sheet}!${c.cell}`}><strong>{c.sheet}!{c.cell}</strong> - {c.reason}</li>)}
+          </ul>
+        </Sec>
+      )}
+
+      {plan.ignoredColumns.length > 0 && (
+        <Sec id="columns" title="Columns not imported" status={plural(plan.ignoredColumns.length, 'column')} open={!!open.columns} onOpen={v => setSec('columns', v)}>
+          <ul className="import-help">
+            {plan.ignoredColumns.map(c => <li key={`${c.sheet}-${c.column}`}>{c.header || `Column ${c.column}`} ({c.sheet.trim()}, column {c.column})</li>)}
+          </ul>
+        </Sec>
+      )}
+
+      <Sec id="sheets" title="Sheets to import" status={`${budgetSheets.filter(s => !excluded.has(s.index)).length} of ${budgetSheets.length} included`} open={!!open.sheets} onOpen={v => setSec('sheets', v)}>
+        <p className="help">Untick a sheet to leave it out. Change the month if the app guessed wrong. Dates always come from the sheet.</p>
         <ul className="sheet-list">
           {plan.sheets.map(s => (
-            <li key={s.index} className={s.kind === 'skipped' ? 'skipped' : undefined}>
+            <li key={s.index} className={s.kind === 'skipped' ? 'sheet-card skipped' : 'sheet-card'}>
               <label className="check">
                 <input type="checkbox" checked={s.kind !== 'skipped' && !excluded.has(s.index)} disabled={s.kind === 'skipped'} onChange={e => toggleSheet(s.index, e.target.checked)} />
                 <span>{s.name.trim() || 'Sheet'}<span className="sheet-kind">{KIND[s.kind]}</span></span>
               </label>
+              {s.kind === 'month' && (
+                <div className="field">
+                  <label htmlFor={`sheet-month-${s.index}`} className="label">Month of {s.name.trim() || 'Sheet'}</label>
+                  <select id={`sheet-month-${s.index}`} className="input" value={s.month} onChange={e => setMonth(s.index, Number(e.target.value))}>
+                    {MONTHS.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
+                  </select>
+                </div>
+              )}
+              {(s.kind === 'week' || s.kind === 'day') && <p className="help">Month comes from its dates.</p>}
+              {s.kind === 'annual' && <p className="help">Fills the months that have no month sheet.</p>}
             </li>
           ))}
         </ul>
-      </section>
+        {fillText && <Banner kind="info" title={fillText} />}
+      </Sec>
 
       {plan.needsYear && (
-        <section className="field narrow-field">
-          <div className="field">
+        <Sec id="year" title="Year" status={yearText ?? String(plan.year)} attn={!!yearError} open={!!open.year || !!yearError} onOpen={v => setSec('year', v)}>
+          <div className="field narrow-field">
             <label htmlFor="import-year" className="label">Year<span aria-hidden="true"> *</span></label>
             <p id="year-help" className="help">The month and annual sheets have no year.</p>
             <input id="import-year" className="input" inputMode="numeric" value={yearText ?? String(plan.year)} aria-required="true"
               aria-invalid={yearError ? true : undefined} aria-describedby={yearError ? 'year-help year-error' : 'year-help'} onChange={e => typeYear(e.target.value)} />
             {yearError && <p id="year-error" className="error">{yearError}</p>}
           </div>
-        </section>
+        </Sec>
       )}
 
-      {conflictMonths.length > 0 && (
-        <section className="field" aria-labelledby="months-h">
-          <h3 id="months-h" className="label">Months in both a month sheet and the Annual sheet ({conflictMonths.length})</h3>
-          <p className="help">Both sheets hold the same amounts, so using both would count the month twice. Choose the sheet to use for each month{conflictMonths.length > 1 ? ', or all of them at once' : ''}.</p>
-          {conflictMonths.length > 1 && (
-            <div className="bulk"><Toggle name={`All ${conflictMonths.length} months should use`} suffix="data" options={[{ value: 'month', label: 'Month' }, { value: 'annual', label: 'Annual' }]}
-              value={allSame(conflictMonths.map(source))} onChange={v => setSources(conflictMonths, v, `All ${conflictMonths.length} months use ${sourceLabel[v]} data.`)} /></div>
-          )}
-          <div className="toggle-list">
-            {conflictMonths.map(m => <Toggle key={m} card name={monthName(m)} options={[{ value: 'month', label: 'Month' }, { value: 'annual', label: 'Annual' }]} value={source(m)} onChange={v => setSources([m], v)} />)}
-          </div>
-        </section>
-      )}
+      <Sec id="existing" title="Already in the app" status={withData.length ? `${plural(withData.length, 'sheet')} · ${allChoice ? EXISTING.find(e => e.value === allChoice)!.label : 'mixed choices'}` : 'none'}
+        open={!!open.existing} onOpen={v => setSec('existing', v)}>
+        {withData.length === 0
+          ? <p className="help">None of the included sheets overlap data already in the app.</p>
+          : <>
+            <p className="help">The app already has purchases in the dates of {plural(withData.length, 'sheet')}. Choose what to do for each sheet{withData.length > 1 ? ', or all of them at once' : ''}.</p>
+            {withData.length > 1 && (
+              <Toggle card stacked name={`All ${withData.length} sheets`} options={EXISTING} value={allChoice}
+                onChange={v => setExisting(withData.map(s => s.index), v, `All sheets: ${EXISTING_SAID[v]}.`)} />
+            )}
+            {withData.map(s => (
+              <div key={s.index} className="existing-card">
+                <Toggle card stacked name={sheetName(s.index)} hint={`The app has ${plural(s.existing!.purchases, 'purchase')} from ${rangesText(s)}.`} options={EXISTING} value={s.existing!.choice}
+                  onChange={v => setExisting([s.index], v, `${sheetName(s.index)}: ${EXISTING_SAID[v]}.`)} />
+                {s.existing!.choice === 'overwrite' && (
+                  <Banner kind="warn" title={`Overwrite removes the ${plural(s.existing!.purchases, 'purchase')} from ${rangesText(s)}, then adds this sheet’s purchases. It can’t be undone.`} />
+                )}
+              </div>
+            ))}
+          </>}
+      </Sec>
 
-      {existingMonths.length > 0 && (
-        <section className="field" aria-labelledby="existing-h">
-          <h3 id="existing-h" className="label">Months that already have data ({existingMonths.length})</h3>
-          <p className="help">This file has no month sheets, so each month comes from the Annual sheet as one purchase per row, dated the 1st of the month. These months already have data in the app. Choose the data to use for each month{existingMonths.length > 1 ? ', or all of them at once' : ''}. “Existing” means the data already in the app.</p>
-          {existingMonths.length > 1 && (
-            <div className="bulk"><Toggle name={`All ${existingMonths.length} months should use`} suffix="data" options={[{ value: 'import', label: 'Annual' }, { value: 'existing', label: 'Existing' }]}
-              value={allSame(existingMonths.map(kept))} onChange={v => setKept(existingMonths, v, `All ${existingMonths.length} months use ${keptLabel[v]} data.`)} /></div>
-          )}
-          <div className="toggle-list">
-            {existingMonths.map(m => <Toggle key={m} card name={monthName(m)} hint={existingHint(m)} options={[{ value: 'import', label: 'Annual' }, { value: 'existing', label: 'Existing' }]} value={kept(m)} onChange={v => setKept([m], v)} />)}
-          </div>
-        </section>
-      )}
-
-      {placeRows.length > 0 && (
-        <section className="field" aria-labelledby="place-h">
-          <h3 id="place-h" className="label">Rows that need a place ({placeRows.length}{unplaced === 0 ? ', answered' : ''})</h3>
-          <p className="help">The app has no row with {placeRows.length === 1 ? 'this name' : 'these names'}. Choose where the amounts go.</p>
-          {placeRows.map(r => {
-            const id = `place-${r.key.replace(/[^\w-]/g, '_')}`
-            const missing = placeErrors && plan.unplaced.includes(r.key)
+      <Sec id="rows" title="Rows and where they go" status={`${plural(plan.items.length, 'item')}${needItems.length ? ` · ${needItems.length} need${needItems.length === 1 ? 's' : ''} a place` : ''}`}
+        attn={needItems.length > 0} open={!!open.rows} onOpen={v => setSec('rows', v)}>
+        <p className="help">Each item is listed once. A choice here applies to every sheet. Switch to By sheet to change one sheet.</p>
+        <div className="review-view"><Toggle name="Show" options={[{ value: 'all', label: 'All sheets' }, { value: 'sheet', label: 'By sheet' }]} value={view} onChange={setView} /></div>
+        {view === 'all'
+          ? GROUPS.map(g => {
+            const list = plan.items.filter(it => (groupKey.get(it.key) ?? groupOf(it)) === g.id)
+            if (!list.length) return null
+            const waiting = g.id === 'need' ? list.filter(it => it.how === 'need').length : 0
             return (
-              <fieldset key={r.key} className="place-card">
-                <legend>{r.name}</legend>
-                <p className="help">{r.sheet.trim()} sheet, row {r.row}.{r.purchases > 0 && ` ${plural(r.purchases, 'purchase')} totalling ${money(r.total)}.`}</p>
-                <div className="field">
-                  <label htmlFor={id} className="label">Where should {r.name} go?<span aria-hidden="true"> *</span></label>
-                  <p id={`${id}-help`} className="help">Type to search the rows, or press the Down arrow to see all the choices.</p>
-                  <div ref={el => { if (el) { const input = el.querySelector('input'); if (input) placeRefs.current.set(r.key, input) } }}>
-                    <PlaceField id={id} label={`Where should ${r.name} go?`} groups={placeOptions} value={choiceValue(targets[r.key]) === 'auto' ? null : choiceValue(targets[r.key])}
-                      onChange={v => setTarget(r.key, v)} invalid={missing} describedBy={missing ? `${id}-help ${id}-error` : `${id}-help`} />
-                  </div>
-                  {missing && <p id={`${id}-error`} className="error">Error: Where {r.name} goes cannot be empty. Choose a place, or choose Do not import it.</p>}
+              <details key={g.id} className="review-sec review-sub" id={`review-group-${g.id}`} open={!!openGroups[g.id]}
+                onToggle={e => { const on = e.currentTarget.open; if (on !== !!openGroups[g.id]) setOpenGroups(o => ({ ...o, [g.id]: on })) }}>
+                <summary><span className="review-sec-title">{g.title}</span> <span className={`review-status${waiting ? ' attn' : ''}`}>{plural(list.length, 'item')}{waiting ? ` · ${waiting} without a place` : ''}</span></summary>
+                <div className="review-sec-body item-list">
+                  {list.map(it => (
+                    <ItemCard key={it.key} item={it} domId={domKey(it.key)} places={tree} goesTo={goesTo} categories={catGroups} parents={parentRoots(tree)}
+                      choice={itemTargets[it.key]} sheetNotes={sheetNotes(it)} invalid={placeErrors && it.how === 'need'} onChoice={(c, said) => setItem(it, c, said)} />
+                  ))}
                 </div>
-              </fieldset>
-            )
-          })}
-        </section>
-      )}
-
-      {duplicateRows.length > 0 && (
-        <section className="field" aria-labelledby="dup-h">
-          <h3 id="dup-h" className="label">Already in the app</h3>
-          <p id="dup-help" className="help">{plural(duplicateRows.length, 'row')} already {duplicateRows.length === 1 ? 'has' : 'have'} purchases in the same dates as this file. Importing {duplicateRows.length === 1 ? 'it' : 'them'} again would count {duplicateRows.length === 1 ? 'it' : 'them'} twice.</p>
-          <label className="check"><input type="checkbox" checked={!!options.skipDuplicates} aria-describedby="dup-help" onChange={e => change({ skipDuplicates: e.target.checked })} />
-            <span>Skip those items ({plural(duplicateRows.length, 'row')})</span></label>
-        </section>
-      )}
-
-      <section className="field" aria-labelledby="rows-h">
-        <h3 id="rows-h" className="label">Rows and where they go</h3>
-        <p className="help">Each row shows where its amounts will go. Change “Goes to” to send a row somewhere else, to Miscellaneous, or to skip it.</p>
-        <div>
-          {plan.sheets.filter(s => s.kind !== 'skipped' && !excluded.has(s.index)).map(s => {
-            const rows = sheetRows(s.index)
-            const count = rows.reduce((n, r) => n + r.purchases, 0)
-            const sum = rows.reduce((t, r) => t + Math.round(r.total * 100), 0) / 100
-            const used = s.included
-            const isOpen = used && openNow.has(s.index)
-            return (
-              <details key={s.index} className="sheet-block" open={isOpen} onToggle={e => { if (used && e.currentTarget.open !== isOpen) setSheetOpen(s.index, e.currentTarget.open) }}>
-                <summary><span>{s.name.trim() || 'Sheet'}</span>{' '}<span className="sheet-count">{used ? `${plural(count, 'purchase')} · ${money(sum)}` : 'Not used: every month comes from its month sheet'}</span></summary>
-                {isOpen && <ImportRows sheetName={s.name.trim()} rows={rows} targets={targets} existing={existing} showAll={showAll} onTarget={(k, v) => setTarget(k, v)} />}
-                {isOpen && <p className="help table-foot">Rows with nothing to import are {showAll ? 'shown' : 'hidden'}. Totals such as Savings, Charity and Net Income are not imported. <button type="button" className="link-button" onClick={() => setShowAll(a => !a)}>{showAll ? 'Hide them' : 'Show them'}</button></p>}
               </details>
             )
-          })}
-        </div>
-      </section>
+          })
+          : plan.sheets.filter(s => s.included && itemsInSheet(s.index).length).map(s => (
+            <details key={s.index} className="review-sec review-sub">
+              <summary><span className="review-sec-title">{sheetName(s.index)}</span> <span className="review-status">{plural(itemsInSheet(s.index).length, 'item')}</span></summary>
+              <div className="review-sec-body">
+                <SheetItems sheet={{ index: s.index, name: sheetName(s.index) }} items={itemsInSheet(s.index)} places={tree} options={flat}
+                  values={new Map(itemsInSheet(s.index).map(it => [it.key, sheetValue(it, s.index)]))} allLabel={allLabel}
+                  onChoice={(it, v, said) => setSheetItem(it, s.index, v, said)} />
+              </div>
+            </details>
+          ))}
+      </Sec>
 
-      {plan.ignoredColumns.length > 0 && (
-        <section className="field" aria-labelledby="ignored-h">
-          <h3 id="ignored-h" className="label">Columns that are not imported</h3>
-          <ul className="import-help">
-            {plan.ignoredColumns.map(c => <li key={`${c.sheet}-${c.column}`}>{c.header || `Column ${c.column}`} ({c.sheet.trim()}, column {c.column})</li>)}
-          </ul>
-        </section>
+      {confirming && (
+        <Dialog id="import-overwrite" title="Overwrite existing data?" onClose={() => setConfirming(false)}
+          confirm={{ label: 'Overwrite and import', danger: true, onConfirm: () => void write() }}>
+          This removes {plural(overwriteCount, 'purchase')} that {overwriteCount === 1 ? 'is' : 'are'} already in the app ({overwriting.map(rangesText).join('; ')}) before importing. It can’t be undone.
+        </Dialog>
       )}
     </Dialog>,
     document.body,
