@@ -181,6 +181,8 @@ tracked as a later-version item.
   - Store the latest 2 or 3 "What's new" update lists (`0016`, `src/updates/updates.json`) where users can read them again; place to be chosen (for example in the Help dialog)
   - "Advanced options" sits in an odd place (the wizard footer): decide a better home
   - Better UX for everything now under "Backup" (Import, Export, Backup and restore, Sync): these do not fit under one "Backup" name; decide the grouping, names and where each lives
+- Import UX for large or messy budgets (decided 2026-11-29; v0.8 step 1, branch `v0.8-import-ux`): the review can show hundreds of warnings, which can make a person quit budgeting. Spec and the human's rules: `0017-import-ux.md`. Design pass and mockup first
+- Annual table: a [Calendar | Rolling] setting (Rolling: 12 months ending at the current month) and automatic Misc grouping (an Incidentals item with purchases in 6 or fewer of the 12 months is counted in the Misc row; the Misc. Breakdown rows are items; decided 2026-11-29; v0.8 step 2; `0017` rule 10; changes `0014`). Design pass and mockup first
 - Chart view (Table/Chart switch)
 - Compact rows: an option that makes table rows smaller (decided 2026-11-22)
 - Zoom in and out (+/−) for the budget tables (decided 2026-11-22)
@@ -191,6 +193,7 @@ tracked as a later-version item.
 - Security review
 
 ## v0.9 — Distribution + polish
+- Estimate changes apply from the date they are made, not to the past (decided 2026-11-29, human; placed here under the new-item rule). Needs a design pass first: estimates live on categories today (Dexie v5) with no history, so this touches the data model, backup restore, sync and the import's estimate handling (`0013` §5)
 - Per-OS install instructions (web, Android, GrapheneOS)
 - Android app (the PWA ships to Android as an APK; packaging approach to decide: Capacitor, TWA or other). Rules: global `android-release.md`
   - Signing: PKCS12 keystore in the git-ignored tools folder, generated password beside it; the human backs both up outside the machine (losing the key ends updates for the app ID)

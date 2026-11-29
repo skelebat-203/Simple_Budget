@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Import review prototype (v0.8 step 1)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../src/styles/tokens.css">
+<style>
+  /* Prototype only, not the app. Invented data. Spec: 0017-import-ux.md. 375px layout (mockup scope); sections are expanders. Open it in a browser and click. */
+  body { margin: 0; padding: var(--space-md); background: #eee; font-family: var(--font-family); font-size: var(--font-size-base); line-height: var(--line-height-base); color: var(--color-foreground-page); }
+  .proto-note { max-width: 375px; margin: 0 auto var(--space-sm); font-size: var(--font-size-sm); color: var(--color-text-description); }
+  .frame { width: 375px; max-width: 100%; margin: 0 auto; box-sizing: border-box; background: var(--color-background-page); border: var(--border-thin) solid var(--color-border); }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-sm) var(--space-md); border-bottom: var(--border-thin) solid var(--color-border); }
+  .dlg-head h1 { margin: 0; font-size: var(--font-size-lg); }
+  .body { padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
+  .foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border-top: var(--border-thin) solid var(--color-border); background: var(--color-background-page); }
+  p { margin: 0; }
+  .help { font-size: var(--font-size-sm); color: var(--color-text-description); }
+  .banner { display: flex; flex-direction: column; gap: var(--space-sm); border: var(--border-thin) solid var(--color-info); border-radius: var(--radius-sm); padding: var(--space-sm) var(--space-md); background: color-mix(in srgb, var(--color-info), white var(--tint-banner)); }
+  .banner.warn { border-color: var(--color-warn); background: color-mix(in srgb, var(--color-warn), white var(--tint-banner)); }
+  .banner.success { border-color: var(--color-success); background: color-mix(in srgb, var(--color-success), white var(--tint-banner)); }
+  .banner-title { font-weight: var(--font-weight-bold); }
+  .btn { min-height: var(--size-touch); padding: var(--space-sm) var(--space-md); border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-md); background: var(--color-primary-background); color: var(--color-primary-foreground); font: inherit; cursor: pointer; }
+  .btn:hover { background: var(--color-primary-hover); }
+  .btn.secondary { background: var(--color-background-page); color: var(--color-primary-background); }
+  .btn.secondary:hover { background: color-mix(in srgb, var(--color-primary-background), white var(--tint-selected)); }
+  .btn[aria-disabled="true"] { opacity: var(--opacity-disabled); }
+  :focus-visible { outline: var(--focus-width) solid var(--color-info); outline-offset: var(--focus-offset); }
+
+  /* Section expanders */
+  details.sec { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); }
+  details.sec > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); min-height: var(--size-touch); padding: 0 var(--space-sm); cursor: pointer; font-weight: var(--font-weight-bold); list-style: none; }
+  details.sec > summary::-webkit-details-marker { display: none; }
+  details.sec > summary::before { content: "▸"; }
+  details.sec[open] > summary::before { content: "▾"; }
+  details.sec > summary:hover { background: color-mix(in srgb, var(--color-primary-background), white var(--tint-selected)); }
+  .status { font-weight: var(--font-weight-normal); font-size: var(--font-size-sm); color: var(--color-text-description); }
+  .status.attn { color: var(--color-warn); font-weight: var(--font-weight-bold); }
+  .sec-body { padding: var(--space-sm) var(--space-md) var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
+  .sec-body ul.plain { margin: 0; padding-left: var(--space-lg); font-size: var(--font-size-sm); }
+  .sec-body ul.plain li { margin: var(--space-xs) 0; }
+
+  .sheet { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-xs); }
+  .sheet-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+  .check { display: flex; align-items: center; gap: var(--space-sm); min-height: var(--size-touch); }
+  .check input { width: var(--size-checkbox); height: var(--size-checkbox); margin: 0; }
+  .kind { display: block; font-size: var(--font-size-sm); color: var(--color-text-description); }
+  .label { font-weight: var(--font-weight-bold); font-size: var(--font-size-sm); display: block; }
+  select, .input { width: 100%; box-sizing: border-box; min-height: var(--size-touch); border: var(--border-medium) solid var(--color-secondary-background); border-radius: var(--radius-sm); padding: 0 var(--space-sm); background: var(--color-background-page); font: inherit; color: inherit; }
+  .card { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+  .card h3 { margin: 0; font-size: var(--font-size-base); }
+  fieldset.card { margin: 0; }
+  fieldset.card legend { font-weight: var(--font-weight-bold); padding: 0 var(--space-xs); }
+  .tag { align-self: flex-start; font-size: var(--font-size-sm); border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-pill); padding: 0 var(--space-sm); }
+  .tag.new-row { border-color: var(--color-success); color: var(--color-success); }
+  .tag.chosen { border-color: var(--color-info); color: var(--color-info); }
+  .tag.need { border-color: var(--color-alert); color: var(--color-alert); font-weight: var(--font-weight-bold); }
+
+  /* Toggle (components.md): a radio group drawn as a pill */
+  .toggle { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; overflow: hidden; border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-pill); margin: 0; padding: 0; min-width: 0; }
+  .toggle label { position: relative; display: flex; align-items: center; justify-content: center; min-height: var(--size-touch); padding: 0 var(--space-xs); color: var(--color-primary-background); text-align: center; font-size: var(--font-size-sm); cursor: pointer; }
+  .toggle label + label { border-left: var(--border-thin) solid var(--color-primary-background); }
+  .toggle input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .toggle label:has(input:checked) { background: var(--color-primary-background); color: var(--color-primary-foreground); font-weight: var(--font-weight-bold); }
+  .toggle label:has(input:focus-visible) { outline: var(--focus-width) solid var(--color-info); outline-offset: var(--focus-offset-inset); }
+
+  /* Combobox */
+  .combo { position: relative; }
+  .listbox { list-style: none; margin: var(--space-xs) 0 0; padding: 0; border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); box-shadow: var(--shadow-popup); background: var(--color-background-page); max-height: var(--size-listbox-max); overflow-y: auto; }
+  .listbox li { padding: var(--space-sm); min-height: var(--size-target-min); cursor: pointer; font-size: var(--font-size-sm); }
+  .listbox li:hover, .listbox li.act { background: color-mix(in srgb, var(--color-primary-background), white var(--tint-selected)); }
+  .listbox li.root { position: sticky; top: 0; font-weight: var(--font-weight-bold); background: var(--color-background-page); border-bottom: var(--border-thin) solid var(--color-border); }
+  .listbox li.root.r-Income { color: var(--color-cat-blue); }
+  .listbox li.root.r-Savings { color: var(--color-cat-green); }
+  .listbox li.root.r-Expenses { color: var(--color-cat-orange); }
+  .listbox li.root .help { font-weight: var(--font-weight-normal); }
+  .listbox li.kid { padding-left: var(--space-lg); }
+  .listbox li.add { font-weight: var(--font-weight-bold); color: var(--color-primary-background); border-top: var(--border-thin) solid var(--color-border); }
+  .nested { border-left: var(--border-accent) solid var(--color-info); padding-left: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm); }
+  .error { color: var(--color-alert); font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); }
+  .scrim { position: fixed; inset: 0; background: var(--color-backdrop); display: flex; align-items: center; justify-content: center; padding: var(--space-md); }
+  .small-dlg { width: 343px; max-width: 100%; background: var(--color-background-page); border: var(--border-thick) solid var(--color-primary-background); border-radius: var(--radius-md); padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-md); }
+  .small-dlg h2 { margin: 0; font-size: var(--font-size-lg); }
+  .actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style></head>
+<body>
+<p class="proto-note">Prototype, not the app. The data is invented. Open and close the sections, change the choices and press Import.</p>
+<div id="live" class="sr" aria-live="polite"></div>
+<div class="frame" id="app"></div>
+
+<script>
+'use strict'
+/* ---------- invented data ---------- */
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December']
+const PARENTS = ['Income', 'Savings', 'Expenses']
+const SKIP = 'Do not import it'
+const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`
+
+const fresh = () => ({
+  open: { rows: true },
+  year: '2025',
+  sheets: [
+    { name: 'Sep', kind: 'Month sheet', month: 9, inc: true, purchases: 310, total: 12400.10, existing: 42, range: 'Sep 1 to Sep 30' },
+    { name: 'Oct', kind: 'Month sheet', month: 10, inc: true, purchases: 298, total: 11900.30, existing: 9, range: 'Oct 1 to Oct 31' },
+    { name: 'Annual', kind: 'Annual sheet (Jan to Dec)', month: 0, inc: true, purchases: 520, total: 24210.00, existing: 5, range: 'Mar 1 to Mar 31', existingNote: 'March' },
+    { name: 'W37', kind: 'Week sheet · Sep 9 to Sep 15', month: 9, inc: true, purchases: 156, total: 3800.00, existing: 0, fixedMonth: true },
+    { name: ' Subscriptions ', kind: 'Not a budget sheet, so it is skipped', skipped: true },
+  ],
+  choice: { Sep: 'merge', Oct: 'merge', Annual: 'merge' },
+  view: 'all',
+  cats: [
+    { parent: 'Expenses', name: 'Incidentals', items: ['Coffee Shops', 'Haircut', 'Apple pie'] },
+    { parent: 'Expenses', name: 'Personal Care', items: ['General Self Care'] },
+    { parent: 'Expenses', name: 'Pets', items: ['Pet food'] },
+    { parent: 'Savings', name: 'Retirement', items: ['Roth 401k'] },
+    { parent: 'Income', name: 'Pay', items: ['Pay'] },
+  ],
+  newRows: [], // rows you create in this review (the 13 already planned are counted in the summary)
+  items: [
+    { id: 'apple', name: 'Apple pie', note: 'In 9 sheets · 9 purchases · $54.00', sheets: ['Sep', 'Oct'], target: 'Expenses › Incidentals › Apple pie', how: 'new' },
+    { id: 'coffee', name: 'Coffee', note: 'In 12 sheets · 61 purchases · $244.30', sheets: ['Sep', 'Oct', 'W37'], target: 'Expenses › Incidentals › Coffee Shops', how: 'matched' },
+    { id: 'gsc', name: 'General Self Care', note: 'In 12 sheets · 24 purchases · $310.00 (was “Gen. Self Care”)', sheets: ['Sep', 'Oct'], target: 'Expenses › Personal Care › General Self Care', how: 'matched' },
+    { id: 'roth', name: 'Roth 401k', note: 'In 12 sheets · 12 purchases · $2,400.00', sheets: ['Sep', 'Oct'], target: 'Savings › Retirement › Roth 401k', how: 'matched' },
+    { id: 'pet', name: 'Pet sitting', note: 'Top-level row in 3 sheets · 3 purchases · $120.00', sheets: ['Oct', 'W37'], target: null, how: 'need', required: true },
+  ],
+  overrides: {}, // { sheetName: { itemId: target } }
+  confirm: false, done: false, nudge: false,
+})
+let S = fresh()
+
+/* ---------- helpers ---------- */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const announce = t => { const l = document.getElementById('live'); l.textContent = ''; setTimeout(() => { l.textContent = t }, 30) }
+const pathOf = (c, i) => (c.name ? `${c.parent} › ${c.name} › ${i}` : `${c.parent} › ${i}`) // a category-less row sits directly under Income, Savings or Expenses
+const targets = () => S.cats.flatMap(c => c.items.map(i => pathOf(c, i)))
+/** Options grouped under Income, Savings and Expenses, as in the Item and Category controls. A heading is itself a choice. */
+const grouped = kind => PARENTS.map(p => ({
+  root: p,
+  opts: kind === 'goes'
+    ? S.cats.filter(c => c.parent === p).flatMap(c => c.items.map(i => ({ value: pathOf(c, i), label: c.name ? `${c.name} › ${i}` : i })))
+    : S.cats.filter(c => c.parent === p && c.name).map(c => ({ value: `${p} › ${c.name}`, label: c.name })),
+}))
+const used = s => !s.skipped && s.inc && S.choice[s.name] !== 'skip'
+const unplaced = () => S.items.filter(i => i.required && !i.target)
+/** [1,2,3,5] -> "January to March, May" */
+const monthRanges = ms => { const out = []; for (let i = 0; i < ms.length; i++) { let j = i; while (ms[j + 1] === ms[j] + 1) j++; out.push(j - i >= 2 ? `${MONTHS[ms[i] - 1]} to ${MONTHS[ms[j] - 1]}` : ms.slice(i, j + 1).map(m => MONTHS[m - 1]).join(', ')); i = j } return out.join(', ') }
+const annualMonths = () => { const have = new Set(S.sheets.filter(s => s.kind === 'Month sheet' && s.inc).map(s => s.month)); return MONTHS.map((m, i) => i + 1).filter(m => !have.has(m)) }
+
+function summary() {
+  const on = S.sheets.filter(used)
+  return { purchases: on.reduce((n, s) => n + s.purchases, 0), total: on.reduce((n, s) => n + s.total, 0), rows: 13 + S.newRows.length }
+}
+
+/* ---------- rendering ---------- */
+function sec(id, title, status, body, attn) {
+  return `<details class="sec" id="sec-${id}" data-sec="${id}"${S.open[id] ? ' open' : ''}><summary><span>${title}</span><span class="status${attn ? ' attn' : ''}">${esc(status)}</span></summary><div class="sec-body">${body}</div></details>`
+}
+function toggle(name, label, opts, value, attr) {
+  return `<fieldset class="toggle" role="radiogroup" aria-label="${esc(label)}">${opts.map(([v, t]) => `<label><input type="radio" name="${esc(name)}" value="${v}" ${attr} ${value === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>`
+}
+
+function combo(id, label, list, q, extra) {
+  // q === null: closed and showing the chosen value; a string: typing, list open
+  const open = q !== null
+  const text = (q ?? extra.value ?? '')
+  const typed = (q ?? '').trim()
+  const lower = typed.toLowerCase()
+  const groups = grouped(extra.kind)
+  const opts = []
+  groups.forEach(g => {
+    const kids = g.opts.filter(o => !lower || o.label.toLowerCase().includes(lower))
+    if (!lower || g.root.toLowerCase().includes(lower) || kids.length) {
+      opts.push(`<li role="option" class="root r-${g.root}" data-root="${g.root}">${g.root}${extra.kind === 'goes' ? ' <span class="help">(new row directly under it)</span>' : ''}</li>`)
+      kids.forEach(o => opts.push(`<li role="option" class="kid" data-pick="${esc(o.value)}">${esc(o.label)}</li>`))
+    }
+  })
+  const exact = groups.some(g => g.root.toLowerCase() === lower || g.opts.some(o => o.label.toLowerCase() === lower || o.value.toLowerCase() === lower))
+  if (typed && !exact) opts.push(`<li role="option" class="add" data-add="${esc(typed)}">Add “${esc(typed)}” as a new ${esc(extra.noun)}</li>`)
+  if (extra.skip) opts.push(`<li role="option" data-pick="${SKIP}">${SKIP}</li>`)
+  return `<div class="combo"><label class="label" for="${id}">${esc(label)}${extra.required ? ' <span aria-hidden="true">*</span>' : ''}</label>
+    <input class="input" id="${id}" role="combobox" aria-autocomplete="list" aria-expanded="${open}" aria-controls="${id}-lb" autocomplete="off" value="${esc(text)}" data-combo="${extra.kind}" data-item="${extra.item}" ${extra.invalid ? 'aria-invalid="true"' : ''}>
+    ${open ? `<ul class="listbox" role="listbox" id="${id}-lb" aria-label="${esc(label)}">${opts.join('') || '<li>No rows match.</li>'}</ul>` : ''}</div>`
+}
+
+function itemCard(it) {
+  const tag = it.how === 'need' ? '<span class="tag need">Needs a place</span>' : it.how === 'new' ? '<span class="tag new-row">New</span>' : it.how === 'chosen' ? '<span class="tag chosen">You chose</span>' : '<span class="tag">Matched</span>'
+  const diff = Object.entries(S.overrides).filter(([, m]) => m[it.id]).map(([s, m]) => `The ${s.trim()} sheet uses a different choice (${m[it.id] === SKIP ? SKIP : m[it.id].split(' › ').pop()}).`)
+  const bad = S.nudge && it.required && !it.target
+  let nested = ''
+  if (it.adding) {
+    const a = it.adding
+    nested = `<div class="nested"><p class="help">“${esc(a.name)}” will be a new row. Choose its Category (the same list as the Add purchase screen).</p>
+      ${combo(`cat-${it.id}`, 'Category', null, a.q, { kind: 'cat', item: it.id, value: a.cat, noun: 'category', required: true })}
+      ${a.newCat ? `<div><label class="label" for="par-${it.id}">Parent of the new category <span aria-hidden="true">*</span></label>
+        <select id="par-${it.id}" data-parent="${it.id}"><option value="">Choose…</option>${PARENTS.map(p => `<option${a.parent === p ? ' selected' : ''}>${p}</option>`).join('')}</select>
+        <p class="help">Choose Income, Savings or Expenses. “${esc(a.newCat)}” then appears in every Goes to and Category list in this review.</p></div>` : ''}</div>`
+  }
+  return `<div class="card" id="card-${it.id}"><h3>${esc(it.name)}</h3>${tag}<p class="help">${esc(it.note)}</p>
+    ${combo(`goes-${it.id}`, 'Goes to', null, it.q ?? null, { kind: 'goes', item: it.id, value: it.target ?? '', noun: 'row', skip: true, required: it.required, invalid: bad })}
+    ${bad ? `<p class="error" id="err-${it.id}">Error: Where ${esc(it.name)} goes cannot be empty. Choose a place, or choose ${SKIP}.</p>` : ''}
+    ${diff.map(d => `<p class="help">${esc(d)}</p>`).join('')}${nested}</div>`
+}
+
+function sheetItems(s) {
+  const its = S.items.filter(i => i.sheets.includes(s.name))
+  return its.map(i => {
+    const cur = (S.overrides[s.name] || {})[i.id] || ''
+    return `<div class="card"><h3>${esc(i.name)}</h3><label class="label" for="ov-${esc(s.name)}-${i.id}">Goes to in the ${esc(s.name)} sheet</label>
+      <select id="ov-${esc(s.name)}-${i.id}" data-ov="${esc(s.name)}|${i.id}"><option value="">Same as all sheets${i.target ? ' (' + esc(i.target.split(' › ').pop()) + ')' : ''}</option>${targets().concat([SKIP]).map(t => `<option${cur === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`
+  }).join('')
+}
+
+function render() {
+  const sm = summary()
+  const need = unplaced()
+  const ex = S.sheets.filter(s => !s.skipped && s.inc && s.existing > 0)
+  const exVals = ex.map(s => S.choice[s.name])
+  const exAll = exVals.length && exVals.every(v => v === exVals[0]) ? exVals[0] : ''
+  const labelOf = { skip: 'Do not import', over: 'Overwrite', merge: 'Merge' }
+  const fills = annualMonths()
+  const hasAnnual = S.sheets.some(s => s.kind.startsWith('Annual') && s.inc)
+  const fillText = !hasAnnual ? '' : fills.length === 12 ? 'The Annual sheet fills every month.' : `${monthRanges(fills)} come from the Annual sheet (one purchase per row, dated the 1st). The other months use their month sheets.`
+  const yearOk = /^\d{4}$/.test(S.year) && +S.year >= 1970 && +S.year <= new Date().getFullYear() + 1
+  const blocked = need.length > 0 || !yearOk || sm.purchases === 0
+
+  if (S.done) {
+    return `<div class="dlg-head"><h1>Review import</h1></div><div class="body"><div class="banner success"><p class="banner-title">Import finished</p><p>Added ${plural(sm.purchases, 'purchase')} totalling ${money(sm.total)} and ${plural(sm.rows, 'new row')} to your budget.</p></div>
+      <button class="btn secondary" type="button" id="restart">Start the prototype again</button></div>`
+  }
+
+  const sheetsBody = `<p class="help">Untick a sheet to leave it out. Change the month if the app guessed wrong. Dates always come from the sheet.</p><ul class="sheet-list">${S.sheets.map((s, i) => s.skipped
+    ? `<li class="sheet"><label class="check"><input type="checkbox" disabled><span>${esc(s.name)}<span class="kind">${s.kind}</span></span></label></li>`
+    : `<li class="sheet"><label class="check"><input type="checkbox" data-inc="${i}" ${s.inc ? 'checked' : ''}><span>${esc(s.name)}<span class="kind">${s.kind}</span></span></label>
+      ${s.fixedMonth ? '<p class="help">Month comes from its dates.</p>' : s.month === 0 ? `<p class="help">Fills the months that have no month sheet.</p>`
+        : `<label class="label" for="mo-${i}">Month</label><select id="mo-${i}" data-month="${i}">${MONTHS.map((m, k) => `<option value="${k + 1}"${s.month === k + 1 ? ' selected' : ''}>${m}</option>`).join('')}</select>`}</li>`).join('')}</ul>
+    ${fillText ? `<p class="banner">${esc(fillText)}</p>` : ''}`
+
+  const yearBody = `<label class="label" for="yr">Year <span aria-hidden="true">*</span></label><p class="help">The month and annual sheets have no year.</p><input class="input" id="yr" inputmode="numeric" value="${esc(S.year)}" ${yearOk ? '' : 'aria-invalid="true"'}>${yearOk ? '' : '<p class="error">Invalid: Year use a four-digit year from 1970 to next year</p>'}`
+
+  const existingBody = ex.length === 0 ? '<p class="help">None of the included sheets overlap data already in the app.</p>' : `<p class="help">The app already has purchases in the dates of ${plural(ex.length, 'sheet')}. Choose what to do for each sheet, or all of them at once.</p>
+    ${ex.length > 1 ? `<div class="card"><p class="label">All ${ex.length} sheets</p>${toggle('ex-all', `All ${ex.length} sheets`, [['skip', 'Do not import'], ['over', 'Overwrite'], ['merge', 'Merge']], exAll, 'data-exall="1"')}</div>` : ''}
+    ${ex.map(s => `<div class="card"><h3>${esc(s.name)}${s.existingNote ? ' (' + s.existingNote + ')' : ''}</h3><p class="help">The app has ${plural(s.existing, 'purchase')} from ${s.range}.</p>
+      ${toggle('ex-' + s.name, s.name, [['skip', 'Do not import'], ['over', 'Overwrite'], ['merge', 'Merge']], S.choice[s.name], `data-ex="${esc(s.name)}"`)}
+      ${S.choice[s.name] === 'over' ? `<p class="banner warn">Overwrite removes the ${plural(s.existing, 'purchase')} from ${s.range}, then adds this sheet’s purchases. It can’t be undone.</p>` : ''}</div>`).join('')}`
+
+  const incSheets = S.sheets.filter(s => !s.skipped && s.inc)
+  const rowsBody = `<p class="help">Each item is listed once. A choice here applies to every sheet. Switch to By sheet to change one sheet.</p>
+    ${toggle('view', 'Show', [['all', 'All sheets'], ['sheet', 'By sheet']], S.view, 'data-view="1"')}
+    ${S.view === 'all' ? S.items.map(itemCard).join('') : incSheets.filter(s => S.items.some(i => i.sheets.includes(s.name))).map(s => `<details class="sec" data-subsec="${esc(s.name)}"${S.open['s-' + s.name] ? ' open' : ''}><summary><span>${esc(s.name)}</span><span class="status">${S.items.filter(i => i.sheets.includes(s.name)).length} items</span></summary><div class="sec-body">${sheetItems(s)}</div></details>`).join('')}`
+
+  const exStatus = ex.length ? `${plural(ex.length, 'sheet')} · ${exAll ? labelOf[exAll] : 'mixed choices'}` : 'none'
+  return `<div class="dlg-head"><h1>Review import</h1><span aria-hidden="true">✕</span></div>
+  <div class="body">
+    <p class="help">budget-2025.xlsx (XLSX, 14 sheets). Nothing is saved until you choose Import.</p>
+    <div class="banner${need.length ? ' warn' : ''}" id="review-summary"><p class="banner-title">${need.length ? `${plural(need.length, 'row')} ${need.length === 1 ? 'needs' : 'need'} a place` : sm.purchases === 0 ? 'Nothing to import' : 'Ready to import'}</p>
+      <p>${need.length ? 'Choose where it goes, or choose Do not import it. You can’t import until every row has an answer.' : `This will add <strong>${plural(sm.purchases, 'purchase')}</strong> totalling <strong>${money(sm.total)}</strong> and <strong>${plural(sm.rows, 'new row')}</strong>. 96 have no date in the file, so they are placed on the first day of their week or month and marked in the Day table.`}</p></div>
+    ${sec('cleaned', 'Cleaned 214 names', 'spelling, spaces, accents, abbreviations', `<ul class="plain"><li>Expences → Expenses (12 sheets)</li><li>Gen. Self Care → General Self Care (12 sheets)</li><li>Trad 401k → Traditional 401k (12 sheets)</li><li>cafe → Café (matches your existing item)</li></ul>`)}
+    ${sec('checks', 'Things to check', '3 kinds', `<details class="sec"><summary><span>12 rows are new items under Incidentals</span></summary><div class="sec-body"><ul class="plain"><li>Apple pie, Boardgame, Cup … (12)</li></ul></div></details><details class="sec"><summary><span>2 rows have the same name under different parents</span></summary><div class="sec-body"><ul class="plain"><li>Insurance: under Auto and under Home</li></ul></div></details><details class="sec"><summary><span>1 sheet name does not match its dates</span></summary><div class="sec-body"><ul class="plain"><li>“Sept” has October dates</li></ul></div></details>`, false)}
+    ${sec('cells', 'Cells not imported', '6 cells with errors', `<p class="banner warn">Cells with errors were found in the import. These will not be imported.</p><ul class="plain"><li><strong>July!N64</strong> - Error value</li><li><strong>July!P12</strong> - Not an amount</li><li><strong>Oct!C9</strong> - Error value</li><li><strong>Oct!F30</strong> - Not an amount</li><li><strong>Sep!D4</strong> - Not an amount</li><li><strong>Sep!K22</strong> - Error value</li></ul>`)}
+    ${sec('sheets', 'Sheets to import', `${S.sheets.filter(s => !s.skipped && s.inc).length} of ${S.sheets.filter(s => !s.skipped).length} included`, sheetsBody)}
+    ${sec('year', 'Year', S.year, yearBody, !yearOk)}
+    ${sec('existing', 'Already in the app', exStatus, existingBody)}
+    ${sec('rows', 'Rows and where they go', `${plural(S.items.length, 'item')}${need.length ? ` · ${need.length} need${need.length === 1 ? 's' : ''} a place` : ''}`, rowsBody, need.length > 0)}
+  </div>
+  <div class="foot"><button class="btn secondary" type="button">Cancel</button><button class="btn" type="button" id="import" aria-disabled="${blocked}" aria-describedby="review-summary">Import</button></div>
+  ${S.confirm ? `<div class="scrim"><div class="small-dlg" role="dialog" aria-modal="true" aria-labelledby="ct"><h2 id="ct">Overwrite existing data?</h2><p>This removes ${plural(S.sheets.filter(s => used(s) && S.choice[s.name] === 'over').reduce((n, s) => n + s.existing, 0), 'purchase')} that are already in the app (${S.sheets.filter(s => used(s) && S.choice[s.name] === 'over').map(s => s.range).join('; ')}) before importing. It can’t be undone.</p><div class="actions"><button class="btn secondary" type="button" id="c-cancel">Cancel</button><button class="btn" type="button" id="c-ok">Overwrite and import</button></div></div></div>` : ''}`
+}
+
+/* ---------- state changes ---------- */
+let painting = false // focus moved by a repaint must not reopen a list
+function paint(focusId, caret) {
+  const app = document.getElementById('app')
+  const keep = focusId ?? (document.activeElement && document.activeElement.id)
+  const pos = caret ?? (document.activeElement && document.activeElement.selectionStart)
+  app.innerHTML = render()
+  painting = true
+  if (keep) { const el = document.getElementById(keep); if (el) { el.focus(); if (pos != null && el.setSelectionRange && el.type !== 'radio' && el.type !== 'checkbox' && el.tagName === 'INPUT') try { el.setSelectionRange(pos, pos) } catch (e) {} } }
+  painting = false
+}
+const itemOf = id => S.items.find(i => i.id === id)
+
+function finishAdd(it, parent, cat) {
+  const a = it.adding
+  // cat === null: the new row goes directly under Income, Savings or Expenses
+  let c = S.cats.find(x => x.parent === parent && (cat ? x.name === cat : !x.name))
+  const newCat = !c && !!cat
+  if (!c) { c = { parent, name: cat || '', items: [] }; S.cats.push(c) }
+  c.items.push(a.name)
+  S.newRows.push(pathOf(c, a.name))
+  if (newCat) S.newRows.push(`${parent} › ${cat}`)
+  it.target = pathOf(c, a.name); it.how = 'chosen'; it.adding = null; it.q = null
+  announce(`${a.name} will be a new row in ${cat ? parent + ' › ' + cat : parent}.${newCat ? ` ${cat} is a new category and now appears in every list.` : ''}`)
+}
+
+document.addEventListener('input', e => {
+  const t = e.target
+  if (t.id === 'yr') { S.year = t.value.trim(); paint('yr', t.selectionStart); return }
+  if (t.dataset && t.dataset.combo === 'goes') { itemOf(t.dataset.item).q = t.value; paint(t.id, t.selectionStart) }
+  if (t.dataset && t.dataset.combo === 'cat') { itemOf(t.dataset.item).adding.q = t.value; paint(t.id, t.selectionStart) }
+})
+document.addEventListener('focusin', e => {
+  if (painting) return
+  const t = e.target
+  if (t.dataset && t.dataset.combo === 'goes' && itemOf(t.dataset.item).q == null) { itemOf(t.dataset.item).q = ''; paint(t.id) }
+  if (t.dataset && t.dataset.combo === 'cat' && itemOf(t.dataset.item).adding.q == null) { itemOf(t.dataset.item).adding.q = ''; paint(t.id) }
+})
+document.addEventListener('keydown', e => {
+  const t = e.target
+  if (!(t.dataset && t.dataset.combo)) return
+  const it = itemOf(t.dataset.item)
+  if (e.key === 'Escape') { e.preventDefault(); if (t.dataset.combo === 'goes') it.q = null; else it.adding.q = null; paint(t.id) }
+  if (e.key === 'Enter') { e.preventDefault(); const first = document.querySelector(`#${t.id}-lb li[data-pick], #${t.id}-lb li[data-add], #${t.id}-lb li[data-root]`); if (first) first.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })) }
+})
+// Options act on mousedown so the input does not lose focus first.
+document.addEventListener('mousedown', e => {
+  const li = e.target.closest && e.target.closest('li[data-pick], li[data-add], li[data-root]')
+  if (!li) { // click outside closes open lists
+    const open = S.items.filter(i => i.q != null || (i.adding && i.adding.q != null))
+    if (open.length && !(e.target.closest && e.target.closest('.combo'))) { open.forEach(i => { i.q = null; if (i.adding) i.adding.q = null }); paint(null) }
+    return
+  }
+  e.preventDefault()
+  const input = li.closest('.combo').querySelector('input')
+  const it = itemOf(input.dataset.item)
+  if (li.dataset.root) { // Income, Savings or Expenses itself: a new row directly under it
+    if (input.dataset.combo === 'goes') it.adding = { name: it.name, q: null, cat: '', newCat: '', parent: '' }
+    finishAdd(it, li.dataset.root, null); paint(null)
+  } else if (input.dataset.combo === 'goes') {
+    if (li.dataset.add) { it.adding = { name: li.dataset.add, q: '', cat: '', newCat: '', parent: '' }; it.q = null; it.target = null; it.how = it.required ? 'need' : it.how; paint(`cat-${it.id}`); document.getElementById(`cat-${it.id}`).focus() }
+    else if (li.dataset.pick === SKIP) { it.target = SKIP; it.how = 'chosen'; it.q = null; it.adding = null; announce(`${it.name} will not be imported.`); paint(null) }
+    else { it.target = li.dataset.pick; it.how = 'chosen'; it.q = null; it.adding = null; announce(`${it.name} goes to ${it.target}.`); paint(null) }
+  } else { // category
+    const a = it.adding
+    if (li.dataset.add) { a.newCat = li.dataset.add; a.q = null; a.cat = li.dataset.add; paint(`par-${it.id}`) }
+    else { const [parent, cat] = li.dataset.pick.split(' › '); a.q = null; finishAdd(it, parent, cat); paint(null) }
+  }
+})
+document.addEventListener('change', e => {
+  const t = e.target
+  if (t.dataset.inc != null) { S.sheets[+t.dataset.inc].inc = t.checked; announce(`${S.sheets[+t.dataset.inc].name} ${t.checked ? 'included' : 'left out'}.`); paint(t.id || null) }
+  else if (t.dataset.month != null) { S.sheets[+t.dataset.month].month = +t.value; paint(t.id) }
+  else if (t.dataset.ex != null) { S.choice[t.dataset.ex] = t.value; announce(`${t.dataset.ex}: ${t.value === 'skip' ? 'do not import' : t.value === 'over' ? 'overwrite' : 'merge'}.`); paint(null) }
+  else if (t.dataset.exall != null) { S.sheets.filter(s => !s.skipped && s.inc && s.existing > 0).forEach(s => { S.choice[s.name] = t.value }); announce(`All sheets: ${t.value}.`); paint(null) }
+  else if (t.dataset.view != null) { S.view = t.value; paint(null) }
+  else if (t.dataset.parent != null) { const it = itemOf(t.dataset.parent); if (t.value) { finishAdd(it, t.value, it.adding.cat); paint(null) } }
+  else if (t.dataset.ov != null) { const [sh, id] = t.dataset.ov.split('|'); (S.overrides[sh] = S.overrides[sh] || {}); if (t.value) S.overrides[sh][id] = t.value; else delete S.overrides[sh][id]; paint(t.id) }
+})
+document.addEventListener('toggle', e => {
+  const d = e.target
+  if (d.dataset && d.dataset.sec) S.open[d.dataset.sec] = d.open
+  if (d.dataset && d.dataset.subsec) S.open['s-' + d.dataset.subsec] = d.open
+}, true)
+document.addEventListener('click', e => {
+  const t = e.target
+  if (t.id === 'restart') { S = fresh(); paint(null); return }
+  if (t.id === 'c-cancel') { S.confirm = false; paint('import'); return }
+  if (t.id === 'c-ok') { S.confirm = false; S.done = true; paint(null); announce('Import finished.'); return }
+  if (t.id === 'import') {
+    if (t.getAttribute('aria-disabled') === 'true') {
+      const need = unplaced()
+      if (need.length) { S.nudge = true; S.open.rows = true; S.view = 'all'; paint(`goes-${need[0].id}`); announce(`Error: ${need[0].name} needs a place.`) }
+      else if (!/^\d{4}$/.test(S.year)) { S.open.year = true; paint('yr') }
+      return
+    }
+    if (S.sheets.some(s => used(s) && S.choice[s.name] === 'over')) { S.confirm = true; paint('c-ok'); return }
+    S.done = true; paint(null); announce('Import finished.')
+  }
+})
+paint(null)
+</script>
+</body></html>

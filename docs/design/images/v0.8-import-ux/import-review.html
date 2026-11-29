@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Import review mockup (v0.8 step 1)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<style>
+  /* Mockup only: 375px, normal state, no error state (0017). Five frames, each one scroll position of the Review import dialog.
+     Frame names used in chat: A Summary and checks, B Sheets and months, C Data the app already has, D Rows and where they go, E Add a new row. */
+  body { margin: 0; padding: var(--space-md); background: #eee; font-family: var(--font-family); font-size: var(--font-size-base); line-height: var(--line-height-base); color: var(--color-foreground-page); }
+  .frames { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: flex-start; }
+  .cap { font-weight: var(--font-weight-bold); margin: 0 0 var(--space-sm); }
+  .frame { width: 375px; box-sizing: border-box; background: var(--color-background-page); border: var(--border-thin) solid var(--color-border); }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-sm) var(--space-md); border-bottom: var(--border-thin) solid var(--color-border); }
+  .dlg-head h2 { margin: 0; font-size: var(--font-size-lg); }
+  .body { padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-md); }
+  .foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border-top: var(--border-thin) solid var(--color-border); background: var(--color-background-page); }
+  h3 { margin: 0; font-size: var(--font-size-base); }
+  p { margin: 0; }
+  .help { font-size: var(--font-size-sm); color: var(--color-text-description); }
+  .new { font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); color: var(--color-primary-background); } /* marks what is new in the mockup */
+  .banner { display: flex; flex-direction: column; gap: var(--space-sm); border: var(--border-thin) solid var(--color-info); border-radius: var(--radius-sm); padding: var(--space-sm) var(--space-md); background: color-mix(in srgb, var(--color-info), white var(--tint-banner)); }
+  .banner.warn { border-color: var(--color-warn); background: color-mix(in srgb, var(--color-warn), white var(--tint-banner)); }
+  .banner-title { font-weight: var(--font-weight-bold); }
+  .btn { min-height: var(--size-touch); padding: var(--space-sm) var(--space-md); border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-md); background: var(--color-primary-background); color: var(--color-primary-foreground); font: inherit; }
+  .btn.secondary { background: var(--color-background-page); color: var(--color-primary-background); }
+  .btn.small { min-height: var(--size-target-min); padding: var(--space-xs) var(--space-sm); font-size: var(--font-size-sm); }
+  details > summary { display: flex; align-items: center; min-height: var(--size-touch); cursor: pointer; font-weight: var(--font-weight-bold); }
+  details > summary::before { content: "▸"; margin-right: var(--space-sm); }
+  details[open] > summary::before { content: "▾"; }
+  details ul { margin: 0; padding-left: var(--space-lg); }
+  details li { margin: var(--space-xs) 0; font-size: var(--font-size-sm); }
+  .kinds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
+  .kinds > li { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); padding: 0 var(--space-sm); }
+  .kinds summary { font-weight: var(--font-weight-normal); }
+  .sheet-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+  .sheet { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-xs); }
+  .check { display: flex; align-items: center; gap: var(--space-sm); min-height: var(--size-touch); }
+  .check input { width: var(--size-checkbox); height: var(--size-checkbox); margin: 0; }
+  .kind { display: block; font-size: var(--font-size-sm); color: var(--color-text-description); }
+  .label { font-weight: var(--font-weight-bold); font-size: var(--font-size-sm); display: block; }
+  .select, .input { width: 100%; box-sizing: border-box; min-height: var(--size-touch); border: var(--border-medium) solid var(--color-secondary-background); border-radius: var(--radius-sm); padding: 0 var(--space-sm); display: flex; align-items: center; justify-content: space-between; background: var(--color-background-page); font: inherit; }
+  .toggle { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; overflow: hidden; border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-pill); }
+  .toggle span { display: flex; align-items: center; justify-content: center; min-height: var(--size-touch); padding: 0 var(--space-xs); color: var(--color-primary-background); text-align: center; font-size: var(--font-size-sm); }
+  .toggle span + span { border-left: var(--border-thin) solid var(--color-primary-background); }
+  .toggle .on { background: var(--color-primary-background); color: var(--color-primary-foreground); font-weight: var(--font-weight-bold); }
+  .card { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
+  .card h4 { margin: 0; font-size: var(--font-size-base); }
+  .tag { align-self: flex-start; font-size: var(--font-size-sm); border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-pill); padding: 0 var(--space-sm); }
+  .tag.new-row { border-color: var(--color-success); color: var(--color-success); }
+  .tag.chosen { border-color: var(--color-info); color: var(--color-info); }
+  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); font-size: var(--font-size-sm); }
+  .nested { border-left: var(--border-accent) solid var(--color-info); padding-left: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm); }
+  .listbox { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); box-shadow: var(--shadow-popup); }
+  .listbox div { padding: var(--space-sm); }
+  .listbox .add { font-weight: var(--font-weight-bold); color: var(--color-primary-background); border-top: var(--border-thin) solid var(--color-border); }
+  .scrim { background: var(--color-backdrop); padding: var(--space-lg) var(--space-md); }
+  .small-dlg { background: var(--color-background-page); border: var(--border-thick) solid var(--color-primary-background); border-radius: var(--radius-md); padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-md); }
+  .small-dlg h2 { margin: 0; font-size: var(--font-size-lg); }
+  .actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
+</style></head>
+<body>
+<div class="frames">
+
+<!-- ===== Frame A ===== -->
+<div>
+<p class="cap">A — Summary and checks</p>
+<div class="frame">
+  <div class="dlg-head"><h2>Review import</h2><span aria-hidden="true">✕</span></div>
+  <div class="body">
+    <p class="help">budget-2025.xlsx (XLSX, 14 sheets). Nothing is saved until you choose Import.</p>
+    <div class="banner"><p class="banner-title">Ready to import</p>
+      <p>This will add <strong>1,284 purchases</strong> totalling <strong>$52,310.40</strong> and <strong>14 new rows</strong>. 96 have no date in the file, so they are placed on the first day of their week or month and marked in the Day table.</p></div>
+
+    <p><span class="new">New</span> <strong>Cleaned 214 names.</strong> Spelling, spaces, accents and abbreviations were fixed.</p>
+    <details>
+      <summary>See what was cleaned</summary>
+      <ul><li>Expences → Expenses (12 sheets)</li><li>Gen. Self Care → General Self Care (12 sheets)</li><li>Trad 401k → Traditional 401k (12 sheets)</li><li>cafe → Café (matches your existing item)</li></ul>
+    </details>
+
+    <div class="banner warn"><p class="banner-title"><span class="new">New</span> 3 kinds of things to check</p>
+      <ul class="kinds">
+        <li><details><summary>12 rows are new items under Incidentals</summary><ul><li>Apple pie, Boardgame, Cup … (12)</li></ul></details></li>
+        <li><details><summary>2 rows have the same name under different parents</summary><ul><li>Insurance: under Auto and under Home</li></ul></details></li>
+        <li><details><summary>1 sheet name does not match its dates</summary><ul><li>“Sept” has October dates</li></ul></details></li>
+      </ul></div>
+
+    <div class="banner warn"><p class="banner-title"><span class="new">New</span> Cells with errors were found in the import.</p>
+      <p>These will not be imported.</p>
+      <details open>
+        <summary>See error cell list (6)</summary>
+        <ul>
+          <li><strong>July!N64</strong> - Error value</li>
+          <li><strong>July!P12</strong> - Not an amount</li>
+          <li><strong>Oct!C9</strong> - Error value</li>
+          <li><strong>Oct!F30</strong> - Not an amount</li>
+          <li><strong>Sep!D4</strong> - Not an amount</li>
+          <li><strong>Sep!K22</strong> - Error value</li>
+        </ul>
+      </details></div>
+  </div>
+  <div class="foot"><button class="btn secondary" type="button">Cancel</button><button class="btn" type="button">Import</button></div>
+</div></div>
+
+<!-- ===== Frame B ===== -->
+<div>
+<p class="cap">B — Sheets and months</p>
+<div class="frame">
+  <div class="dlg-head"><h2>Review import</h2><span aria-hidden="true">✕</span></div>
+  <div class="body">
+    <section><h3>Sheets to import <span class="new">Changed</span></h3>
+      <p class="help">Untick a sheet to leave it out. Change the month if the app guessed wrong. Dates always come from the sheet.</p></section>
+    <ul class="sheet-list">
+      <li class="sheet"><label class="check"><input type="checkbox" checked><span>Sep<span class="kind">Month sheet</span></span></label>
+        <label class="label" for="m1">Month</label><div class="select" id="m1"><span>September</span><span aria-hidden="true">▾</span></div></li>
+      <li class="sheet"><label class="check"><input type="checkbox" checked><span>Oct<span class="kind">Month sheet</span></span></label>
+        <label class="label" for="m2">Month</label><div class="select" id="m2"><span>October</span><span aria-hidden="true">▾</span></div></li>
+      <li class="sheet"><label class="check"><input type="checkbox" checked><span>Annual<span class="kind">Annual sheet (Jan to Dec)</span></span></label>
+        <label class="label" for="m3">Fills</label><div class="select" id="m3"><span>Months with no month sheet</span><span aria-hidden="true">▾</span></div></li>
+      <li class="sheet"><label class="check"><input type="checkbox" checked><span>W37<span class="kind">Week sheet · Sep 9 to Sep 15</span></span></label>
+        <p class="help">Month comes from its dates.</p></li>
+      <li class="sheet"><label class="check"><input type="checkbox" disabled><span> Subscriptions <span class="kind">Not a budget sheet, so it is skipped</span></span></label></li>
+    </ul>
+    <p class="banner"><span><span class="new">New</span> January to August and November to December come from the Annual sheet (one purchase per row, dated the 1st). September and October use their month sheets.</span></p>
+    <section class="card"><label class="label" for="yr">Year <span aria-hidden="true">*</span></label><p class="help">The month and annual sheets have no year.</p><div class="input" id="yr">2025</div></section>
+  </div>
+  <div class="foot"><button class="btn secondary" type="button">Cancel</button><button class="btn" type="button">Import</button></div>
+</div></div>
+
+<!-- ===== Frame C ===== -->
+<div>
+<p class="cap">C — Data the app already has</p>
+<div class="frame">
+  <div class="dlg-head"><h2>Review import</h2><span aria-hidden="true">✕</span></div>
+  <div class="body">
+    <section><h3>Already in the app <span class="new">Changed</span></h3>
+      <p class="help">The app already has purchases in the dates of 3 sheets. Choose what to do for each sheet, or all of them at once.</p></section>
+    <div class="card"><p class="label">All 3 sheets</p>
+      <div class="toggle" role="radiogroup" aria-label="All 3 sheets"><span>Do not import</span><span>Overwrite</span><span class="on">Merge</span></div></div>
+    <div class="card"><h4>Sep</h4><p class="help">The app has 42 purchases from Sep 1 to Sep 30.</p>
+      <div class="toggle" role="radiogroup" aria-label="Sep"><span>Do not import</span><span>Overwrite</span><span class="on">Merge</span></div></div>
+    <div class="card"><h4>Oct</h4><p class="help">The app has 9 purchases from Oct 1 to Oct 31.</p>
+      <div class="toggle" role="radiogroup" aria-label="Oct"><span>Do not import</span><span class="on">Overwrite</span><span>Merge</span></div>
+      <div class="banner warn"><p>Overwrite removes the 9 purchases from Oct 1 to Oct 31, then adds this sheet’s purchases. It can’t be undone.</p></div></div>
+    <div class="card"><h4>Annual (Mar)</h4><p class="help">The app has 5 purchases from Mar 1 to Mar 31.</p>
+      <div class="toggle" role="radiogroup" aria-label="Annual (Mar)"><span class="on">Do not import</span><span>Overwrite</span><span>Merge</span></div></div>
+  </div>
+  <div class="foot"><button class="btn secondary" type="button">Cancel</button><button class="btn" type="button">Import</button></div>
+</div>
+<p class="cap" style="margin-top: var(--space-md)">C2 — When Import is pressed with Overwrite chosen</p>
+<div class="frame scrim"><div class="small-dlg" role="dialog" aria-label="Overwrite existing data?">
+  <h2>Overwrite existing data?</h2>
+  <p>This removes 9 purchases from the Oct sheet’s dates (Oct 1 to Oct 31) before importing. It can’t be undone.</p>
+  <div class="actions"><button class="btn secondary" type="button">Cancel</button><button class="btn" type="button">Overwrite and import</button></div></div></div>
+</div>
+
+<!-- ===== Frame D ===== -->
+<div>
+<p class="cap">D — Rows and where they go</p>
+<div class="frame">
+  <div class="dlg-head"><h2>Review import</h2><span aria-hidden="true">✕</span></div>
+  <div class="body">
+    <section><h3>Rows and where they go <span class="new">Changed</span></h3>
+      <p class="help">Each item is listed once. A choice here applies to every sheet. Switch to By sheet to change one sheet.</p></section>
+    <div class="toggle" role="radiogroup" aria-label="Show"><span class="on">All sheets</span><span>By sheet</span></div>
+
+    <div class="card"><h4>Apple pie</h4><span class="tag new-row">New</span>
+      <p class="help">In 9 sheets · 9 purchases · $54.00</p>
+      <label class="label" for="g1">Goes to</label><div class="select" id="g1"><span>Expenses › Incidentals › Apple pie</span><span aria-hidden="true">▾</span></div></div>
+
+    <div class="card"><h4>Coffee</h4><span class="tag">Matched</span>
+      <p class="help">In 12 sheets · 61 purchases · $244.30</p>
+      <label class="label" for="g2">Goes to</label><div class="select" id="g2"><span>Expenses › Incidentals › Coffee Shops</span><span aria-hidden="true">▾</span></div>
+      <p class="help"><span class="new">New</span> The Sep sheet uses a different choice (Gifts). <u>Show</u></p></div>
+
+    <div class="card"><h4>Pet sitting</h4><span class="tag chosen">You chose</span>
+      <p class="help">In 3 sheets · 3 purchases · $120.00</p>
+      <label class="label" for="g3">Goes to</label><div class="input" id="g3"><span>Pet sit</span></div>
+      <div class="listbox"><div>Expenses › Pets › Pet food</div><div class="add"><span class="new">New</span> Add “Pet sit” as a new row</div></div></div>
+  </div>
+  <div class="foot"><button class="btn secondary" type="button">Cancel</button><button class="btn" type="button">Import</button></div>
+</div></div>
+
+<!-- ===== Frame E ===== -->
+<div>
+<p class="cap">E — Add a new row (after choosing “Add … as a new row”)</p>
+<div class="frame">
+  <div class="dlg-head"><h2>Review import</h2><span aria-hidden="true">✕</span></div>
+  <div class="body">
+    <div class="card"><h4>Pet sitting</h4><span class="tag chosen">You chose</span>
+      <label class="label" for="e1">Goes to</label><div class="input" id="e1"><span>Pet sitting</span></div>
+      <div class="nested">
+        <p class="help"><span class="new">New</span> “Pet sitting” will be a new row. Choose its Category (the same list as the Add purchase screen).</p>
+        <label class="label" for="e2">Category</label><div class="input" id="e2"><span>Pets</span></div>
+        <div class="listbox"><div>Expenses › Pets (existing)</div><div class="add">Add “Pets” as a new category</div></div>
+        <label class="label" for="e3">Parent of the new category <span aria-hidden="true">*</span></label>
+        <div class="select" id="e3"><span>Expenses</span><span aria-hidden="true">▾</span></div>
+        <p class="help">Choose Income, Savings or Expenses. “Pets” then appears in every Goes to and Category list in this review.</p>
+      </div></div>
+    <p class="help">Nothing is saved until you choose Import.</p>
+  </div>
+  <div class="foot"><button class="btn secondary" type="button">Cancel</button><button class="btn" type="button">Import</button></div>
+</div></div>
+
+</div>
+</body></html>

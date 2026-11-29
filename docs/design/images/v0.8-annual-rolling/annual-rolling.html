@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Annual table rolling mockup (v0.8 step 2)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<style>
+  /* Mockup only: 375px, normal state (0017 rule 10, Q5). Frames: F Annual, Rolling (default); G Annual, Calendar (top only). */
+  body { margin: 0; padding: var(--space-md); background: #eee; font-family: var(--font-family); font-size: var(--font-size-base); line-height: var(--line-height-base); color: var(--color-foreground-page); }
+  .frames { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: flex-start; }
+  .cap { font-weight: var(--font-weight-bold); margin: 0 0 var(--space-sm); }
+  .frame { width: 375px; box-sizing: border-box; background: var(--color-background-page); border: var(--border-thin) solid var(--color-border); padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-md); }
+  h1 { margin: 0; font-size: var(--font-size-xl); }
+  h2 { margin: 0; font-size: var(--font-size-lg); }
+  p { margin: 0; }
+  .help { font-size: var(--font-size-sm); color: var(--color-text-description); }
+  .new { font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); color: var(--color-primary-background); }
+  .toggle { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; overflow: hidden; border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-pill); }
+  .toggle span { display: flex; align-items: center; justify-content: center; min-height: var(--size-touch); color: var(--color-primary-background); }
+  .toggle span + span { border-left: var(--border-thin) solid var(--color-primary-background); }
+  .toggle .on { background: var(--color-primary-background); color: var(--color-primary-foreground); font-weight: var(--font-weight-bold); }
+  .nav { display: grid; grid-template-columns: var(--size-touch) 1fr var(--size-touch); gap: var(--space-sm); }
+  .nav span { display: flex; align-items: center; justify-content: center; min-height: var(--size-touch); border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-md); color: var(--color-primary-background); font-weight: var(--font-weight-bold); }
+  .scroll { overflow-x: auto; border: var(--border-thin) solid var(--color-border); }
+  table { border-collapse: collapse; width: max-content; min-width: 100%; font-size: var(--font-size-sm); }
+  th, td { padding: var(--space-sm); border-bottom: var(--border-thin) solid var(--color-border); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; min-width: 9rem; }
+  thead th { background: color-mix(in srgb, black, white calc(100% - var(--tint-header))); }
+  .cat td { font-weight: var(--font-weight-bold); color: var(--color-cat-orange); }
+  .own td:first-child { padding-left: var(--space-lg); }
+  .computed td { font-style: italic; }
+  .btn { min-height: var(--size-target-min); padding: var(--space-xs) var(--space-sm); border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-md); background: var(--color-background-page); color: var(--color-primary-background); font: inherit; font-size: var(--font-size-sm); }
+  .note { border: var(--border-thin) solid var(--color-info); border-radius: var(--radius-sm); padding: var(--space-sm) var(--space-md); background: color-mix(in srgb, var(--color-info), white var(--tint-banner)); font-size: var(--font-size-sm); }
+</style></head>
+<body>
+<div class="frames">
+
+<div>
+<p class="cap">F — Annual, Rolling</p>
+<div class="frame">
+  <h1>Budget</h1>
+  <div class="toggle" role="radiogroup" aria-label="Table"><span>Week</span><span>Month</span><span class="on">Annual</span></div>
+  <div><p class="new">New</p>
+    <div class="toggle" role="radiogroup" aria-label="Year view"><span>Calendar</span><span class="on">Rolling</span></div>
+    <p class="help">Rolling shows the 12 months that end with this month.</p></div>
+  <div class="nav"><span aria-label="Previous 12 months">‹</span><span>2024 - 2025</span><span aria-label="Next 12 months">›</span></div>
+
+  <h2 id="t1">Annual table</h2>
+  <div class="scroll" role="region" aria-labelledby="t1" tabindex="0"><table>
+    <thead><tr><th>Item</th><th>Dec</th><th>Jan</th><th>Feb</th><th>Mar</th><th>…</th><th>Nov</th><th>Total</th></tr></thead>
+    <tbody>
+      <tr class="cat"><td>Incidentals</td><td>412.00</td><td>96.50</td><td>130.00</td><td>88.20</td><td>…</td><td>240.10</td><td>2,310.40</td></tr>
+      <tr class="own"><td>Coffee Shops</td><td>24.00</td><td>31.00</td><td>18.00</td><td>22.00</td><td>…</td><td>27.50</td><td>284.00</td></tr>
+      <tr class="own"><td>Haircut</td><td>35.00</td><td>35.00</td><td>35.00</td><td>35.00</td><td>…</td><td>35.00</td><td>420.00</td></tr>
+      <tr class="own computed"><td>Misc</td><td>353.00</td><td>30.50</td><td>77.00</td><td>31.20</td><td>…</td><td>177.60</td><td>1,606.40</td></tr>
+    </tbody></table></div>
+  <p class="note"><span class="new">New</span> Misc adds up the items below. An Incidentals item bought in 7 or more of these 12 months gets its own row above.</p>
+
+  <h2 id="t2">Misc. Breakdown</h2>
+  <p class="help">Items bought in 6 or fewer of these 12 months. Choose Save for future to keep an item as its own row.</p>
+  <div class="scroll" role="region" aria-labelledby="t2" tabindex="0"><table>
+    <thead><tr><th>Item</th><th>Dec</th><th>Jan</th><th>Feb</th><th>…</th><th>Total</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td>Apple pie</td><td>0.00</td><td>6.00</td><td>0.00</td><td>…</td><td>54.00</td><td><button class="btn" type="button">Save for future</button></td></tr>
+      <tr><td>Boardgame</td><td>40.00</td><td>0.00</td><td>0.00</td><td>…</td><td>40.00</td><td><button class="btn" type="button">Save for future</button></td></tr>
+      <tr><td>Cup</td><td>0.00</td><td>0.00</td><td>8.50</td><td>…</td><td>8.50</td><td><button class="btn" type="button">Save for future</button></td></tr>
+    </tbody></table></div>
+  <p class="help"><span class="new">Changed</span> The December review highlight is gone. Rows here are items now, not descriptions.</p>
+</div></div>
+
+<div>
+<p class="cap">G — Annual, Calendar (top of the screen only)</p>
+<div class="frame">
+  <h1>Budget</h1>
+  <div class="toggle" role="radiogroup" aria-label="Table"><span>Week</span><span>Month</span><span class="on">Annual</span></div>
+  <div><p class="new">New</p>
+    <div class="toggle" role="radiogroup" aria-label="Year view"><span class="on">Calendar</span><span>Rolling</span></div>
+    <p class="help">Calendar shows January to December of one year.</p></div>
+  <div class="nav"><span aria-label="Previous year">‹</span><span>2025</span><span aria-label="Next year">›</span></div>
+  <p class="help">The Misc grouping counts the 12 columns shown (January to December).</p>
+</div></div>
+
+</div>
+</body></html>
