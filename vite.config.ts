@@ -35,8 +35,13 @@ const BASE_PATH = process.env.BASE_PATH ?? '/'
 // The app shows its version (package.json) at the top of the page.
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
+// The dev server watches only what the app is built from. The project folder also holds the Android tools
+// (about a million files), git worktrees and docs, which used up the system's file watchers (ENOSPC).
+const WATCH_IGNORED = ['**/tools/**', '**/.worktrees/**', '**/docs/**', '**/dist/**']
+
 export default defineConfig({
   base: BASE_PATH,
+  server: { watch: { ignored: WATCH_IGNORED } },
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     react(),
