@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { BudgetItem, Range } from '../storage/db'
-import { actualFor, ancestors, childColor, domId, flatten, estimateTotal, isoDate, formatAmount, isTotal, periodsFor, rangeHasEstimates, repeatedNames, scheduleText, spokenName, type Calendar, type CatNode, type Period } from '../budget/tree'
+import { actualFor, ancestors, childColor, domId, flatten, estimateTotal, isoDate, formatAmount, isHidden, isTotal, periodsFor, rangeHasEstimates, repeatedNames, scheduleText, spokenName, type Calendar, type CatNode, type Period } from '../budget/tree'
 import { slug } from '../budget/validate'
 import { addNewItem, budgetItemRepo, categoryRepo, NameTakenError, RowInUseError, updateRow } from '../storage/repository'
 import { PurchaseDialog } from './PurchaseDialog'
@@ -183,7 +183,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
   const pathLabel = (d: CatNode) => d.parent ? `${d.parent.cat.name} › ${d.cat.name}` : d.cat.name
   /** Where Move to may put a row: any category or subcategory but its own parent, itself and its subcategories (v0.7 step 11). */
   const moveChoices = (n: CatNode) => flatten(tree)
-    .filter(d => d.depth <= 1 && d.cat.name !== 'Net Income' && d.cat.id !== n.cat.id && d.cat.id !== n.parent?.cat.id && d.parent?.cat.id !== n.cat.id)
+    .filter(d => d.depth <= 1 && !isHidden(d) && d.cat.name !== 'Net Income' && d.cat.id !== n.cat.id && d.cat.id !== n.parent?.cat.id && d.parent?.cat.id !== n.cat.id)
 
   /**
    * Update's Save (0019 §4): Move to, then Item Search (records to another item, in the period or all of them,

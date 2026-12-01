@@ -3,7 +3,7 @@ import { badTreeRows, cleanSettings, validCategory, validItem } from '../reposit
 import { cleanDescription, cleanName, slug } from '../../budget/validate'
 import { RemoteError, type CellWrite, type StorageAdapter } from './adapter'
 import { aadOf, CHECK_TEXT, decrypt, encrypt } from './crypto'
-import { CHECK_ID, FIRST_DATA_ROW, HEADER, META_PREFIX, parseRow, SALT_ID, SETTINGS_UID, TABS, toCells } from './cells'
+import { CHECK_ID, FIRST_DATA_ROW, FORMAT_ID, HEADER, META_PREFIX, parseRow, SALT_ID, SETTINGS_UID, SYNC_FORMAT, TABS, toCells } from './cells'
 
 /** Tombstones are kept this long, then purged (0015 Q7). */
 export const TOMBSTONE_DAYS = 90
@@ -35,7 +35,7 @@ interface Push { tab: SyncTab; uid: string; updatedAt: number; deleted: boolean;
 
 // ---------- record content (what the encrypted column holds) ----------
 
-const CAT_KEYS = ['computed', 'order', 'selected', 'rollup', 'estimate', 'frequency', 'autopay', 'dueDate', 'dueWeekday', 'dueDay', 'dueDay2'] as const
+const CAT_KEYS = ['computed', 'order', 'selected', 'rollup', 'removed', 'estimate', 'frequency', 'autopay', 'dueDate', 'dueWeekday', 'dueDay', 'dueDay2'] as const
 
 function catContent(c: Category, parentUid: string | null) {
   const out: Record<string, unknown> = { name: c.name, color: c.color, parentUid }
@@ -89,6 +89,7 @@ export async function initSheet(adapter: StorageAdapter, key: CryptoKey, salt: s
   const writes: CellWrite[] = TABS.map(tab => ({ tab, row: 1, cells: HEADER }))
   writes.push({ tab: 'Settings', row: FIRST_DATA_ROW, cells: toCells(SALT_ID, now, false, salt) })
   writes.push({ tab: 'Settings', row: FIRST_DATA_ROW + 1, cells: toCells(CHECK_ID, now, false, await encrypt(key, aadOf('Settings', CHECK_ID), CHECK_TEXT)) })
+  writes.push({ tab: 'Settings', row: FIRST_DATA_ROW + 2, cells: toCells(FORMAT_ID, now, false, String(SYNC_FORMAT)) })
   await adapter.write(writes)
 }
 
@@ -115,6 +116,7 @@ export async function syncOnce(adapter: StorageAdapter, key: CryptoKey, clock: C
   // can't wait on Web Crypto), then the import-style checks run inside it.
   const remote = Object.fromEntries(TABS.map(t => [t, new Map<string, Remote>()])) as Record<SyncTab, Map<string, Remote>>
   let check: string | undefined
+  let format: { row: number; version: number } | undefined
   const dupClears: { tab: SyncTab; row: number }[] = []
   for (const tab of TABS) {
     for (const raw of sheet[tab]) {
@@ -126,7 +128,11 @@ export async function syncOnce(adapter: StorageAdapter, key: CryptoKey, clock: C
         if (p.id && !p.id.startsWith(META_PREFIX)) remote[tab].set(p.id, { row: p.row, updatedAt: 0, deleted: false, error: p.error })
         continue
       }
-      if (p.id.startsWith(META_PREFIX)) { if (tab === 'Settings' && p.id === CHECK_ID) check = p.content; continue }
+      if (p.id.startsWith(META_PREFIX)) {
+        if (tab === 'Settings' && p.id === CHECK_ID) check = p.content
+        else if (tab === 'Settings' && p.id === FORMAT_ID) format = { row: p.row, version: Number(p.content) }
+        continue
+      }
       const prior = remote[tab].get(p.id)
       if (prior) {
         // A repeated row: keep the newer copy and clear the older one from the sheet.
@@ -152,6 +158,10 @@ export async function syncOnce(adapter: StorageAdapter, key: CryptoKey, clock: C
   } catch {
     throw new PasscodeError('The passcode doesn’t match this sheet, or the sheet isn’t set up for Simple Budget.')
   }
+  // A sheet saved by a newer copy of the app is not touched: this copy would drop the fields it doesn't know (security-v0.2 4.3).
+  const sheetFormat = format && Number.isInteger(format.version) && format.version > 0 ? format.version : 1
+  if (sheetFormat > SYNC_FORMAT)
+    throw new RemoteError('This sheet was saved by a newer version of Simple Budget. Reload the app to get the newest version, then sync again.')
 
   const merged = await db.transaction('rw', [db.categories, db.budgetItems, db.settings, db.syncRecords], async tx => {
     markTx(tx, 'sync')
@@ -165,6 +175,8 @@ export async function syncOnce(adapter: StorageAdapter, key: CryptoKey, clock: C
     writes.push({ tab: p.tab, row: remote[p.tab].get(p.uid)?.row, cells: toCells(p.uid, p.updatedAt, p.deleted, content) })
   }
   for (const c of [...dupClears, ...merged.clears]) writes.push({ tab: c.tab, row: c.row, cells: ['', '', '', ''] })
+  // A sheet from an older version is marked with this one's format as soon as this copy writes to it.
+  if (sheetFormat < SYNC_FORMAT) writes.push({ tab: 'Settings', row: format?.row, cells: toCells(FORMAT_ID, now, false, String(SYNC_FORMAT)) })
   if (writes.length) await adapter.write(writes)
   return { pulled: merged.pulled, pushed: merged.pushes.length, purged: merged.clears.length, notes }
 }

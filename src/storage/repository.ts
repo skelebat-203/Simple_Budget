@@ -47,7 +47,7 @@ export function validCategory(r: unknown): r is Category {
     && (x.dueDate === undefined || (typeof x.dueDate === 'string' && DATE_RE.test(x.dueDate)))
     && (x.dueWeekday === undefined || (Number.isInteger(x.dueWeekday) && x.dueWeekday >= 0 && x.dueWeekday <= 6))
     && [x.dueDay, x.dueDay2].every(d => d === undefined || d === 'last' || (Number.isInteger(d) && (d as number) >= 1 && (d as number) <= 27))
-    && ['autopay', 'selected', 'computed', 'rollup'].every(k => x[k as keyof Category] === undefined || typeof x[k as keyof Category] === 'boolean')
+    && ['autopay', 'selected', 'computed', 'rollup', 'removed'].every(k => x[k as keyof Category] === undefined || typeof x[k as keyof Category] === 'boolean')
 }
 
 /** Deepest level the app supports: category › subcategory › item (deep nesting: v0.6). */
@@ -193,7 +193,8 @@ export const categoryRepo = {
       const parentId = target ? target.id! : c.parentId
       const parent = target ?? await db.categories.get(c.parentId)
       const sibs = await db.categories.where('parentId').equals(parentId).toArray()
-      if (sibs.some(s => s.id !== id && slug(s.name) === slug(name))) throw new NameTakenError(`“${cleanName(name)}” already exists in ${parent?.name ?? 'this category'}`)
+      if (sibs.some(s => s.id !== id && !s.removed && slug(s.name) === slug(name))) throw new NameTakenError(`“${cleanName(name)}” already exists in ${parent?.name ?? 'this category'}`)
+      await absorbRemoved(id, sibs, name, parent?.name ?? 'this category')
       if (!target) { await db.categories.update(id, { name: cleanName(name) }); return 0 }
       // The destination must hold items already, or be empty of purchases and estimate, so nothing is stranded.
       if (sibs.length === 0 && target.parentId != null && (target.estimate != null || await db.budgetItems.where('categoryId').equals(target.id!).count()))
@@ -226,7 +227,8 @@ export const categoryRepo = {
         if (await db.categories.where('parentId').equals(id).count()) throw new RowInUseError('it has items, so it can’t go inside another subcategory. Move its items out first.')
       }
       const sibs = await db.categories.where('parentId').equals(target.id!).toArray()
-      if (sibs.some(s => s.id !== id && slug(s.name) === slug(c.name))) throw new NameTakenError(`“${c.name}” already exists in ${target.name}`)
+      if (sibs.some(s => s.id !== id && !s.removed && slug(s.name) === slug(c.name))) throw new NameTakenError(`“${c.name}” already exists in ${target.name}`)
+      await absorbRemoved(id, sibs, c.name, target.name)
       let order = sibs.reduce((m, s) => Math.max(m, (s.order ?? -1) + 1), 0)
       // A destination with no rows under it that holds its own amounts: they move to a new
       // Miscellaneous row under it first, as in Budget setup (0007 §2.1).
@@ -270,9 +272,38 @@ export class RowInUseError extends Error {}
 /** A name already used by a sibling; the message finishes "Invalid: {field} …". */
 export class NameTakenError extends Error {}
 
-async function assertFree(parentId: number, name: string, where: string) {
-  const sibs = await db.categories.where('parentId').equals(parentId).toArray()
-  if (sibs.some(c => slug(c.name) === slug(name))) throw new NameTakenError(`“${cleanName(name)}” already exists in ${where}`)
+/**
+ * The sibling that already uses `name` when it was deleted in Budget setup (0019 §5, X1): the caller brings it back,
+ * with its past purchases, instead of making a second row. A live sibling with the name is refused.
+ */
+async function removedSibling(parentId: number, name: string, where: string): Promise<Category | undefined> {
+  const same = (await db.categories.where('parentId').equals(parentId).toArray()).find(c => slug(c.name) === slug(name))
+  if (same && !same.removed) throw new NameTakenError(`“${cleanName(name)}” already exists in ${where}`)
+  return same
+}
+
+/**
+ * Row `id` is taking `name` (a rename or a move) and a sibling deleted in Budget setup has it (D010): the deleted
+ * row's purchases join row `id` and the deleted row goes, so the name is used once. Refused when the deleted row
+ * has rows under it, or when it has purchases and row `id` has rows under it (a purchase can't sit on a total row).
+ */
+async function absorbRemoved(id: number, sibs: Category[], name: string, where: string) {
+  const gone = sibs.find(s => s.id !== id && s.removed && slug(s.name) === slug(name))
+  if (!gone) return
+  const bought = db.budgetItems.where('categoryId').equals(gone.id!)
+  const held = await bought.count()
+  if (await db.categories.where('parentId').equals(gone.id!).count() || (held && await db.categories.where('parentId').equals(id).count()))
+    throw new NameTakenError(`“${cleanName(name)}” is a deleted row in ${where} that still holds purchases. Bring it back from Add purchase first`)
+  await bought.modify({ categoryId: id })
+  await db.categories.delete(gone.id!)
+}
+
+/** A new subcategory under a top-level row, or the deleted one of that name brought back. Returns its id. */
+async function addSubcategory(p: { newSub: string; root: { id: number; name: string }; color: string }, selected: boolean): Promise<number> {
+  const back = await removedSibling(p.root.id, p.newSub, p.root.name)
+  if (!back) return (await categoryRepo.add({ name: p.newSub, parentId: p.root.id, color: p.color, selected: selected || undefined })).id
+  await db.categories.update(back.id!, { removed: undefined, selected: selected || undefined })
+  return back.id!
 }
 
 /** Where a new item goes: under an existing row, or under a new subcategory of a top-level row (0007 §4.2). */
@@ -287,14 +318,15 @@ export type ItemParent = { id: number; name: string } | { newSub: string; root: 
 async function createItem(o: { name: string; parent: ItemParent; color: string; selected: boolean }): Promise<{ id: number; movedFrom?: string }> {
   let parent: { id: number; name: string }
   if ('newSub' in o.parent) {
-    await assertFree(o.parent.root.id, o.parent.newSub, o.parent.root.name)
-    const sub = await categoryRepo.add({ name: o.parent.newSub, parentId: o.parent.root.id, color: o.parent.color, selected: o.selected || undefined })
-    parent = { id: sub.id, name: cleanName(o.parent.newSub) }
+    parent = { id: await addSubcategory(o.parent, o.selected), name: cleanName(o.parent.newSub) }
   } else {
     parent = o.parent
   }
-  await assertFree(parent.id, o.name, parent.name)
-  return categoryRepo.add({ name: o.name, parentId: parent.id, color: o.color, selected: o.selected || parent.name === 'Charity' || undefined })
+  const selected = o.selected || parent.name === 'Charity' || undefined
+  const back = await removedSibling(parent.id, o.name, parent.name)
+  if (!back) return categoryRepo.add({ name: o.name, parentId: parent.id, color: o.color, selected })
+  await db.categories.update(back.id!, { removed: undefined, selected })
+  return { id: back.id! }
 }
 
 /**
@@ -362,11 +394,7 @@ export async function updateRow(o: RowUpdate): Promise<{ moved: number; renamedT
     } else if (o.item?.kind === 'new') {
       const item = o.item
       if (o.all && row.parentId != null) {
-        let parentId = 'newSub' in item.parent ? row.parentId : item.parent.id
-        if ('newSub' in item.parent) {
-          await assertFree(item.parent.root.id, item.parent.newSub, item.parent.root.name)
-          parentId = (await categoryRepo.add({ name: item.parent.newSub, parentId: item.parent.root.id, color: item.parent.color, selected: item.selected || undefined })).id
-        }
+        const parentId = 'newSub' in item.parent ? await addSubcategory(item.parent, item.selected) : item.parent.id
         charity += await categoryRepo.rename(o.rowId, item.name, parentId !== row.parentId ? { parentId, recolor: [{ id: o.rowId, color: item.color }] } : undefined)
         if (item.selected) await db.categories.update(o.rowId, { selected: true })
         renamedTo = cleanName(item.name)
@@ -405,6 +433,7 @@ export async function saveMiscForFuture(miscId: number, name: string, key: strin
     const same = sibs.find(s => s.id !== miscId && slug(s.name) === slug(name))
     if (same && await db.categories.where('parentId').equals(same.id!).count())
       throw new NameTakenError(`“${same.name}” in ${parent?.name ?? 'this category'} has items of its own, so purchases can’t move into it`)
+    if (same?.removed) await db.categories.update(same.id!, { removed: undefined, selected: true })
     const id = same ? same.id! : (await categoryRepo.add({ name, parentId: misc.parentId, color: misc.color, selected: true })).id
     const bought = await db.budgetItems.where('categoryId').equals(miscId).filter(i => miscKey(i.description) === key).toArray()
     for (const i of bought) await db.budgetItems.update(i.id!, { categoryId: id })
@@ -597,7 +626,8 @@ export async function applyImport(plan: ImportPlan): Promise<{ purchases: number
       await db.categories.update(from.id!, { estimate: undefined, frequency: undefined, autopay: undefined, dueDate: undefined, dueWeekday: undefined, dueDay: undefined, dueDay2: undefined })
       await db.categories.update(to, held)
     }
-    for (const id of plan.select) await db.categories.update(idOf(id), { selected: true })
+    // A row the sheet uses that was deleted in Budget setup comes back with its purchases (0019 §5, X1).
+    for (const id of plan.select) await db.categories.update(idOf(id), { selected: true, removed: undefined })
     for (const e of plan.estimates) {
       const id = idOf(e.categoryId)
       if (!isMoney(e.estimate) || e.estimate <= 0) throw new ImportError('File has an estimate that isn’t a valid amount.')

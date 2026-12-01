@@ -7,7 +7,7 @@ import { WizardSync, type SyncTabId } from '../components/WizardSync'
 import { useSyncState } from '../components/useSyncState'
 import { SETUP_CONFLICT_TEXT, SetupConflictError, saveSetup, settingsRepo } from '../storage/repository'
 import type { Category } from '../storage/db'
-import { buildTree, flatten, isTotal, type Cat } from '../budget/tree'
+import { buildTree, flatten, isTotal, liveCats, type Cat } from '../budget/tree'
 import * as edit from '../budget/setupEdits'
 
 type Step = 1 | 2 | 3
@@ -50,7 +50,8 @@ export function Onboarding({ cats, firstRun, onClose, onSkip, onDone, onAdvanced
   onAdvanced: () => void
 }) {
   const original = useMemo(() => cats.filter((c): c is Cat => typeof c.id === 'number'), [cats])
-  const roots = useMemo(() => buildTree(original), [original])
+  // Items deleted in Budget setup are not offered (0019 §5).
+  const roots = useMemo(() => buildTree(liveCats(original)), [original])
 
   // Every preloaded Savings and Expenses item, grouped by its parent (0009 §1 step 3).
   const options: Option[] = useMemo(() => roots

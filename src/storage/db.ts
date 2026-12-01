@@ -56,6 +56,11 @@ export interface Category {
   selected?: boolean
   /** Charity only: once set, Charity only totals its children and purchases are kept in Miscellaneous (0009 §6). */
   rollup?: boolean
+  /**
+   * Deleted in Budget setup (0019 §5): the row is hidden from every item list and its estimate stops counting,
+   * but the row and its purchases stay. Typing its name again in Add purchase, Budget setup or an import brings it back.
+   */
+  removed?: boolean
   estimate?: number
   frequency?: Frequency
   autopay?: boolean

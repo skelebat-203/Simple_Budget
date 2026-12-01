@@ -2,7 +2,7 @@
 // fake-indexeddb, installed by run.mjs before Dexie loads.
 import { strToU8 } from 'fflate'
 import { db } from '../../src/storage/db'
-import { addNewItem, budgetItemRepo, categoryRepo, checkBackup, exportBackup, saveSetup, SetupConflictError, skipped } from '../../src/storage/repository'
+import { addNewItem, budgetItemRepo, categoryRepo, checkBackup, exportBackup, saveMiscForFuture, saveSetup, SetupConflictError, skipped } from '../../src/storage/repository'
 import { seedCategories } from '../../src/storage/seed'
 import { applyImport, ImportError, importSnapshot, previewImport, readImportFile, type ImportOptions } from '../../src/import'
 import { badFiles, readTestFile, SHEET_YEAR, TEST_FILES, TODAY, UNKNOWN_TOP_CSV } from './fixtures'
@@ -182,4 +182,60 @@ export async function run(check: Check) {
   const retried = await applyImport(retryPlan)
   const retryAfter = await state()
   check(retried.purchases === retryPlan.summary.purchases && retryAfter.items - retryBefore.items === retryPlan.summary.purchases, `same file again after a failed write: ${retried.purchases} purchases written`)
+
+  // Delete items (0019 §5, X1): a removed row keeps its purchases; typing its name again (Add purchase) or a sheet that uses it brings it back, never a second row.
+  {
+    await reset(true)
+    const root = (await categoryRepo.list()).find(c => c.name === 'Expenses')!
+    const under = { id: root.id!, name: root.name }
+    const gone = (await categoryRepo.add({ name: 'Removed Item', parentId: root.id!, color: 'lighter-orange', selected: true })).id
+    const kept = await budgetItemRepo.add({ categoryId: gone, amount: 9.99, date: '2026-01-05' })
+    await db.categories.update(gone, { removed: true })
+    const named = async (name: string) => (await categoryRepo.list()).filter(c => c.name === name)
+    await addNewItem({ name: 'removed item', parent: under, color: 'lighter-orange', selected: true, amount: 1, date: '2026-01-06' })
+    const back = await named('Removed Item')
+    check(back.length === 1 && back[0].id === gone && !back[0].removed && back[0].selected === true && (await db.budgetItems.get(kept))?.categoryId === gone,
+      'Add purchase: typing a removed item’s name brings it back, with its past purchases and no second row')
+    check((await db.budgetItems.where('categoryId').equals(gone).count()) === 2, 'Add purchase: the new purchase goes on the brought-back item')
+    const live = await refused(async () => { try { await addNewItem({ name: 'Removed Item', parent: under, color: 'lighter-orange', selected: true, amount: 1, date: '2026-01-06' }) } catch (e) { throw new ImportError(String((e as Error).message)) } })
+    check(live.msg.includes('already exists') && live.same, 'Add purchase: a name used by a row that was not removed is still refused')
+
+    const sub = (await categoryRepo.add({ name: 'Removed Group', parentId: root.id!, color: 'lighter-orange', selected: true })).id
+    const child = (await categoryRepo.add({ name: 'Removed Child', parentId: sub, color: 'even-lighter-orange', selected: true })).id
+    await db.categories.where('id').anyOf([sub, child]).modify({ removed: true })
+    await addNewItem({ name: 'Removed Child', parent: { newSub: 'Removed Group', root: under, color: 'lighter-orange' }, color: 'even-lighter-orange', selected: true, amount: 2, date: '2026-01-07' })
+    const subs = await named('Removed Group'), kids = await named('Removed Child')
+    check(subs.length === 1 && subs[0].id === sub && !subs[0].removed && kids.length === 1 && kids[0].id === child && !kids[0].removed, 'Add purchase: a removed subcategory and its item typed again both come back')
+
+    await reset(true)
+    await applyImport(await preview('sep.csv', sep))
+    const used = [...new Set((await budgetItemRepo.list()).map(i => i.categoryId))]
+    await db.categories.where('id').anyOf(used).modify({ removed: true })
+    const total = (await categoryRepo.list()).length
+    await applyImport(await preview('sep.csv', sep, { existing: { 0: 'overwrite' } }))
+    const after = await categoryRepo.list()
+    check(after.length === total && after.filter(c => used.includes(c.id!)).every(c => !c.removed), 'import: removed rows the sheet uses come back, with no second row')
+
+    // D010: renaming a row onto a removed sibling's name takes that row's purchases and leaves one row with the name.
+    await reset(true)
+    const top = (await categoryRepo.list()).find(c => c.name === 'Expenses')!
+    const mk = async (name: string, parentId = top.id!) => (await categoryRepo.add({ name, parentId, color: 'lighter-orange', selected: true })).id
+    const kept2 = await mk('Live Item'), old = await mk('Old Item')
+    await budgetItemRepo.add({ categoryId: kept2, amount: 3, date: '2026-01-05' })
+    await budgetItemRepo.add({ categoryId: old, amount: 4, date: '2026-01-06' })
+    await db.categories.update(old, { removed: true })
+    await categoryRepo.rename(kept2, 'old item')
+    const olds = (await categoryRepo.list()).filter(c => c.name.toLowerCase() === 'old item')
+    check(olds.length === 1 && olds[0].id === kept2 && !olds[0].removed && (await db.budgetItems.where('categoryId').equals(kept2).count()) === 2 && !(await db.categories.get(old)),
+      'rename onto a removed sibling’s name: one row keeps the name and holds both rows’ purchases')
+    const grp = await mk('Old Group'), grpKid = await mk('Old Group Kid', grp), plain = await mk('Plain Item')
+    await db.categories.where('id').anyOf([grp, grpKid]).modify({ removed: true })
+    const clash = await refused(async () => { try { await categoryRepo.rename(plain, 'Old Group') } catch (e) { throw new ImportError(String((e as Error).message)) } })
+    check(clash.msg.includes('deleted row') && clash.same, 'rename onto a removed group’s name is refused with a plain message, nothing written')
+    const miscUp = await mk('Misc Up')
+    await db.categories.update(miscUp, { removed: true })
+    await budgetItemRepo.add({ categoryId: miscUp, amount: 2, date: '2026-01-07' })
+    const merged = await saveMiscForFuture(await mk('Miscellaneous'), 'Misc Up', '')
+    check(merged.mergedInto === 'Misc Up' && !(await db.categories.get(miscUp))?.removed, 'Save for future onto a removed item’s name brings that item back')
+  }
 }

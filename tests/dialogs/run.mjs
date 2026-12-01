@@ -638,6 +638,48 @@ try {
   const petRow = await page.evaluate(() => [...document.querySelectorAll('#tabpanel-add .day-table tbody tr')].find(r => r.querySelector('th')?.textContent.trim() === 'Pet care')?.className ?? '')
   check('Add purchase: a new row under a category is a subcategory', /depth-1/.test(petRow), `${await said()} | ${petRow}`)
 
+  // Delete items (0019 §5) on Pet care: delete mode clears the boxes and makes the rest wait; Cancel and Escape change nothing; Delete hides the row from the lists.
+  await clickId('help-button'); await clickId('onboarding-advanced-options')
+  const box = (verb, name) => `#setup input[aria-label="${verb} ${name}"]`
+  const marked = () => page.evaluate(() => document.querySelectorAll('#setup .setup-table input[id^=select-]:checked').length)
+  const hasBtn = id => page.evaluate(i => !!document.getElementById(i), id)
+  const markedBefore = await marked()
+  check('Delete items: the button is above the table', await page.evaluate(() => { const b = document.getElementById('delete-items')?.getBoundingClientRect(); const t = document.querySelector('#setup .setup-table')?.getBoundingClientRect(); return !!b && !!t && b.bottom <= t.top }))
+  await clickId('delete-items')
+  const waits = await page.evaluate(() => ({
+    est: document.querySelector('#setup input[id^=estimate-]')?.getAttribute('aria-disabled'),
+    save: [...document.querySelectorAll('#setup .dialog-actions button')].find(b => b.textContent.trim() === 'Save')?.getAttribute('aria-disabled'),
+    below: !!document.querySelector('#setup .setup-settings')?.closest('[inert]'),
+    button: document.getElementById('delete-items')?.getAttribute('aria-disabled'),
+  }))
+  check('Delete items: delete mode clears the boxes and the other controls wait', (await marked()) === 0 && waits.est === 'true' && waits.save === 'true' && waits.below && waits.button === 'true', JSON.stringify(waits))
+  check('Delete items: Cancel and Delete are under the table, with names of their own', await page.evaluate(() => {
+    const t = document.querySelector('#setup .setup-table-box')?.getBoundingClientRect(); const c = document.getElementById('delete-cancel'), d = document.getElementById('delete-confirm')
+    return !!t && !!c && !!d && c.getBoundingClientRect().top >= t.bottom && d.getBoundingClientRect().top >= t.bottom && c.getAttribute('aria-label') === 'Cancel deleting items' && d.textContent.trim() === 'Delete'
+  }))
+  await page.click(box('Delete', 'Pet care')); await settle()
+  check('Delete items: a box marks the row', (await marked()) === 1, String(await marked()))
+  await clickId('delete-cancel')
+  check('Delete items: Cancel puts the table back as it was, and focus on the button', (await marked()) === markedBefore && !(await hasBtn('delete-confirm')) && (await activeId()) === 'delete-items', `${await marked()} of ${markedBefore}; ${await activeId()}`)
+  await clickId('delete-items'); await press('Escape')
+  check('Delete items: Escape ends delete mode and keeps the dialog open', (await openIds()).at(-1) === 'setup' && !(await hasBtn('delete-confirm')), JSON.stringify(await openIds()))
+  await clickId('delete-items')
+  // Scrolled to the middle first: a click on the table's last rows can land under the sticky footer.
+  await page.evaluate(sel => document.querySelector(sel)?.scrollIntoView({ block: 'center' }), box('Delete', 'Pet care'))
+  await page.click(box('Delete', 'Pet care')); await settle()
+  await clickId('delete-confirm')
+  check('Delete items: Delete hides the marked row and says so', !(await page.$(box('Select', 'Pet care'))) && /^Deleted 1 item/.test(await said()), await said())
+  await page.evaluate(() => [...document.querySelectorAll('#setup .dialog-actions button')].find(b => b.textContent.trim() === 'Save')?.click()); await sleep(500)
+  check('Delete items: Save stores it and closes', !(await openIds()).includes('setup'), JSON.stringify(await openIds()))
+  await page.click('#item'); await page.keyboard.type('Pet care'); await settle()
+  check('Delete items: the removed row is not offered in Add purchase (typing it asks for a category)', await hasBtn('category'))
+  await page.click('#category'); await page.keyboard.type('Expenses'); await settle()
+  await page.click('#amount'); await page.keyboard.type('1')
+  await saveForm(); await sleep(500)
+  await clickId('help-button'); await clickId('onboarding-advanced-options')
+  check('Delete items: typing the name again brings the row back, once', (await page.$$(box('Select', 'Pet care'))).length === 1, await said())
+  await press('Escape')
+
   // Phones (375px): the date navigation fills the width; the Update window's buttons share the row.
   await clickId('tab-budget')
   await page.setViewport({ width: NARROW, height: HEIGHT }); await settle()

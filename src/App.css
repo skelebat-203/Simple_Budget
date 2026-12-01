@@ -91,6 +91,10 @@
   font: inherit;
 }
 .input[aria-invalid="true"] { border: var(--border-medium) solid var(--color-alert); }
+.input[aria-disabled="true"], .checkbox[aria-disabled="true"] { opacity: var(--opacity-disabled); cursor: not-allowed; }
+/* Budget setup, Delete items (0019 §5): the button above the table, and Cancel and Delete under it. */
+.setup-delete { margin-block-end: var(--space-md); }
+.setup-delete-actions { display: flex; justify-content: space-between; gap: var(--space-md); margin-block: var(--space-md); }
 .input.amount { font-variant-numeric: tabular-nums; }
 .setup-table .input.amount { width: var(--size-amount-input); } /* a table cell, not a form: sized to its column */
 

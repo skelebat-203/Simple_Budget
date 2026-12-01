@@ -190,6 +190,8 @@ interface PNode {
   hasEstimate: boolean
   rollup: boolean
   selected: boolean
+  /** Deleted in Budget setup (0019 §5): still matched by name, and brought back when the sheet uses it. */
+  removed: boolean
 }
 
 /** Top-level rows with their seed colors (0004, 0007 §2). */
@@ -217,7 +219,7 @@ class Tree {
     for (const c of sorted) {
       this.nodes.set(c.id!, {
         id: c.id!, name: c.name, parentId: c.parentId, color: c.color, computed: !!c.computed, children: [], existing: true,
-        holds: held.has(c.id!) || c.estimate != null, hasEstimate: c.estimate != null, rollup: !!c.rollup, selected: !!c.selected,
+        holds: held.has(c.id!) || c.estimate != null, hasEstimate: c.estimate != null, rollup: !!c.rollup, selected: !!c.selected, removed: !!c.removed,
       })
     }
     for (const n of this.nodes.values()) {
@@ -265,7 +267,7 @@ class Tree {
     const siblings = this.kids(parentId)
     const n: PNode = {
       id: this.next--, name, parentId, color: color ?? siblings[0]?.color ?? this.childColor(parentId), computed: !!computed,
-      children: [], existing: false, holds: false, hasEstimate: false, rollup: false, selected: true,
+      children: [], existing: false, holds: false, hasEstimate: false, rollup: false, selected: true, removed: false,
     }
     this.nodes.set(n.id, n)
     if (parentId == null) this.roots.push(n.id)
@@ -661,7 +663,8 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
     c.order = o
     orderOf.set(c.parentId, o + 1)
   }
-  const select = [...used].filter(id => id > 0 && !tree.get(id).selected)
+  // Rows the sheet uses get selected; a deleted row it uses (or sits under) comes back (0019 §5, X1).
+  const select = [...needed].filter(id => id > 0 && (tree.get(id).removed || (used.has(id) && !tree.get(id).selected)))
   const estimateList = [...estimates].filter(([id]) => id < 0 || !tree.get(id).hasEstimate).map(([categoryId, e]) => ({ categoryId, estimate: e.estimate, frequency: e.frequency }))
   for (const [id, e] of estimates) {
     if (id > 0 && tree.get(id).hasEstimate) {
