@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AmountField, Button, Dialog, ErrorSummary, focusFirstError, type FieldError } from '../components/ui'
+import { AmountField, Button, Dialog, ErrorSummary, focusFirstError, Toggle, type FieldError } from '../components/ui'
 import { Expander } from '../components/ui/Expander'
 import { BudgetTable } from '../components/BudgetTable'
 import { announce, useAnnounce } from '../components/ui/announcer'
@@ -8,7 +8,7 @@ import { fireReward } from '../rewards/rewards'
 import { requestNotifications } from '../notifications'
 import { SETUP_CONFLICT_TEXT, SetupConflictError, saveSetup } from '../storage/repository'
 import { dateBounds, expandName, moneyError, NAME_MAX, parseAmount, slug } from '../budget/validate'
-import type { BudgetItem, Category, DefaultRange, DueDay, Frequency, MonthBoundary } from '../storage/db'
+import type { AnnualColumns, BudgetItem, Category, DefaultRange, DueDay, Frequency, MonthBoundary } from '../storage/db'
 import {
   buildTree, ancestors, dayChoices, domId, estimateTotal, flatten, formatAmount, FREQUENCIES, isTotal, liveCats, repeatedNames, scheduleClears,
   scheduleKind, spokenName, subtree, WEEKDAYS, type Calendar, type Cat, type CatNode,
@@ -17,6 +17,9 @@ import * as edit from '../budget/setupEdits'
 
 const RANGES: { value: DefaultRange; label: string }[] = [
   { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' },
+]
+const ANNUAL_COLUMNS: { value: AnnualColumns; label: string }[] = [
+  { value: 'calendar', label: 'Calendar' }, { value: 'rolling', label: 'Rolling' },
 ]
 const DAYS = WEEKDAYS
 const BOUNDARIES: { value: MonthBoundary; label: string }[] = [
@@ -55,6 +58,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   const [range, setRange] = useState(defaultRange)
   const [weekStart, setWeekStart] = useState(calendar.weekStart)
   const [boundary, setBoundary] = useState(calendar.monthBoundary)
+  const [annualColumns, setAnnualColumns] = useState(calendar.annualColumns)
   const [rewards, setRewards] = useState(rewardsEnabled)
   const [notify, setNotify] = useState(notificationsEnabled)
   const [notifyMsg, setNotifyMsg] = useState('')
@@ -186,7 +190,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
     setSaving(true)
     let moved = 0
     try {
-      moved = await saveSetup(final, original, { defaultRange: range, weekStart, monthBoundary: boundary, rewardsEnabled: rewards, notificationsEnabled: notify })
+      moved = await saveSetup(final, original, { defaultRange: range, weekStart, monthBoundary: boundary, annualColumns, rewardsEnabled: rewards, notificationsEnabled: notify })
     } catch (e) {
       setSaving(false)
       setSaveError(e instanceof SetupConflictError ? SETUP_CONFLICT_TEXT : 'Error: Your budget setup wasn’t saved, and nothing was changed. Check that your device has free storage space, then try again.')
@@ -475,6 +479,8 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
 
         <fieldset className="fieldset prefs">
           <legend className="legend">Preferences</legend>
+          <Toggle above name="Annual table columns" options={ANNUAL_COLUMNS} value={annualColumns} onChange={setAnnualColumns}
+            hint="Calendar shows January to December of one year. Rolling shows the 12 months that end with this month." />
           <div className="field">
             <label className="check">
               <input type="checkbox" id="rewards" checked={rewards} onChange={e => setRewards(e.target.checked)} />
@@ -504,7 +510,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
         <section className="preview" aria-labelledby="preview-heading">
           <h3 id="preview-heading" className="section-title">Preview</h3>
           <BudgetTable roots={previewRoots} items={items} range={range} showEstimates idBase="preview" headingLevel={4} preview
-            calendar={{ weekStart, monthBoundary: boundary }} />
+            calendar={{ weekStart, monthBoundary: boundary, annualColumns }} />
         </section>
         </div>
 

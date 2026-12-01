@@ -548,11 +548,8 @@ nav.toolbar .btn.icon { flex: none; }
 }
 /* Read-only Day table under Add purchase (v0.7 step 12). */
 .add-day-heading, .misc-heading { margin: var(--space-md) 0 0; font-size: var(--font-size-lg); }
-/* Misc. Breakdown (0014): a December review row uses the hover background, bold italic, and a Warning icon labelled Review. */
+/* Misc. Breakdown (0014, 0019 §8). */
 .misc-breakdown { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
-.misc-table .row.review { --row-bg: var(--color-border); background: var(--row-bg); }
-.misc-table .row.review .name { font-weight: var(--font-weight-bold); font-style: italic; }
-.review-icon { flex: none; margin-right: var(--space-xs); color: var(--color-warn); }
 
 /* --- Edit-menu dialogs (0009 §4) --- */
 .dialog-form { display: flex; flex-direction: column; gap: var(--space-md); }
@@ -634,6 +631,9 @@ nav.toolbar .btn.icon { flex: none; }
   .toggle-stacked .toggle-select { display: block; }
   .toggle-stacked .toggle-row { display: none; }
 }
+
+/* Name above the pill at every width (human, 2026-12-01; the Annual table columns setting). */
+.toggle-field.toggle-above { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs); }
 
 /* Four options (Budget range, 0019 §6): full width on phones. Below 380px four don't fit at 320px, or with
    the text spacing a user may set (WCAG 1.4.12), so a select box replaces the pill. */

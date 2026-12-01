@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.8.8",
+      "changes": [
+        "Budget setup has a new choice, Annual table columns: Calendar or Rolling.",
+        "Rolling shows the 12 months that end with this month.",
+        "In the Annual table, items bought in 6 or fewer of the 12 months are added together in a Misc row.",
+        "The Misc. Breakdown lists those items. Save for future gives an item its own row.",
+        "The December review mark in the Annual table is gone."
+      ]
+    },
+    {
       "version": "0.8.7",
       "changes": [
         "The header row stays in view in every table, on screens 380px wide or more.",

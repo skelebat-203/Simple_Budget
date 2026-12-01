@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BudgetItem, Range } from '../storage/db'
 import { isoDate, parseIso, periodsFor, rangeHasEstimates, shiftRange, type Calendar, type CatNode, type Period } from '../budget/tree'
+import { groupMisc } from '../budget/miscGroup'
 import { dateBounds } from '../budget/validate'
 import { BudgetTable } from '../components/BudgetTable'
 import { MiscBreakdown } from '../components/MiscBreakdown'
@@ -42,7 +43,11 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
   const [fallback, setFallback] = useState(false)
   const dateInput = useRef<HTMLInputElement>(null)
   const pickerButton = useRef<HTMLButtonElement>(null)
-  const { columns, total, title } = periodsFor(range, anchor, calendar)
+  const { columns, total, navTitle } = periodsFor(range, anchor, calendar)
+  const rolling = range === 'annual' && calendar.annualColumns === 'rolling'
+  const unit = rolling ? '12 months' : UNIT[range]
+  /** Annual: Incidentals items bought in few months are counted in the Misc row (0019 §8). */
+  const misc = range === 'annual' ? groupMisc(roots, items, columns) : null
   const shown = total ?? columns[0]
   const prev = shiftRange(range, anchor, calendar, -1)
   const next = shiftRange(range, anchor, calendar, 1)
@@ -78,28 +83,28 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
       <div className="date-row">
         <nav className="toolbar" aria-label="Date range">
           <Button type="button" className="secondary icon" disabled={shown.from <= bounds.min} onClick={() => setAnchor(prev)}
-            aria-label={`Previous ${UNIT[range]}`}>
+            aria-label={`Previous ${unit}`}>
             <Chevron dir="left" />
           </Button>
           {/* The title opens the browser calendar; the date input is a hidden helper the calendar attaches to. */}
           <span className="date-nav-title">
             <button type="button" className="btn secondary" ref={pickerButton} id="nav_date-button"
-              aria-label={`${title}, choose a date`} onClick={openCalendar}>
-              {title}
+              aria-label={`${navTitle}, choose a date`} onClick={openCalendar}>
+              {navTitle}
             </button>
             <input type="date" ref={dateInput} id="nav_date" className={fallback ? 'input' : 'date-helper'}
-              tabIndex={fallback ? 0 : -1} aria-hidden={fallback ? undefined : true} aria-label={`Go to date: shows the ${UNIT[range]} that contains it`}
+              tabIndex={fallback ? 0 : -1} aria-hidden={fallback ? undefined : true} aria-label={rolling ? 'Go to date: shows the 12 months that end with its month' : `Go to date: shows the ${UNIT[range]} that contains it`}
               min={bounds.min} max={bounds.max} value={isoDate(anchor)}
               onChange={e => { pick(e.target.value); if (!fallback) pickerButton.current?.focus() }} />
           </span>
           <Button type="button" className="secondary icon" disabled={shown.to >= bounds.max} onClick={() => setAnchor(next)}
-            aria-label={`Next ${UNIT[range]}`}>
+            aria-label={`Next ${unit}`}>
             <Chevron dir="right" />
           </Button>
         </nav>
       </div>
       {/* Estimates exist only in Week and Month, so the toggle shows only there (0004, roadmap v0.4). It sits at the right of the table heading. */}
-      <BudgetTable date={anchor} roots={roots} items={items} range={range} showEstimates={showEstimates} calendar={calendar} onChanged={onChanged} pageHead
+      <BudgetTable date={anchor} roots={misc?.roots ?? roots} items={misc?.items ?? items} range={range} showEstimates={showEstimates} calendar={calendar} onChanged={onChanged} pageHead
         onDetails={closer && (p => openDetails(p, closer))}
         headingExtra={rangeHasEstimates(range) && (
           <label className="check">
@@ -107,7 +112,7 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
             Show estimates
           </label>
         )} />
-      {range === 'annual' && <MiscBreakdown roots={roots} items={items} calendar={calendar} date={anchor} onChanged={onChanged} />}
+      {misc && <MiscBreakdown rows={misc.rows} calendar={calendar} date={anchor} onChanged={onChanged} />}
     </section>
   )
 }

@@ -15,8 +15,9 @@ export const FORMAT_ID = '_format'
  * Raise it with any change to the content of a record, and refuse a sheet with a higher number than this one:
  * an older copy of the app would drop the newer fields on its next push.
  * 2: categories carry `removed` (Budget setup, Delete items; 0019 §5).
+ * 3: categories carry `pinned` and settings carry `annualColumns` (Annual table, 0019 §8).
  */
-export const SYNC_FORMAT = 2
+export const SYNC_FORMAT = 3
 /** Id of the one synced settings record. */
 export const SETTINGS_UID = 'settings'
 

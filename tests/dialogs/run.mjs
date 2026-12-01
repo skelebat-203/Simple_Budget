@@ -474,19 +474,68 @@ try {
   check('320px: the header row scrolls with the page', !(await headStuck(SMALLEST)))
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.setViewport({ width: WIDTH, height: HEIGHT }); await settle()
-  check('Misc. Breakdown: rows in alphabetical order', await page.evaluate(() => [...document.querySelectorAll('.misc-table tbody th')].map(t => t.textContent).join() === 'Car wash,coffee shops,Stamps'))
-  await clickId('misc-save-car-wash'); await sleep(500)
-  check('Misc. Breakdown: Save for future moves the row out', await page.evaluate(() => [...document.querySelectorAll('.misc-table tbody th')].map(t => t.textContent).join() === 'coffee shops,Stamps'))
-  check('Misc. Breakdown: Save for future is announced', /Saved Car wash for future/.test(await said()))
-  check('Misc. Breakdown: Car wash is now an Annual row', await page.evaluate(() => [...document.querySelectorAll('.budget-table:not(.misc-table) tbody th')].some(t => t.textContent.includes('Car wash'))))
-  // Merge (0014 M2): "coffee shops" matches the existing Coffee Shops item, so its purchase moves there.
-  await clickId('misc-save-coffee-shops'); await sleep(500)
-  const merged = await page.evaluate(() => ({
-    misc: [...document.querySelectorAll('.misc-table tbody th')].map(t => t.textContent).join(),
-    rows: [...document.querySelectorAll('#tabpanel-budget .budget-table:not(.misc-table) tbody th')].map(t => t.textContent.trim()).filter(t => /coffee shops/i.test(t)),
+  // Misc grouping (0019 §8): an Incidentals item bought in 6 months or fewer is counted in the Misc row and listed in the Misc. Breakdown.
+  // Two purchases today: a new item, Car wash, and the existing Coffee Shops (written to the database, then the page is reloaded to read them).
+  const incidentals = (await catRows()).find(c => c.name === 'Incidentals')
+  const coffeeId = (await catRows()).find(c => c.name === 'Coffee Shops').id
+  await page.evaluate((parentId, coffee, color) => new Promise((res, rej) => {
+    const o = indexedDB.open('simple-budget')
+    o.onsuccess = () => {
+      const tx = o.result.transaction(['categories', 'budgetItems'], 'readwrite')
+      const d = new Date(), date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      const bought = (categoryId, now) => tx.objectStore('budgetItems').add({ uid: crypto.randomUUID(), categoryId, amount: 4, date, createdAt: now, updatedAt: now })
+      const add = tx.objectStore('categories').add({ uid: crypto.randomUUID(), name: 'Car wash', color, parentId, selected: true, updatedAt: Date.now() })
+      add.onsuccess = () => { bought(add.result, Date.now()); bought(coffee, Date.now() + 1) }
+      tx.oncomplete = () => { o.result.close(); res() }
+      tx.onerror = () => rej(tx.error)
+    }
+  }), incidentals.id, coffeeId, incidentals.color)
+  await page.reload({ waitUntil: 'networkidle0' }); await settle()
+  await clickId('tab-budget'); await range('Annual')
+  const miscNames = () => page.evaluate(() => [...document.querySelectorAll('.misc-table tbody .name-line')].map(t => t.textContent).join())
+  const annualRows = () => page.evaluate(() => [...document.querySelectorAll('#tabpanel-budget .budget-table:not(.misc-table) tbody th')].map(t => t.textContent.trim()))
+  check('Misc. Breakdown: the items counted in Misc, in alphabetical order, then Miscellaneous', (await miscNames()) === 'Car wash,Coffee Shops,Miscellaneous', await miscNames())
+  const grouped = await annualRows()
+  check('Annual: items bought in few months are left out; their total is the Misc row', grouped.some(t => /^Misc\b/.test(t)) && !grouped.some(t => /Car wash|Coffee Shops/.test(t)), grouped.join(' | '))
+  const totals = await page.evaluate(() => {
+    const last = r => Number(r.querySelector('td:nth-last-child(1)')?.textContent.replace(/,/g, '') || 0)
+    const misc = [...document.querySelectorAll('#tabpanel-budget .budget-table:not(.misc-table) tbody tr')].find(r => /^Misc\b/.test(r.querySelector('th')?.textContent.trim() ?? ''))
+    const parts = [...document.querySelectorAll('.misc-table tbody tr')].map(r => Number(r.querySelector('td:nth-last-child(2)')?.textContent.replace(/,/g, '') || 0))
+    return { misc: misc ? last(misc) : null, parts: parts.reduce((a, b) => a + b, 0) }
+  })
+  check('Misc. Breakdown: the rows add up to the Misc row', totals.misc !== null && totals.misc === totals.parts && totals.misc === 20, JSON.stringify(totals))
+  check('Annual: the Misc row has no Rename button', await page.evaluate(() => !document.querySelector('button[aria-label^="Rename Misc"]')))
+  check('Misc. Breakdown: Save for future on every row but Miscellaneous', await page.evaluate(() => document.querySelectorAll('.misc-table tbody button').length === 2))
+  const save = name => page.evaluate(n => document.querySelector(`.misc-table button[aria-label="Save for future: ${n}"]`)?.click(), name)
+  await save('Car wash'); await sleep(500)
+  check('Misc. Breakdown: Save for future is announced', /^Saved Car wash for future/.test(await said()), await said())
+  check('Misc. Breakdown: the saved item leaves the breakdown', (await miscNames()) === 'Coffee Shops,Miscellaneous', await miscNames())
+  check('Annual: the saved item has its own row', (await annualRows()).some(t => /Car wash/.test(t)))
+
+  // Annual table columns (0019 §8): the setting is in Budget setup › Preferences; Rolling shows the 12 months that end with this month.
+  const annualHead = () => page.evaluate(() => ({
+    caption: document.getElementById('budget-caption')?.textContent ?? '',
+    date: document.getElementById('nav_date-button')?.textContent ?? '',
+    prev: document.querySelector('#tabpanel-budget nav[aria-label="Date range"] button')?.getAttribute('aria-label') ?? '',
+    first: document.querySelector('#tabpanel-budget .budget-table:not(.misc-table) thead th:nth-child(2)')?.textContent.trim() ?? '',
   }))
-  check('Misc. Breakdown: a name that exists merges into that item', merged.misc === 'Stamps' && merged.rows.join() === 'Coffee Shops', JSON.stringify(merged))
-  check('Misc. Breakdown: the merge is announced', (await said()) === 'Moved 1 purchase to Coffee Shops.')
+  const calendarHead = await annualHead()
+  check('Annual, Calendar: the year, January first', /^\d{4}$/.test(calendarHead.caption) && calendarHead.caption === calendarHead.date && calendarHead.prev === 'Previous year' && /^Jan/.test(calendarHead.first), JSON.stringify(calendarHead))
+  const columnsSetting = async value => {
+    await clickId('help-button'); await clickId('onboarding-advanced-options')
+    // The name is above the pill at every width (human, 2026-12-01).
+    const layout = await page.evaluate(() => { const f = [...document.querySelectorAll('#setup .toggle-field')].find(x => x.querySelector('.toggle-name')?.textContent === 'Annual table columns'); const n = f?.querySelector('.toggle-name').getBoundingClientRect(), t = f?.querySelector('.toggle').getBoundingClientRect(); return n && t ? { name: Math.round(n.bottom), pill: Math.round(t.top) } : null })
+    check('Budget setup: the Annual table columns name is above the control', !!layout && layout.name <= layout.pill, JSON.stringify(layout))
+    await page.evaluate(v => [...document.querySelectorAll('#setup .toggle-option')].find(l => l.textContent.trim() === v)?.querySelector('input')?.click(), value); await settle()
+    await page.evaluate(() => [...document.querySelectorAll('#setup .dialog-actions button')].find(b => b.textContent.trim() === 'Save')?.click()); await sleep(500)
+  }
+  await columnsSetting('Rolling')
+  const rollingHead = await annualHead()
+  check('Annual, Rolling: 12 months ending this month, named in the heading and the date button', / to /.test(rollingHead.caption) && /^\d{4}( - \d{4})?$/.test(rollingHead.date) && rollingHead.prev === 'Previous 12 months' && /’\d\d$/.test(rollingHead.first), JSON.stringify(rollingHead))
+  const rollingMisc = await miscNames()
+  check('Annual, Rolling: the Misc grouping follows the columns shown', rollingMisc === 'Coffee Shops,Miscellaneous', rollingMisc)
+  await columnsSetting('Calendar')
+  check('Annual, Calendar: the setting changes back', /^\d{4}$/.test((await annualHead()).caption))
 
   await range('Week')
   await tableRules('Week table')

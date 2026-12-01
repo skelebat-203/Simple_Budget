@@ -291,7 +291,8 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
 
   /** Annual: the name's pencil opens Rename, a name change only (0009 §4, 0012 G9). */
   function renameControls(n: CatNode): ReactNode {
-    if (!actions || range !== 'annual' || !n.parent) return null
+    // The Misc row of the Annual table is computed from the Misc. Breakdown (0019 §8): nothing to rename.
+    if (!actions || range !== 'annual' || !n.parent || n.cat.computed) return null
     return (
       <Button type="button" className="secondary icon" id={did('rename', n)} aria-label={`Rename ${say(n)}`} aria-describedby={rowId(n)} aria-haspopup="dialog"
         onClick={() => act(n, 'rename')}>

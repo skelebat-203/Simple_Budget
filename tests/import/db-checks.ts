@@ -2,7 +2,7 @@
 // fake-indexeddb, installed by run.mjs before Dexie loads.
 import { strToU8 } from 'fflate'
 import { db } from '../../src/storage/db'
-import { addNewItem, budgetItemRepo, categoryRepo, checkBackup, exportBackup, saveMiscForFuture, saveSetup, SetupConflictError, skipped } from '../../src/storage/repository'
+import { addNewItem, budgetItemRepo, categoryRepo, checkBackup, exportBackup, pinItem, saveSetup, SetupConflictError, skipped } from '../../src/storage/repository'
 import { seedCategories } from '../../src/storage/seed'
 import { applyImport, ImportError, importSnapshot, previewImport, readImportFile, type ImportOptions } from '../../src/import'
 import { badFiles, readTestFile, SHEET_YEAR, TEST_FILES, TODAY, UNKNOWN_TOP_CSV } from './fixtures'
@@ -232,10 +232,10 @@ export async function run(check: Check) {
     await db.categories.where('id').anyOf([grp, grpKid]).modify({ removed: true })
     const clash = await refused(async () => { try { await categoryRepo.rename(plain, 'Old Group') } catch (e) { throw new ImportError(String((e as Error).message)) } })
     check(clash.msg.includes('deleted row') && clash.same, 'rename onto a removed group’s name is refused with a plain message, nothing written')
-    const miscUp = await mk('Misc Up')
-    await db.categories.update(miscUp, { removed: true })
-    await budgetItemRepo.add({ categoryId: miscUp, amount: 2, date: '2026-01-07' })
-    const merged = await saveMiscForFuture(await mk('Miscellaneous'), 'Misc Up', '')
-    check(merged.mergedInto === 'Misc Up' && !(await db.categories.get(miscUp))?.removed, 'Save for future onto a removed item’s name brings that item back')
+    const pin = await mk('Pin Me')
+    await pinItem(pin)
+    const pinned = await db.categories.get(pin)
+    check(pinned?.pinned === true && pinned.selected === true, 'Save for future pins an item so it keeps its own Annual row')
+    check(await pinItem(999_999).then(() => false, () => true), 'Save for future on an item that no longer exists is refused')
   }
 }

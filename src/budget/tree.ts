@@ -1,6 +1,6 @@
 // Pure logic for the category tree, display periods and estimates.
 // Structure and rules: docs/design/0004-table-design.md, docs/human_scratch_files/stuff.md.
-import type { BudgetItem, Category, DueDay, Frequency, MonthBoundary, Range } from '../storage/db'
+import type { AnnualColumns, BudgetItem, Category, DueDay, Frequency, MonthBoundary, Range } from '../storage/db'
 import { slug } from './validate'
 
 export type Cat = Category & { id: number }
@@ -13,7 +13,7 @@ export interface CatNode {
 }
 
 /** Alphabetical, ignoring case and accents; numbers in names sort by value ("403b" after "401k"). */
-const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+export const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 /**
  * Build the tree. The top level keeps its stored `order` (Income, Taxes, Net Income, Savings,
@@ -225,9 +225,12 @@ const long = (d: Date) => d.toLocaleDateString(undefined, { month: 'long', day: 
 const span = (from: Date, to: Date): Period =>
   ({ label: `${short(from)} – ${short(to)}`, fullLabel: `${long(from)} to ${long(to)}`, from: isoDate(from), to: isoDate(to), days: Math.round((to.getTime() - from.getTime()) / 864e5) + 1 })
 
-/** Calendar settings (0007 §1): week start day (0 = Sunday) and month boundaries. */
-export interface Calendar { weekStart: number; monthBoundary: MonthBoundary }
-export const DEFAULT_CALENDAR: Calendar = { weekStart: 0, monthBoundary: 'weeks' }
+/** Calendar settings (0007 §1): week start day (0 = Sunday), month boundaries, and the Annual table's columns (0019 §8). */
+export interface Calendar { weekStart: number; monthBoundary: MonthBoundary; annualColumns: AnnualColumns }
+export const DEFAULT_CALENDAR: Calendar = { weekStart: 0, monthBoundary: 'weeks', annualColumns: 'calendar' }
+/** Columns in the Annual table. */
+const ANNUAL_MONTHS = 12
+const isRolling = (range: Range, cal: Calendar) => range === 'annual' && cal.annualColumns === 'rolling'
 
 /** First day of the week containing `d`. */
 export const weekStartOf = (d: Date, weekStart: number) => addDays(d, -((d.getDay() - weekStart + 7) % 7))
@@ -238,12 +241,12 @@ export const weekStartOf = (d: Date, weekStart: number) => addDays(d, -((d.getDa
  * per week plus a total: whole weeks from the first week start on or after
  * the 1st, or (calendar) weeks clipped to the month.
  */
-export function periodsFor(range: Range, today: Date, cal: Calendar = DEFAULT_CALENDAR): { columns: Period[]; total: Period | null; title: string } {
+export function periodsFor(range: Range, today: Date, cal: Calendar = DEFAULT_CALENDAR): { columns: Period[]; total: Period | null; title: string; navTitle: string } {
   if (range === 'day') {
     const d = isoDate(today)
     const label = today.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
     const title = today.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', ...yearIfOther(today) })
-    return { columns: [{ label, from: d, to: d, days: 1, months: WEEK_MONTHS / 7 }], total: null, title }
+    return { columns: [{ label, from: d, to: d, days: 1, months: WEEK_MONTHS / 7 }], total: null, title, navTitle: title }
   }
   if (range === 'week') {
     const s = weekStartOf(today, cal.weekStart)
@@ -252,16 +255,25 @@ export function periodsFor(range: Range, today: Date, cal: Calendar = DEFAULT_CA
       const d = addDays(s, i)
       return { ...span(d, d), months: WEEK_MONTHS / 7, label: d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }), fullLabel: d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) }
     })
-    return { columns, total: { ...span(s, addDays(s, 6)), months: WEEK_MONTHS, label: 'Total', fullLabel: undefined }, title: `Week of ${s.toLocaleDateString(undefined, { month: 'long', day: 'numeric', ...yearIfOther(s) })}` }
+    const title = `Week of ${s.toLocaleDateString(undefined, { month: 'long', day: 'numeric', ...yearIfOther(s) })}`
+    return { columns, total: { ...span(s, addDays(s, 6)), months: WEEK_MONTHS, label: 'Total', fullLabel: undefined }, title, navTitle: title }
   }
   if (range === 'annual') {
-    // Calendar months, so no day falls in two columns.
-    const y = today.getFullYear()
-    const columns = Array.from({ length: 12 }, (_, m) => {
-      const p = span(new Date(y, m, 1), new Date(y, m + 1, 0))
-      return { ...p, months: 1, label: new Date(y, m, 1).toLocaleDateString(undefined, { month: 'short' }), fullLabel: new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long' }) }
+    // Calendar months, so no day falls in two columns. Calendar: January to December of the year; Rolling: the 12 months that end with this month (0019 §8).
+    const rolling = isRolling(range, cal)
+    const first = rolling ? new Date(today.getFullYear(), today.getMonth() - (ANNUAL_MONTHS - 1), 1) : new Date(today.getFullYear(), 0, 1)
+    const columns = Array.from({ length: ANNUAL_MONTHS }, (_, m) => {
+      const start = new Date(first.getFullYear(), first.getMonth() + m, 1)
+      const p = span(start, new Date(start.getFullYear(), start.getMonth() + 1, 0))
+      const month = start.toLocaleDateString(undefined, { month: 'short' })
+      return { ...p, months: 1, label: rolling ? `${month} ’${String(start.getFullYear()).slice(-2)}` : month, fullLabel: start.toLocaleDateString(undefined, rolling ? { month: 'long', year: 'numeric' } : { month: 'long' }) }
     })
-    return { columns, total: { ...span(new Date(y, 0, 1), new Date(y, 11, 31)), months: 12, label: 'Total', fullLabel: undefined }, title: String(y) }
+    const last = new Date(first.getFullYear(), first.getMonth() + ANNUAL_MONTHS, 0)
+    const total = { ...span(first, last), months: ANNUAL_MONTHS, label: 'Total', fullLabel: undefined }
+    if (!rolling) return { columns, total, title: String(first.getFullYear()), navTitle: String(first.getFullYear()) }
+    const monthYear = (d: Date) => d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+    const years = first.getFullYear() === last.getFullYear() ? String(last.getFullYear()) : `${first.getFullYear()} - ${last.getFullYear()}`
+    return { columns, total, title: `${monthYear(first)} to ${monthYear(last)}`, navTitle: years }
   }
   let monthOf = new Date(today.getFullYear(), today.getMonth(), 1)
   // Whole weeks: days before this month's first week start belong to last month's period.
@@ -289,11 +301,13 @@ export function periodsFor(range: Range, today: Date, cal: Calendar = DEFAULT_CA
   const all = span(first, last)
   // The month's estimate is the typed monthly amount; week columns share it by days.
   for (const c of columns) c.months = c.days / all.days
-  return { columns, total: { ...all, months: 1, label: 'Total', fullLabel: undefined }, title }
+  return { columns, total: { ...all, months: 1, label: 'Total', fullLabel: undefined }, title, navTitle: title }
 }
 
 /** A date in the range before (-1) or after (1) the one containing `anchor` (0007 §9.5). */
 export function shiftRange(range: Range, anchor: Date, cal: Calendar, dir: -1 | 1): Date {
+  // Rolling moves 12 months: the 12 months that end with the month before or after (0019 §8).
+  if (isRolling(range, cal)) return new Date(anchor.getFullYear(), anchor.getMonth() + dir * ANNUAL_MONTHS, 1)
   const { columns, total } = periodsFor(range, anchor, cal)
   const all = total ?? columns[0]
   return addDays(parseIso(dir < 0 ? all.from : all.to), dir)

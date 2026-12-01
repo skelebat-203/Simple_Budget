@@ -68,7 +68,7 @@ function App() {
       setDefaultRange(r)
       setOnboarded(!!s.onboarded); setLoaded(l => ({ ...l, settings: true })); checkUpdate(!!s.onboarded)
       setRewardsEnabled(s.rewardsEnabled); setNotificationsEnabled(s.notificationsEnabled)
-      setCalendar({ weekStart: s.weekStart ?? 0, monthBoundary: s.monthBoundary ?? 'weeks' })
+      setCalendar({ weekStart: s.weekStart ?? 0, monthBoundary: s.monthBoundary ?? 'weeks', annualColumns: s.annualColumns ?? 'calendar' })
     })
     .catch(() => note({ loadError: LOAD_ERROR })), [note, checkUpdate])
 

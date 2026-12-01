@@ -1,4 +1,6 @@
-# 0014 — Annual table: Misc. Breakdown (v0.7)
+# 0014 — Annual table: Misc. Breakdown (v0.7, changed in v0.8)
+
+**v0.8 change (human, 2026-11-29 and 2026-12-01; `0017` rule 10 and Q5, `0019` §8):** the breakdown now groups Incidentals items, not purchase descriptions. §2 and §3 below are the v0.7 design; the v0.8 version is in §5. Where they differ, §5 wins.
 
 **Status: draft for human review (2026-11-11).** Requested by the human on 2026-11-11 from the manual spreadsheet the app replaces. Roadmap: v0.7 item "Annual Misc. Breakdown". Related: `0004` (table design), `0013` §7 (importing it), `0009` §4 (purchase description).
 
@@ -32,4 +34,10 @@ Through a year many things are bought only a few times. Listing each as its own 
 | M5 | Should the Misc. Breakdown be its own table under its own tab, so Annual has a toggle [Main data \| Misc. Incidentals] instead of two stacked tables? (Human, 2026-11-11.) | Not decided. Decide when v0.7 starts, before the Annual table work, because it changes §2 and the December review line | Agreed - this will need a mockup of both versions completed for human to review. **Decided 2026-11-22:** option A, two stacked tables (mockups `images/v0.7-annual-misc/`). |
 | M6 | Should the user be able to move an item from the Misc. table into Incidentals with a dedicated button, to make the shift quick and easy? It could also be an optional review step in the import. (Human, 2026-11-11.) | Not decided. Not needed for v0.6: the import preview already lets the user change a row's target. Decide with M5 in v0.7 | Agreed |
 
+## 5. v0.8: grouped by item, over the 12 columns shown
 
+- **Which rows.** An Incidentals item (a row with no items under it) bought in 6 or fewer of the 12 months shown is counted in the Misc row and listed in the Misc. Breakdown. An item bought in 7 or more months keeps its own row in the Annual table (M1: months, not purchases; M4: the 6 is fixed until the setting, v0.8 step 8). Only the months shown count: in Calendar, January to December; in Rolling, the 12 months that end with the month shown (`0019` §8).
+- **The Misc row** is a computed row (`0004` computed-row list): the Incidentals › Miscellaneous item under the name Misc. It is the sum of the breakdown rows. It has no Rename button and takes no purchases of its own. The Incidentals total does not change.
+- **Breakdown rows** are the grouped items in alphabetical order, then one **Miscellaneous** row for purchases saved without an item (decided 2026-12-01), which has no Save for future button. The rows add up to the Misc row. The columns match the Annual table. The table keeps its visual heading and programmatic name.
+- **Save for future** pins the item: it keeps its own Annual row however few months it was bought in, stays in the item lists, and leaves the breakdown. The purchases stay on the item; nothing moves. There is no way to unpin it yet.
+- **Removed:** the December review highlight and its Review label (§3), and the grouping by description. Purchases already saved in the Miscellaneous item keep their descriptions but get no rows of their own.

@@ -338,6 +338,14 @@ export async function run(check: Check) {
   await syncNow()
   const s = await remoteRecord('Settings', 'settings')
   check(s.data.weekStart === 3 && !('onboarded' in s.data), 'settings sync; the onboarding mark stays on the device')
+  await tick()
+  await settingsRepo.update({ annualColumns: 'rolling' })
+  await syncNow()
+  check((await remoteRecord('Settings', 'settings')).data.annualColumns === 'rolling', 'the Annual table columns setting is pushed to the sheet')
+  const other = (await remoteRecord('Settings', 'settings')).data
+  await remoteWrite('Settings', 'settings', now(), false, { ...other, annualColumns: 'calendar' })
+  await syncNow()
+  check((await settingsRepo.get()).annualColumns === 'calendar', 'the Annual table columns setting changed on another device is pulled')
 
   await removedAndFormatChecks(check)
 
@@ -367,6 +375,11 @@ async function removedAndFormatChecks(check: Check) {
   check((await categoryRepo.list()).some(c => c.id === a && c.removed === true), 'Delete items: a removed row on another device is pulled, and passes the row checks')
   const backup = checkBackup(JSON.parse(JSON.stringify(await exportBackup())))
   check(backup.categories.find(c => c.id === a)?.removed === true, 'the backup keeps the removed mark')
+  const pinnedB = (await categoryRepo.add({ name: 'Pinned B', parentId: expenses.id!, color: 'lighter-orange', selected: true, pinned: true })).id
+  const pinnedUid = (await db.categories.get(pinnedB))!.uid!
+  await syncNow()
+  check((await remoteRecord('Categories', pinnedUid)).data.pinned === true, 'Save for future: the pinned mark is pushed to the sheet')
+  check(checkBackup(JSON.parse(JSON.stringify(await exportBackup()))).categories.find(c => c.id === pinnedB)?.pinned === true, 'the backup keeps the pinned mark')
 
   const formatAt = () => sheet().tabs.Settings.findIndex(r => r[0] === FORMAT_ID)
   sheet().tabs.Settings[formatAt()] = toCells(FORMAT_ID, now(), false, String(SYNC_FORMAT + 1))

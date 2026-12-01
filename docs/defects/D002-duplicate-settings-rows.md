@@ -6,3 +6,4 @@
 - Fix: create the default row inside one transaction that re-checks for an existing row (or use a fixed id), and ignore extra rows on restore.
 - Files: `src/storage/repository.ts` (`settingsRepo.get`), restore in `checkBackup` (keeps one row already).
 - Scheduled: v0.6.
+- Fixed (v0.6.2): `settingsRepo.get` re-checks for a row inside one transaction before adding (commit `7637a36`). Status line added 2026-12-01.

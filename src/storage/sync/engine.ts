@@ -35,7 +35,7 @@ interface Push { tab: SyncTab; uid: string; updatedAt: number; deleted: boolean;
 
 // ---------- record content (what the encrypted column holds) ----------
 
-const CAT_KEYS = ['computed', 'order', 'selected', 'rollup', 'removed', 'estimate', 'frequency', 'autopay', 'dueDate', 'dueWeekday', 'dueDay', 'dueDay2'] as const
+const CAT_KEYS = ['computed', 'order', 'selected', 'rollup', 'removed', 'pinned', 'estimate', 'frequency', 'autopay', 'dueDate', 'dueWeekday', 'dueDay', 'dueDay2'] as const
 
 function catContent(c: Category, parentUid: string | null) {
   const out: Record<string, unknown> = { name: c.name, color: c.color, parentUid }
@@ -73,13 +73,13 @@ function readItem(data: unknown): { item: Omit<BudgetItem, 'categoryId'>; catego
 }
 
 /** Synced settings: `onboarded` stays per device. */
-const settingsContent = (s: Settings) => ({ rewardsEnabled: s.rewardsEnabled, notificationsEnabled: s.notificationsEnabled, defaultRange: s.defaultRange, weekStart: s.weekStart, monthBoundary: s.monthBoundary })
+const settingsContent = (s: Settings) => ({ rewardsEnabled: s.rewardsEnabled, notificationsEnabled: s.notificationsEnabled, defaultRange: s.defaultRange, weekStart: s.weekStart, monthBoundary: s.monthBoundary, annualColumns: s.annualColumns })
 
 function readSettings(data: unknown): Partial<Settings> | null {
   const x = data as Record<string, unknown>
   if (!x || typeof x !== 'object' || typeof x.rewardsEnabled !== 'boolean' || typeof x.notificationsEnabled !== 'boolean') return null
-  const { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary } = cleanSettings(x as Partial<Settings>)
-  return { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary }
+  const { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary, annualColumns } = cleanSettings(x as Partial<Settings>)
+  return { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary, annualColumns }
 }
 
 // ---------- sheet setup ----------

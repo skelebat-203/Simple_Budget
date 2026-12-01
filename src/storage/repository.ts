@@ -1,4 +1,4 @@
-import { db, markTx, UID_RE, type BudgetItem, type Category, type Frequency, type DefaultRange, type MonthBoundary, type Settings } from './db'
+import { db, markTx, UID_RE, type AnnualColumns, type BudgetItem, type Category, type Frequency, type DefaultRange, type MonthBoundary, type Settings } from './db'
 import { cleanDescription, cleanName, DESCRIPTION_MAX, MONEY_MAX, slug } from '../budget/validate'
 import { toV7Structure } from './structure'
 import { ImportError } from '../import/grid'
@@ -11,6 +11,7 @@ const FREQS = new Set<Frequency>(['day', 'week', 'biweek', 'bimonthly', 'month',
 const RANGES = new Set<DefaultRange>(['week', 'month'])
 const validWeekStart = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 6
 const validBoundary = (b: unknown): b is MonthBoundary => b === 'weeks' || b === 'calendar'
+const validAnnualColumns = (a: unknown): a is AnnualColumns => a === 'calendar' || a === 'rolling'
 
 /** Stored settings with every value checked and defaults filled in (0007 §1). */
 export function cleanSettings(s: Partial<Settings>): Settings {
@@ -22,6 +23,7 @@ export function cleanSettings(s: Partial<Settings>): Settings {
     defaultRange: s.defaultRange && RANGES.has(s.defaultRange) ? s.defaultRange : 'week',
     weekStart: validWeekStart(s.weekStart) ? s.weekStart : 0,
     monthBoundary: validBoundary(s.monthBoundary) ? s.monthBoundary : 'weeks',
+    annualColumns: validAnnualColumns(s.annualColumns) ? s.annualColumns : 'calendar',
   }
 }
 
@@ -47,7 +49,7 @@ export function validCategory(r: unknown): r is Category {
     && (x.dueDate === undefined || (typeof x.dueDate === 'string' && DATE_RE.test(x.dueDate)))
     && (x.dueWeekday === undefined || (Number.isInteger(x.dueWeekday) && x.dueWeekday >= 0 && x.dueWeekday <= 6))
     && [x.dueDay, x.dueDay2].every(d => d === undefined || d === 'last' || (Number.isInteger(d) && (d as number) >= 1 && (d as number) <= 27))
-    && ['autopay', 'selected', 'computed', 'rollup', 'removed'].every(k => x[k as keyof Category] === undefined || typeof x[k as keyof Category] === 'boolean')
+    && ['autopay', 'selected', 'computed', 'rollup', 'removed', 'pinned'].every(k => x[k as keyof Category] === undefined || typeof x[k as keyof Category] === 'boolean')
 }
 
 /** Deepest level the app supports: category › subcategory › item (deep nesting: v0.6). */
@@ -418,31 +420,13 @@ export async function updateRow(o: RowUpdate): Promise<{ moved: number; renamedT
 }
 
 /**
- * Misc. Breakdown "Save for future" (0014 M2): a new selected item named `name` beside
- * Miscellaneous, and every Miscellaneous purchase whose description matches `key`
- * (trimmed, case-insensitive; '' = no description) moves into it. All or nothing;
- * returns how many purchases moved.
+ * Misc. Breakdown "Save for future" (0019 §8): the item keeps its own Annual row however few months it was bought in,
+ * and stays in the item lists. Nothing moves; the purchases stay on the item.
  */
-export async function saveMiscForFuture(miscId: number, name: string, key: string): Promise<{ moved: number; mergedInto?: string }> {
-  return db.transaction('rw', db.categories, db.budgetItems, async () => {
-    const misc = await db.categories.get(miscId)
-    if (!misc || misc.parentId == null) throw new RowInUseError('Miscellaneous no longer exists.')
-    const parent = await db.categories.get(misc.parentId)
-    // A sibling with the same name takes the purchases (merge, 0014 M2), unless it is a total row with items.
-    const sibs = await db.categories.where('parentId').equals(misc.parentId).toArray()
-    const same = sibs.find(s => s.id !== miscId && slug(s.name) === slug(name))
-    if (same && await db.categories.where('parentId').equals(same.id!).count())
-      throw new NameTakenError(`“${same.name}” in ${parent?.name ?? 'this category'} has items of its own, so purchases can’t move into it`)
-    if (same?.removed) await db.categories.update(same.id!, { removed: undefined, selected: true })
-    const id = same ? same.id! : (await categoryRepo.add({ name, parentId: misc.parentId, color: misc.color, selected: true })).id
-    const bought = await db.budgetItems.where('categoryId').equals(miscId).filter(i => miscKey(i.description) === key).toArray()
-    for (const i of bought) await db.budgetItems.update(i.id!, { categoryId: id })
-    return { moved: bought.length, mergedInto: same?.name }
-  })
+export async function pinItem(id: number): Promise<void> {
+  const n = await db.categories.update(id, { pinned: true, selected: true })
+  if (!n) throw new RowInUseError('that item no longer exists.')
 }
-
-/** Grouping key for a Miscellaneous purchase's description (0014 §2). */
-export const miscKey = (description?: string) => (description ?? '').trim().toLowerCase()
 
 export const settingsRepo = {
   async get(): Promise<Settings> {

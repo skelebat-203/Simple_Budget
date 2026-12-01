@@ -10,7 +10,9 @@ import { detect, sourceRows } from '../../src/import/sheets'
 import { LOST_VALUES_TITLE, lostValuesText } from '../../src/components/import/text'
 import { dateBounds, expandName } from '../../src/budget/validate'
 import { importName, importNameParts, nameKey, nameRank, parseAmount } from '../../src/import/cells'
-import { estimateFor, FREQUENCIES, WEEK_MONTHS } from '../../src/budget/tree'
+import { actualFor, buildTree, DEFAULT_CALENDAR, estimateFor, FREQUENCIES, periodsFor, shiftRange, WEEK_MONTHS, type Calendar } from '../../src/budget/tree'
+import { groupMisc, MISC_MONTHS } from '../../src/budget/miscGroup'
+import type { BudgetItem } from '../../src/storage/db'
 import { badFiles, formulaFiles, manyNotesXlsx, ods, odsDoc, odsRow, odsStr, odsTable, readTestFile, seededCategories, SHEET_YEAR, TEST_FILES, TODAY, UNKNOWN_TOP_CSV } from './fixtures'
 
 /**
@@ -42,6 +44,51 @@ const read = (name: string, bytes: Uint8Array) => readImportFile(new File([bytes
 const plan = (wb: Workbook, cats: Category[] = [], opts: ImportOptions = {}): ImportPlan =>
   buildPlan(wb, { categories: cats, purchases: [], today: TODAY }, { year: SHEET_YEAR, ...opts })
 const cents = (n: number) => Math.round(n * 100)
+
+
+/** The Annual table: Calendar and Rolling columns, and the Misc grouping (0019 §8, 0017 rule 10). */
+function annualChecks(check: Check) {
+  const rolling: Calendar = { ...DEFAULT_CALENDAR, annualColumns: 'rolling' }
+  const june = new Date(2026, 5, 15)
+  const cal = periodsFor('annual', june, DEFAULT_CALENDAR)
+  check(cal.columns[0].from === '2026-01-01' && cal.columns[11].to === '2026-12-31' && cal.title === '2026' && cal.navTitle === '2026', 'Annual, Calendar: January to December of the year')
+  const roll = periodsFor('annual', june, rolling)
+  check(roll.columns.length === 12 && roll.columns[0].from === '2025-07-01' && roll.columns[11].to === '2026-06-30' && roll.total?.from === '2025-07-01' && roll.total?.to === '2026-06-30', 'Annual, Rolling: the 12 months that end with the month shown')
+  check(roll.navTitle === '2025 - 2026' && roll.title.includes('2025') && roll.title.includes('2026') && /’25/.test(roll.columns[0].label) && /’26/.test(roll.columns[11].label), 'Annual, Rolling: the date button names both years and each column has its year')
+  const dec = periodsFor('annual', new Date(2026, 11, 1), rolling)
+  check(dec.navTitle === '2026' && dec.columns[0].from === '2026-01-01', 'Annual, Rolling: the date button names one year when the 12 months sit in one year')
+  const back = periodsFor('annual', shiftRange('annual', june, rolling, -1), rolling), ahead = periodsFor('annual', shiftRange('annual', june, rolling, 1), rolling)
+  check(back.columns[11].to === '2025-06-30' && ahead.columns[0].from === '2026-07-01', 'Annual, Rolling: Previous and Next move 12 months')
+  check(shiftRange('annual', june, DEFAULT_CALENDAR, -1).getFullYear() === 2025, 'Annual, Calendar: Previous moves one year')
+
+  // Expenses › Incidentals › Miscellaneous, and items bought in 7, 3, 1, 1 (saved for the future) and 8 (2 in the window) months.
+  const cats = [
+    { id: 1, name: 'Expenses', color: 'orange', parentId: null, order: 1 }, { id: 2, name: 'Incidentals', color: 'x', parentId: 1 }, { id: 3, name: 'Miscellaneous', color: 'x', parentId: 2 },
+    { id: 4, name: 'Coffee Shops', color: 'x', parentId: 2 }, { id: 5, name: 'Haircut', color: 'x', parentId: 2 }, { id: 6, name: 'Parking', color: 'x', parentId: 2 },
+    { id: 7, name: 'Pet toy', color: 'x', parentId: 2, pinned: true }, { id: 8, name: 'Old habit', color: 'x', parentId: 2 },
+  ]
+  const roots = buildTree(cats)
+  let n = 0
+  const buy = (categoryId: number, month: number, amount: number, year = 2026): BudgetItem => ({ id: ++n, categoryId, amount, date: `${year}-${String(month).padStart(2, '0')}-10`, createdAt: n })
+  const items = [
+    ...[1, 2, 3, 4, 5, 6, 7].map(m => buy(4, m, 10)), ...[1, 3, 5].map(m => buy(5, m, 20)), buy(6, 2, 6.5), buy(7, 4, 15), buy(3, 6, 4),
+    buy(8, 1, 1), buy(8, 2, 1), ...[7, 8, 9, 10, 11, 12].map(m => buy(8, m, 1, 2025)),
+  ]
+  const columns = periodsFor('annual', june, DEFAULT_CALENDAR).columns
+  const view = groupMisc(roots, items, columns)
+  const incidentals = roots[0].children[0]
+  const kids = view?.roots[0].children[0].children.map(c => c.cat.name).join()
+  check(view?.rows.map(r => r.cat.name).join() === 'Haircut,Old habit,Parking,Miscellaneous', `Misc grouping: items bought in ${MISC_MONTHS} months or fewer are in the breakdown, the catch-all row is last (${view?.rows.map(r => r.cat.name).join()})`)
+  check(kids === 'Coffee Shops,Misc,Pet toy', `Misc grouping: an item in 7 months and a saved item keep their rows; the others leave the table (${kids})`)
+  const misc = view?.roots[0].children[0].children.find(c => c.cat.name === 'Misc')
+  const total = { from: columns[0].from, to: columns[11].to, label: 'Total', days: 365 }
+  check(!!misc?.cat.computed && !!view && Math.round(actualFor(misc, total, view.items) * 100) === Math.round((view.rows.reduce((a, r) => a + r.total, 0)) * 100), 'Misc grouping: the Misc row equals the breakdown rows added up')
+  check(!!view && Math.round(actualFor(view.roots[0].children[0], total, view.items) * 100) === Math.round(actualFor(incidentals, total, items) * 100), 'Misc grouping: the Incidentals total does not change')
+  check(view?.rows.find(r => r.cat.name === 'Old habit')?.months === 2, 'Misc grouping: only the months in the table count (an item bought in 8 months, 2 of them shown, is grouped)')
+  check(view?.rows.find(r => r.catchAll)?.cat.name === 'Miscellaneous' && view.rows.filter(r => r.catchAll).length === 1, 'Misc grouping: purchases saved without an item are one Miscellaneous row')
+  const none = groupMisc(buildTree(cats.filter(c => c.id !== 3)), items, columns)
+  check(none === null, 'Misc grouping: no Incidentals › Miscellaneous row, no grouping')
+}
 
 /** Each included sheet's own row totals (Monthly Act., day amounts, annual months) against what the preview imports. */
 function sheetTotals(file: string, wb: Workbook, p: ImportPlan, check: Check) {
@@ -117,6 +164,7 @@ const wbRow = (wb: Workbook, r: number, sheet = 0) => Array.from(wb.sheets[sheet
 
 export async function run(check: Check) {
   const seeded = seededCategories()
+  annualChecks(check)
 
   // Every test file, into an empty and a seeded database.
   const totals = new Map<string, number>()

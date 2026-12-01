@@ -61,6 +61,8 @@ export interface Category {
    * but the row and its purchases stay. Typing its name again in Add purchase, Budget setup or an import brings it back.
    */
   removed?: boolean
+  /** Incidentals item saved for the future in the Misc. Breakdown (0019 §8): it keeps its own Annual row however few months it was bought in. */
+  pinned?: boolean
   estimate?: number
   frequency?: Frequency
   autopay?: boolean
@@ -94,9 +96,12 @@ export interface Settings {
   weekStart?: number
   /** 'weeks': months span whole weeks; 'calendar': the 1st to the last day (0007 §1.2). */
   monthBoundary?: MonthBoundary
+  /** 'calendar': the Annual table shows January to December of one year; 'rolling': the 12 months that end with the month shown (0019 §8). */
+  annualColumns?: AnnualColumns
 }
 
 export type MonthBoundary = 'weeks' | 'calendar'
+export type AnnualColumns = 'calendar' | 'rolling'
 
 /** Sheet tab a synced record lives in (0015 §3). */
 export type SyncTab = 'Categories' | 'Purchases' | 'Settings'

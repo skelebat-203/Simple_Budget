@@ -84,7 +84,7 @@ button is **primary brown**, while the purchase dialog's Delete is **danger red*
 `src/components/ui/Toggle.tsx`: a choice between two or three text options drawn as a pill. It is a native radio group (`role="radiogroup"` with a visible group name; one Tab stop, arrow keys move and select, no `aria-pressed`).
 
 - Text only, no icons. Pill shape (`--radius-pill`), rounded at both outer ends. Each option takes an equal part; the chosen option's fill covers its whole part and its text is bold, so colour is never the only cue. A thin vertical line divides neighbouring options.
-- Group name left of the pill from 640px wide, above it below. Options are at least 44px high (`--size-touch`). Focus is the app's 3px ring on the focused option.
+- Group name left of the pill from 640px wide, above it below. With the `above` option the name is above the pill at every width (human, 2026-12-01; used by the Annual table columns setting). Options are at least 44px high (`--size-touch`). Focus is the app's 3px ring on the focused option.
 - No option checked is the mixed state (for example a bulk toggle when the months differ).
 - A bulk toggle reads "All {n} months should use [option] data": each radio is named from the label, its option text and the closing text, in that order. It is shown only when there are two or more months.
 - **Exception (human, 2026-12-01):** the Budget range Toggle has four options, with a drop-down below 380px (`0019` §6; `Toggle`'s `four` option).

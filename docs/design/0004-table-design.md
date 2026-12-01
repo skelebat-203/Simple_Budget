@@ -114,6 +114,7 @@ itself. The same applies to Pay, Incidental Income and Taxes.
 - Charity  `*` (sum of Charity items)
   - purchases: see `0009` §6 (Charity itself until it has an item, then Miscellaneous)
 - Incidentals `*` (sum of incidentals items)
+  - Misc `*` (Annual table only; the Incidentals › Miscellaneous item shown under this name: the sum of the Misc. Breakdown rows, that is the Incidentals items bought in 6 or fewer of the 12 months shown, plus Miscellaneous; `0014`, `0019` §8)
 - Medical  `*` (sum of Medical items)
   - user amounts route to the Medical subcategory "Miscellaneous"
 - Insurance  `*` (sum of Insurance items)

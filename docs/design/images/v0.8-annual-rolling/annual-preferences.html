@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Annual columns setting mockup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../src/index.css">
+<link rel="stylesheet" href="../../../../src/App.css">
+<style>
+  /* Mockup only, on the app's own styles. Sample data. Open with ?screen=setup or ?screen=annual.
+     setup: the lower part of Budget setup (Advanced options), with the new Toggle first in Preferences (Option A's Toggle).
+     annual: the Budget screen on Annual with the Rolling setting on, current month June 2026. No Toggle on the screen.
+     The "…" column stands for the months not shown. */
+  .main { min-height: 0; gap: var(--space-md); }
+  .range-select { display: none; }
+  .range .toggle-field { align-items: stretch; width: 100%; }
+  .range .toggle-row, .range .toggle { width: 100%; }
+  .range .toggle { grid-auto-columns: 1fr; }
+  .range .toggle-option { padding: 0 var(--space-sm); }
+  @media (max-width: 379.98px) { .range .toggle-row { display: none; } .range .range-select { display: block; } }
+  .mock-label { font-weight: var(--font-weight-bold); margin: 0; }
+  .annual-table { min-width: 0; }
+  .setup-only, .annual-only { display: flex; flex-direction: column; gap: var(--space-md); }
+  body:not(.s-setup) .setup-only, body:not(.s-annual) .annual-only { display: none; }
+</style></head>
+<body><main class="main">
+  <p class="mock-label" id="mock-label"></p>
+
+  <!-- Budget setup, below the item table -->
+  <div class="setup-only">
+    <h2 class="section-title" style="margin:0">Advanced options</h2>
+    <div class="form-grid setup-settings">
+      <div class="field field-align">
+        <label class="label" for="week_start">Week starts on</label>
+        <select id="week_start" class="input"><option selected>Sunday</option><option>Monday</option></select>
+      </div>
+      <fieldset class="fieldset" role="radiogroup" aria-labelledby="mb-legend">
+        <legend id="mb-legend" class="legend">Month boundaries</legend>
+        <ul class="plain-list choice-cards">
+          <li><label class="choice-card"><input type="radio" class="sr-only" name="mb" checked><span>Whole weeks (each month starts and ends on a full week)</span></label></li>
+          <li><label class="choice-card"><input type="radio" class="sr-only" name="mb"><span>Calendar month (the 1st to the last day)</span></label></li>
+        </ul>
+      </fieldset>
+      <fieldset class="fieldset" role="radiogroup" aria-labelledby="dr-legend">
+        <legend id="dr-legend" class="legend">Default display range</legend>
+        <ul class="plain-list choice-buttons">
+          <li><label class="choice-button"><input type="radio" class="sr-only" name="dr"> Week</label></li>
+          <li><label class="choice-button"><input type="radio" class="sr-only" name="dr" checked> Month</label></li>
+        </ul>
+      </fieldset>
+    </div>
+    <fieldset class="fieldset prefs">
+      <legend class="legend">Preferences</legend>
+      <div class="toggle-field">
+        <span class="toggle-name" id="cols-name">Annual table columns</span>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="cols-name" aria-describedby="cols-hint">
+          <label class="toggle-option"><input type="radio" name="cols"><span>Calendar</span></label>
+          <label class="toggle-option"><input type="radio" name="cols" checked><span>Rolling</span></label>
+        </div></div>
+        <p id="cols-hint" class="toggle-hint">Calendar shows January to December of one year. Rolling shows the 12 months that end with this month.</p>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" id="rewards" checked> Rewards when you save an amount</label>
+        <button type="button" class="btn secondary small">Preview reward</button>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" id="notifications" aria-describedby="n-help"> Daily reminder</label>
+        <p id="n-help" class="help">Asks your browser for permission to show a reminder each evening. Reminders at a set time aren’t available yet; this saves your choice for when they are.</p>
+      </div>
+    </fieldset>
+  </div>
+
+  <!-- Budget screen, Annual -->
+  <div class="annual-only">
+    <section class="panel wide" aria-labelledby="budget-heading">
+      <h2 id="budget-heading" class="sr-only">Budget</h2>
+      <div class="range"><div class="toggle-field">
+        <span class="toggle-name" id="range-name">Range</span>
+        <select class="input range-select" aria-labelledby="range-name"><option>Day</option><option>Week</option><option>Month</option><option selected>Annual</option></select>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="range-name">
+          <label class="toggle-option"><input type="radio" name="r"><span>Day</span></label>
+          <label class="toggle-option"><input type="radio" name="r"><span>Week</span></label>
+          <label class="toggle-option"><input type="radio" name="r"><span>Month</span></label>
+          <label class="toggle-option"><input type="radio" name="r" checked><span>Annual</span></label>
+        </div></div>
+      </div></div>
+      <div class="date-row"><nav class="toolbar" aria-label="Date range">
+        <button type="button" class="btn secondary icon" aria-label="Previous 12 months"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></svg></button>
+        <span class="date-nav-title"><button type="button" class="btn secondary" aria-label="2025 - 2026, choose a date">2025 - 2026</button></span>
+        <button type="button" class="btn secondary icon" aria-label="Next 12 months"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>
+      </nav></div>
+      <div class="table-wrap">
+        <div class="table-heading"><h3 id="cap" class="table-title">July 2025 to June 2026</h3></div>
+        <div class="table-box page-head"><table class="table budget-table annual-table" aria-labelledby="budget-heading cap">
+          <thead><tr><th scope="col" class="name">Item</th><th scope="col" class="num">Jul ’25</th><th scope="col" class="num">Aug ’25</th><th scope="col" class="num">…</th><th scope="col" class="num">Jun ’26</th><th scope="col" class="num">Total</th></tr></thead>
+          <tbody>
+            <tr class="row depth-0 group"><th scope="row" class="name clr-orange">Expenses</th><td class="num">344.50</td><td class="num">323.15</td><td class="num">…</td><td class="num">381.09</td><td class="num">3,940.04</td></tr>
+            <tr class="row depth-1"><th scope="row" class="name clr-lighter-orange">Groceries</th><td class="num">310.00</td><td class="num">295.40</td><td class="num">…</td><td class="num">322.10</td><td class="num">3,712.80</td></tr>
+            <tr class="row depth-1 group"><th scope="row" class="name clr-lighter-orange">Incidentals</th><td class="num">34.50</td><td class="num">27.75</td><td class="num">…</td><td class="num">58.99</td><td class="num">227.24</td></tr>
+            <tr class="row depth-2"><th scope="row" class="name clr-even-lighter-orange">Coffee Shops</th><td class="num">8.50</td><td class="num">9.25</td><td class="num">…</td><td class="num">7.00</td><td class="num">96.75</td></tr>
+            <tr class="row depth-2"><th scope="row" class="name clr-even-lighter-orange">Car wash</th><td class="num"></td><td class="num">12.00</td><td class="num">…</td><td class="num">12.00</td><td class="num">36.00</td></tr>
+            <tr class="row depth-2 group"><th scope="row" class="name clr-even-lighter-orange">Misc</th><td class="num">26.00</td><td class="num">6.50</td><td class="num">…</td><td class="num">39.99</td><td class="num">94.49</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <section class="misc-breakdown" aria-labelledby="misc-heading">
+        <h3 id="misc-heading" class="misc-heading">Misc. Breakdown</h3>
+        <p class="help">Items bought in 6 or fewer of these 12 months are counted in the Misc row. Save for future gives an item its own row.</p>
+        <div class="table-heading"><h4 id="misc-caption" class="table-title">July 2025 to June 2026</h4></div>
+        <div class="table-box page-head"><table class="table budget-table misc-table" aria-labelledby="misc-heading misc-caption">
+          <thead><tr><th scope="col" class="name">Item</th><th scope="col" class="num">Jul ’25</th><th scope="col" class="num">Aug ’25</th><th scope="col" class="num">…</th><th scope="col" class="num">Jun ’26</th><th scope="col" class="num">Total</th><th scope="col" class="name">Save</th></tr></thead>
+          <tbody>
+            <tr class="row"><th scope="row" class="name">Haircut</th><td class="num">22.00</td><td class="num"></td><td class="num">…</td><td class="num">25.00</td><td class="num">69.00</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Save for future: Haircut">Save for future</button></td></tr>
+            <tr class="row"><th scope="row" class="name">Parking</th><td class="num"></td><td class="num">6.50</td><td class="num">…</td><td class="num"></td><td class="num">6.50</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Save for future: Parking">Save for future</button></td></tr>
+            <tr class="row"><th scope="row" class="name">Pet toy</th><td class="num"></td><td class="num"></td><td class="num">…</td><td class="num">14.99</td><td class="num">14.99</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Save for future: Pet toy">Save for future</button></td></tr>
+            <tr class="row"><th scope="row" class="name">Miscellaneous <span class="sr-only">(purchases saved without an item)</span></th><td class="num">4.00</td><td class="num"></td><td class="num">…</td><td class="num"></td><td class="num">4.00</td><td class="row-actions"></td></tr>
+          </tbody>
+        </table></div>
+      </section>
+    </section>
+  </div>
+</main>
+<script>
+  const s = new URLSearchParams(location.search).get('screen') === 'annual' ? 'annual' : 'setup'
+  document.body.classList.add('s-' + s)
+  document.getElementById('mock-label').textContent = s === 'setup'
+    ? 'Budget setup: the Annual table columns Toggle is the first Preferences control'
+    : 'Budget screen, Annual, Rolling on: no Toggle on the screen'
+</script>
+</body></html>
