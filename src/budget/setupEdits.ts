@@ -20,6 +20,20 @@ export function setSelected(cats: Cat[], id: number, selected: boolean) {
   return cats.map(c => (ids.has(c.id) ? { ...c, selected } : c))
 }
 
+/**
+ * Delete items (0019 §5): the marked rows and everything under them (X2) are hidden, not deleted, so their purchases stay.
+ * Top-level rows are never removed; the rows keep their `selected` mark, so bringing one back restores it.
+ */
+export function setRemoved(cats: Cat[], marked: Set<number>) {
+  const ids = new Set<number>()
+  for (const n of flatten(buildTree(cats))) if (n.parent && marked.has(n.cat.id)) subtree(n).forEach(x => ids.add(x.cat.id))
+  return cats.map(c => (ids.has(c.id) ? { ...c, removed: true } : c))
+}
+
+/** The row under `parentId` that Delete items removed and that uses this name; typing the name again brings it back (X1). */
+export const removedNamed = (cats: Cat[], parentId: number | null, name: string) =>
+  siblingsOf(cats, parentId).find(n => n.cat.removed && slug(n.cat.name) === slug(name))?.cat
+
 /** True when a sibling of `parentId` already uses this name (compared as an id slug, 0007 §8.2). */
 export const nameTaken = (cats: Cat[], parentId: number | null, name: string, exceptId?: number) =>
   siblingsOf(cats, parentId).some(n => n.cat.id !== exceptId && slug(n.cat.name) === slug(name))

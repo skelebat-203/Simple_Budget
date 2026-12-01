@@ -6,7 +6,7 @@ import { seedCategories } from '../../src/storage/seed'
 import { RateLimitError } from '../../src/storage/sync/adapter'
 import { OAUTH_URL, REDIRECT_PENDING_KEY } from '../../src/storage/sync/googleConfig'
 import { accessToken, isSignedIn, readRedirect, signInRedirect, signOut } from '../../src/storage/sync/googleSheets'
-import { neutralize, toCells, unneutralize } from '../../src/storage/sync/cells'
+import { FORMAT_ID, neutralize, SYNC_FORMAT, toCells, unneutralize } from '../../src/storage/sync/cells'
 import { aadOf, decrypt, deriveKey, encrypt, newSalt } from '../../src/storage/sync/crypto'
 import { MAX_ROWS_PER_TAB, TOMBSTONE_MS } from '../../src/storage/sync/engine'
 import * as sync from '../../src/storage/sync/controller'
@@ -95,6 +95,7 @@ export async function run(check: Check) {
   check(!allCells.some(c => c.includes('Groceries') || c.includes('Milk')), 'no names or descriptions in plain text in the sheet')
   check(allCells.every(c => !/^[=+\-@]/.test(c)), 'no cell starts with = + - or @')
   check(sheet().tabs.Settings.some(r => r[0] === '_salt') && sheet().tabs.Settings.some(r => r[0] === '_check'), 'Settings tab holds the salt and passcode check')
+  check(sheet().tabs.Settings.some(r => r[0] === FORMAT_ID && String(r[3]) === String(SYNC_FORMAT)), 'a new sheet is marked with the record format (security-v0.2 4.3)')
   check((await key()).extractable === false, 'stored key is a non-extractable CryptoKey in IndexedDB')
   check(sheet().reads === 1, `one batched read per sync (${sheet().reads})`)
 
@@ -338,12 +339,46 @@ export async function run(check: Check) {
   const s = await remoteRecord('Settings', 'settings')
   check(s.data.weekStart === 3 && !('onboarded' in s.data), 'settings sync; the onboarding mark stays on the device')
 
+  await removedAndFormatChecks(check)
+
   // ----- unlink -----
   await sync.unlink()
   check(!(await db.syncConfig.get('cryptoKey')) && !(await db.syncConfig.get('link')) && (await categoryRepo.list()).length > 0, 'unlink removes the key and link; local data stays')
 
   await updateRowChecks(check)
   await redirectSignInChecks(check)
+}
+
+/** Delete items (0019 §5): the removed mark syncs. The sheet's record format (security-v0.2 4.3): a newer sheet is refused, an older one is marked. Runs while linked. */
+async function removedAndFormatChecks(check: Check) {
+  const expenses = (await catByName('Expenses'))!
+  const a = (await categoryRepo.add({ name: 'Removed A', parentId: expenses.id!, color: 'lighter-orange', selected: true })).id
+  const uid = (await db.categories.get(a))!.uid!
+  await tick()
+  await categoryRepo.update(a, { removed: true })
+  await syncNow()
+  check((await remoteRecord('Categories', uid)).data.removed === true, 'Delete items: the removed mark is pushed to the sheet')
+  const { removed: _gone, ...unmarked } = (await remoteRecord('Categories', uid)).data
+  await remoteWrite('Categories', uid, now(), false, unmarked)
+  await syncNow()
+  check(!(await db.categories.get(a))?.removed, 'Delete items: a row brought back on another device is pulled')
+  await remoteWrite('Categories', uid, now(), false, { ...unmarked, removed: true })
+  await syncNow()
+  check((await categoryRepo.list()).some(c => c.id === a && c.removed === true), 'Delete items: a removed row on another device is pulled, and passes the row checks')
+  const backup = checkBackup(JSON.parse(JSON.stringify(await exportBackup())))
+  check(backup.categories.find(c => c.id === a)?.removed === true, 'the backup keeps the removed mark')
+
+  const formatAt = () => sheet().tabs.Settings.findIndex(r => r[0] === FORMAT_ID)
+  sheet().tabs.Settings[formatAt()] = toCells(FORMAT_ID, now(), false, String(SYNC_FORMAT + 1))
+  const catsBefore = JSON.stringify(await categoryRepo.list())
+  const writesBefore = sheet().writes
+  const r = await syncNow()
+  check(r === null && /newer version/.test(sync.syncState().error ?? '') && sheet().writes === writesBefore && JSON.stringify(await categoryRepo.list()) === catsBefore,
+    'a sheet saved by a newer version is refused with a plain message, and nothing is read in or written')
+  sheet().tabs.Settings[formatAt()] = ['', '', '', '']
+  await syncNow()
+  const marks = sheet().tabs.Settings.filter(row => row[0] === FORMAT_ID)
+  check(!sync.syncState().error && marks.length === 1 && String(marks[0][3]) === String(SYNC_FORMAT), 'a sheet with no format row (an older version) is marked with the current one on the next sync')
 }
 
 /** Update in Week and Month (0019 §4): Item Search moves the records in the period, or renames the row in place. */

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ancestors, displayName, domId, flatten, isSoloCharity, isTotal, repeatedNames, spokenName, type CatNode } from '../../budget/tree'
+import { ancestors, buildTree, displayName, domId, flatten, isSoloCharity, isTotal, liveCats, repeatedNames, spokenName, type CatNode } from '../../budget/tree'
 import { Combobox, type ComboGroup, type ComboOption } from './Combobox'
 
 interface Group { heading: CatNode; options: CatNode[] }
@@ -18,7 +18,7 @@ interface Group { heading: CatNode; options: CatNode[] }
  * Typed text that names exactly one option picks it. `onText` reports the
  * text so a form can offer to create something new.
  */
-export function ItemSelector({ id, roots, mode = 'item', initial, defaultTarget, onChange, onText, invalid, describedBy, required = true, label }: {
+export function ItemSelector({ id, roots: all, mode = 'item', initial, defaultTarget, onChange, onText, invalid, describedBy, required = true, label }: {
   id: string
   roots: CatNode[]
   mode?: 'item' | 'category'
@@ -35,22 +35,25 @@ export function ItemSelector({ id, roots, mode = 'item', initial, defaultTarget,
 }) {
   const [query, setQuery] = useState(() => (defaultTarget ? displayName(defaultTarget) : ''))
 
+  // Rows deleted in Budget setup are not offered (0019 §5), and a subcategory whose items were all deleted takes purchases itself again.
+  // Typing a deleted row's name makes a new row that brings it back.
+  const roots = useMemo(() => buildTree(liveCats(flatten(all).map(n => n.cat))), [all])
   const repeated = useMemo(() => repeatedNames(roots), [roots])
   const groups: Group[] = useMemo(() => {
-    const all = flatten(roots).filter(n => n.cat.name !== 'Net Income')
+    const everyRow = flatten(roots).filter(n => n.cat.name !== 'Net Income')
     if (mode === 'category') {
       return roots.filter(r => r.cat.computed && r.cat.name !== 'Net Income').map(r => ({ heading: r, options: [r, ...r.children] }))
     }
     // Item mode: every row that takes amounts, plus subcategories with items, grouped by parent (a top-level row is its own heading).
     const byParent = new Map<CatNode, CatNode[]>()
-    for (const n of all) {
+    for (const n of everyRow) {
       if (isTotal(n) && !isSoloCharity(n) && !(n.parent && n.children.length)) continue
       // While Charity takes purchases itself, its Miscellaneous child is not offered (0009 §6).
       if (n.cat.name === 'Miscellaneous' && n.parent && isSoloCharity(n.parent)) continue
       const h = n.parent ?? n
       byParent.set(h, [...(byParent.get(h) ?? []), n])
     }
-    return all.filter(n => byParent.has(n)).map(h => ({ heading: h, options: byParent.get(h)! }))
+    return everyRow.filter(n => byParent.has(n)).map(h => ({ heading: h, options: byParent.get(h)! }))
   }, [roots, mode])
 
   const nodes = useMemo(() => new Map(groups.flatMap(g => g.options).map(n => [String(n.cat.id), n])), [groups])

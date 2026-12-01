@@ -1,5 +1,5 @@
 // "Goes to" and Category choices of the import review (0017 rule 6, prototype 0018) and how they map to the plan's TargetChoice.
-import { buildTree, flatten, type CatNode } from '../../budget/tree'
+import { buildTree, flatten, liveCats, type CatNode } from '../../budget/tree'
 import type { Category } from '../../storage/db'
 import type { ComboGroup, ComboOption } from '../ui'
 import type { AddChoice, TargetChoice } from '../../import'
@@ -42,7 +42,8 @@ export interface Places {
 }
 
 export function places(categories: Category[]): Places {
-  const roots = buildTree(categories)
+  // Rows deleted in Budget setup are not offered (0019 §5); a sheet row that matches one by name brings it back.
+  const roots = buildTree(liveCats(categories))
   return { roots, nodes: new Map(flatten(roots).map(n => [n.cat.id, n])) }
 }
 

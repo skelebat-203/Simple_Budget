@@ -9,7 +9,7 @@ import { SETUP_CONFLICT_TEXT, SetupConflictError, saveSetup } from '../storage/r
 import { dateBounds, expandName, moneyError, NAME_MAX, parseAmount, slug } from '../budget/validate'
 import type { BudgetItem, Category, DefaultRange, DueDay, Frequency, MonthBoundary } from '../storage/db'
 import {
-  buildTree, ancestors, dayChoices, domId, estimateTotal, flatten, formatAmount, FREQUENCIES, isTotal, repeatedNames, scheduleClears,
+  buildTree, ancestors, dayChoices, domId, estimateTotal, flatten, formatAmount, FREQUENCIES, isTotal, liveCats, repeatedNames, scheduleClears,
   scheduleKind, spokenName, subtree, WEEKDAYS, type Calendar, type Cat, type CatNode,
 } from '../budget/tree'
 import * as edit from '../budget/setupEdits'
@@ -66,6 +66,9 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   const [status, setStatus] = useState('')
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
+  /** Delete mode (0019 §5): the boxes mark rows to delete, and every other control waits. `marks` holds the marked row ids. */
+  const [deleting, setDeleting] = useState(false)
+  const [marks, setMarks] = useState<Set<number>>(new Set())
   useAnnounce(status)
   useAnnounce(notifyMsg)
   useAnnounce(saveError)
@@ -94,7 +97,8 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
     focusAfter.current = null
   })
 
-  const roots = useMemo(() => buildTree(work), [work])
+  // Rows deleted here are hidden from the table, but their purchases still show in the Preview (0019 §5).
+  const roots = useMemo(() => buildTree(liveCats(work)), [work])
   const repeated = useMemo(() => repeatedNames(roots), [roots])
   const say = (n: CatNode) => spokenName(n, repeated)
   const estText = (c: Cat) => est[c.id] ?? (c.estimate != null ? String(c.estimate) : '')
@@ -109,20 +113,42 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   }
 
   const leaves = (n: CatNode) => subtree(n).filter(x => !x.children.length)
-  const isChecked = (n: CatNode) => leaves(n).every(x => x.cat.selected)
-  const isMixed = (n: CatNode) => !isChecked(n) && leaves(n).some(x => x.cat.selected)
+  /** The boxes show the selected rows, or in delete mode the rows marked for deletion (a subcategory's box marks its items too). */
+  const isChecked = (n: CatNode) => deleting ? subtree(n).every(x => marks.has(x.cat.id)) : leaves(n).every(x => x.cat.selected)
+  const isMixed = (n: CatNode) => !isChecked(n) && (deleting ? subtree(n).some(x => marks.has(x.cat.id)) : leaves(n).some(x => x.cat.selected))
+  const mark = (n: CatNode, on: boolean) => setMarks(m => { const next = new Set(m); subtree(n).forEach(x => on ? next.add(x.cat.id) : next.delete(x.cat.id)); return next })
+
+  function startDelete() {
+    if (deleting) return
+    setMarks(new Set())
+    setDeleting(true)
+    setStatus('Delete mode. Select the items to delete, then choose Delete. Your purchases stay.')
+  }
+  /** Delete and Cancel both end delete mode and put the table back; Delete first hides the marked rows (stored when Budget setup is saved, so its own Cancel undoes it). */
+  function endDelete(apply: boolean) {
+    const next = apply ? edit.setRemoved(work, marks) : work
+    const n = next.filter(c => c.removed).length - work.filter(c => c.removed).length
+    if (apply) setWork(next)
+    setDeleting(false)
+    setMarks(new Set())
+    setFocusId('delete-items')
+    setStatus(!apply ? 'Nothing was deleted.' : n ? `Deleted ${n} item${n === 1 ? '' : 's'} from your lists. Your purchases stay.` : 'Nothing was marked, so nothing was deleted.')
+  }
 
   function addRow(root: CatNode) {
+    if (deleting) return
     const key = `create-${slug(root.cat.name)}`
     const c = create[root.cat.id] ?? { name: '', parent: root.cat.id }
     const name = expandName(c.name)
     if (!name) return
     const parent = flatten([root]).find(n => n.cat.id === c.parent) ?? root
-    if (edit.nameTaken(work, parent.cat.id, name)) {
+    // A name deleted before comes back with its past purchases (X1), instead of "already exists".
+    const back = edit.removedNamed(work, parent.cat.id, name)
+    if (!back && edit.nameTaken(work, parent.cat.id, name)) {
       setErrors(e => ({ ...e, [key]: `Invalid: “${name}” already exists in ${parent.cat.name}` }))
       return
     }
-    const r = edit.create(flush(work, parent.cat.id), name, parent.cat.id)
+    const r = back ? { cats: edit.patch(flush(work, parent.cat.id), back.id!, { removed: undefined, selected: true }), movedFrom: undefined } : edit.create(flush(work, parent.cat.id), name, parent.cat.id)
     setWork(r.cats)
     expand(parent.cat.id)
     setCreate(x => ({ ...x, [root.cat.id]: { name: '', parent: c.parent } }))
@@ -131,10 +157,11 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
     setErrors(e => { const rest = { ...e }; delete rest[key]; return rest })
     setStatus(r.movedFrom
       ? `Added ${name}. Your ${r.movedFrom} estimate moved to ${r.movedFrom} › Miscellaneous. ${r.movedFrom} now totals its items.`
-      : `Added ${name} to ${parent.cat.name}.`)
+      : back ? `Added ${name} to ${parent.cat.name}. It was deleted before, so its past purchases are back.` : `Added ${name} to ${parent.cat.name}.`)
   }
 
   async function save() {
+    if (deleting) return
     setSaveError('')
     const errs: Record<string, string> = {}
     let final = work
@@ -196,12 +223,12 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
         data-id={n.cat.id} aria-level={n.depth + 1} aria-expanded={expandable ? expanded.has(n.cat.id) : undefined}>
         <th scope="row" id={nameId} className={`name clr-${n.cat.color}`}>
           <span className="name-line">
-            {(n.parent || !n.cat.computed) && (
+            {(deleting ? !!n.parent : (n.parent || !n.cat.computed)) && (
               <label className="hit">
                 <input type="checkbox" className="checkbox" id={domId('select', n)}
-                  aria-label={n.children.length ? `Select all ${say(n)} items` : `Select ${say(n)}`} aria-describedby={nameId}
+                  aria-label={deleting ? (n.children.length ? `Delete ${say(n)} and its items` : `Delete ${say(n)}`) : n.children.length ? `Select all ${say(n)} items` : `Select ${say(n)}`} aria-describedby={nameId}
                   checked={isChecked(n)} ref={el => { if (el) el.indeterminate = isMixed(n) }}
-                  onChange={e => setWork(edit.setSelected(work, n.cat.id, e.target.checked))} />
+                  onChange={e => deleting ? mark(n, e.target.checked) : setWork(edit.setSelected(work, n.cat.id, e.target.checked))} />
               </label>
             )}
             {expandable
@@ -216,8 +243,8 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
             : <>
               <AmountField id={estId} className="amount" allowNegative={false} value={estText(n.cat)}
                 aria-label={`Estimated amount for ${say(n)}`} aria-describedby={errors[estId] ? `${nameId} ${estId}-error_msg` : nameId}
-                aria-invalid={!!errors[estId] || undefined}
-                onChange={e => setEst(x => ({ ...x, [n.cat.id]: e.target.value }))} />
+                aria-invalid={!!errors[estId] || undefined} readOnly={deleting} aria-disabled={deleting || undefined}
+                onChange={e => { if (!deleting) setEst(x => ({ ...x, [n.cat.id]: e.target.value })) }} />
               {errors[estId] && <p id={`${estId}-error_msg`} className="error">{errors[estId]}</p>}
             </>}
         </td>
@@ -226,8 +253,8 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
             <span className="pre">
               <span aria-hidden="true">per</span>
               <select className="input" id={domId('recurrence', n)} aria-label={`Recurrence for ${say(n)}`} aria-describedby={nameId}
-                value={n.cat.frequency ?? 'month'}
-                onChange={e => setWork(edit.patch(work, n.cat.id, { frequency: e.target.value as Frequency, ...scheduleClears(n.cat, e.target.value as Frequency) }))}>
+                value={n.cat.frequency ?? 'month'} aria-disabled={deleting || undefined}
+                onChange={e => !deleting && setWork(edit.patch(work, n.cat.id, { frequency: e.target.value as Frequency, ...scheduleClears(n.cat, e.target.value as Frequency) }))}>
                 {FREQUENCIES.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
               </select>
             </span>
@@ -237,7 +264,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
           {!total && (
 <label className="hit">
             <input type="checkbox" className="checkbox" id={domId('autopay', n)} aria-label={`Autopay for ${say(n)}`} aria-describedby={nameId}
-              checked={!!n.cat.autopay} onChange={e => setWork(edit.patch(work, n.cat.id, { autopay: e.target.checked }))} />
+              checked={!!n.cat.autopay} aria-disabled={deleting || undefined} onChange={e => !deleting && setWork(edit.patch(work, n.cat.id, { autopay: e.target.checked }))} />
             </label>
           )}
         </td>
@@ -253,7 +280,8 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   function scheduleCell(n: CatNode) {
     const kind = scheduleKind(n.cat.frequency ?? 'month')
     if (kind === 'none') return null
-    const set = (p: Partial<Cat>) => setWork(edit.patch(work, n.cat.id, p))
+    const set = (p: Partial<Cat>) => { if (!deleting) setWork(edit.patch(work, n.cat.id, p)) }
+    const off = deleting || undefined // delete mode: the control waits (aria-disabled), and `set` ignores changes
     const word = (ancestors(n)[0] ?? n).cat.name === 'Income' ? 'Pay' : 'Due'
     const dayOpt = (d: DueDay) => <option key={d} value={String(d)}>{d === 'last' ? 'Last' : d}</option>
     const toDay = (v: string): DueDay | undefined => v === '' ? undefined : v === 'last' ? 'last' : Number(v)
@@ -263,7 +291,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
     const daySelect = (key: 'dueDay' | 'dueDay2', label: string, choices: DueDay[]) => {
       const id = domId(key === 'dueDay' ? 'due_day' : 'due_day2', n)
       return field(label,
-        <select className="input" id={id} aria-label={`${label} for ${say(n)}`} aria-describedby={domId('setup_name', n)} value={String(n.cat[key] ?? '')}
+        <select className="input" id={id} aria-label={`${label} for ${say(n)}`} aria-describedby={domId('setup_name', n)} value={String(n.cat[key] ?? '')} aria-disabled={off}
           onChange={e => set({ [key]: toDay(e.target.value) })}>
           <option value="">Not set</option>
           {choices.map(dayOpt)}
@@ -272,7 +300,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
     if (kind === 'weekday') {
       const id = domId('due_weekday', n)
       return field(`${word} day of week`,
-        <select className="input" id={id} aria-label={`${word} day of week for ${say(n)}`} aria-describedby={domId('setup_name', n)} value={n.cat.dueWeekday ?? ''}
+        <select className="input" id={id} aria-label={`${word} day of week for ${say(n)}`} aria-describedby={domId('setup_name', n)} value={n.cat.dueWeekday ?? ''} aria-disabled={off}
           onChange={e => set({ dueWeekday: e.target.value === '' ? undefined : Number(e.target.value) })}>
           <option value="">Not set</option>
           {WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
@@ -290,7 +318,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
     const dueId = domId('due_date', n)
     return field(dateLabel(n), <>
       <input type="date" className="input" id={dueId} min={bounds.min} max={bounds.max} value={n.cat.dueDate ?? ''}
-        aria-label={`${dateLabel(n)} for ${say(n)}`} aria-invalid={!!errors[dueId] || undefined}
+        aria-label={`${dateLabel(n)} for ${say(n)}`} aria-invalid={!!errors[dueId] || undefined} aria-disabled={off} readOnly={deleting}
         aria-describedby={errors[dueId] ? `${domId('setup_name', n)} ${dueId}-error_msg` : domId('setup_name', n)}
         onChange={e => set({ dueDate: e.target.value || undefined })} />
       {errors[dueId] && <p id={`${dueId}-error_msg`} className="error">{errors[dueId]}</p>}
@@ -304,19 +332,22 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
     const open = shown.has(root.cat.id)
     const empty = !c.name.trim()
     const reveal = () => {
+      if (deleting) return
       setShown(x => new Set(x).add(root.cat.id))
       setFocusId(base)
       announce('Fields added above.')
     }
     /** Cancel hides the fields, drops what was typed and returns focus to Add. */
     const cancel = () => {
+      if (deleting) return
       setShown(x => { const n = new Set(x); n.delete(root.cat.id); return n })
       setCreate(x => ({ ...x, [root.cat.id]: { name: '', parent: root.cat.id } }))
       setErrors(e => { const rest = { ...e }; delete rest[base]; return rest })
       setFocusId(`${base}-add`)
       announce('Fields removed.')
     }
-    const set = (p: Partial<typeof c>) => setCreate(x => ({ ...x, [root.cat.id]: { ...c, ...p } }))
+    const set = (p: Partial<typeof c>) => { if (!deleting) setCreate(x => ({ ...x, [root.cat.id]: { ...c, ...p } })) }
+    const off = deleting || undefined // delete mode: the control waits (aria-disabled), and the handlers above ignore it
     /** The Create row has no row header of its own: its controls are described by the category's (digital_accessibility.md, Tables). */
     const key = domId('setup_name', root)
     return (
@@ -326,28 +357,28 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
             {open && <div className="create-fields">
             <div className="create-field">
               <label className="label" htmlFor={base}>Create in {root.cat.name}</label>
-              <input id={base} className="input" maxLength={NAME_MAX} spellCheck autoComplete="off" value={c.name}
+              <input id={base} className="input" maxLength={NAME_MAX} spellCheck autoComplete="off" value={c.name} readOnly={deleting} aria-disabled={off}
                 aria-invalid={!!err || undefined} aria-describedby={err ? `${key} ${base}-error_msg` : key}
                 onChange={e => set({ name: e.target.value })}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addRow(root) } }} />
             </div>
             <div className="create-field">
               <label className="label" htmlFor={`${base}-parent`}>Add to<span className="sr-only"> in {root.cat.name}</span></label>
-              <select id={`${base}-parent`} className="input" aria-describedby={key} value={c.parent} onChange={e => set({ parent: Number(e.target.value) })}>
+              <select id={`${base}-parent`} className="input" aria-describedby={key} value={c.parent} aria-disabled={off} onChange={e => set({ parent: Number(e.target.value) })}>
                 {[root, ...root.children].map(t => <option key={t.cat.id} value={t.cat.id}>{t.cat.name}</option>)}
               </select>
             </div>
             {/* While disabled, Save shows and is described by a tooltip on hover or focus (v0.4 step 10). */}
             <span className={`tip-wrap create-save${tipOff === base ? ' tip-off' : ''}`} data-tip={base}
               onMouseLeave={() => setTipOff(t => t === base ? null : t)} onBlur={() => setTipOff(t => t === base ? null : t)}>
-              <Button type="button" className="secondary" id={`${base}-save`} aria-disabled={empty || undefined}
+              <Button type="button" className="secondary" id={`${base}-save`} aria-disabled={empty || deleting || undefined}
                 aria-label={`Save new item in ${root.cat.name}`}
                 aria-describedby={empty ? `${key} ${base}-tooltip` : `${key} ${base}`} onClick={() => addRow(root)}>Save</Button>
               {empty && <span id={`${base}-tooltip`} role="tooltip" className="tooltip">First enter a value in ‘Create in {root.cat.name}’</span>}
             </span>
             </div>}
             {err && open && <p id={`${base}-error_msg`} className="error">{err}</p>}
-            <Button type="button" className="secondary" id={`${base}-add`} aria-label={open ? `Cancel adding to ${root.cat.name}` : `Add to ${root.cat.name}`} aria-describedby={key}
+            <Button type="button" className="secondary" id={`${base}-add`} aria-disabled={off} aria-label={open ? `Cancel adding to ${root.cat.name}` : `Add to ${root.cat.name}`} aria-describedby={key}
               onClick={open ? cancel : reveal}>{open ? 'Cancel' : 'Add'}</Button>
           </div>
         </td>
@@ -358,15 +389,22 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   const errorList = Object.entries(errors).filter(([k]) => k.startsWith('estimate-') || k.startsWith('due_date-')).map(([fieldId, message]) => ({ fieldId, message }))
 
   return (
-    <Dialog id="setup" title="Budget setup" className="setup" onClose={onClose} footerClassName="sticky-footer" footerRef={footerRef}
+    // In delete mode Escape and a click outside end delete mode, not the dialog; Cancel and Save wait.
+    <Dialog id="setup" title="Budget setup" className="setup" onClose={deleting ? () => endDelete(false) : onClose} footerClassName="sticky-footer" footerRef={footerRef}
       buttons={<>
-        <Button type="button" className="secondary" onClick={onClose}>Cancel</Button>
-        <Button type="button" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+        <Button type="button" className="secondary" aria-disabled={deleting || undefined} onClick={deleting ? undefined : onClose}>Cancel</Button>
+        <Button type="button" aria-disabled={deleting || undefined} onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
       </>}>
       <>
         <ErrorSummary ref={bannerRef} errors={errorList} />
         <p id="setup-help" className="help">If you’d like to skip ahead just select “Save” at the bottom of the screen. Income, Tax, Emergency fund, Charity, and a few other items have been preselected for you.</p>
         <p className="status">{status}</p>
+
+        <div className="setup-delete">
+          <Button type="button" className="secondary" id="delete-items" aria-disabled={deleting || undefined} aria-describedby={deleting ? 'delete-help' : undefined}
+            onClick={startDelete}>Delete items</Button>
+          {deleting && <p id="delete-help" className="help">Select the items to delete. This only removes them from your item lists. Your purchases stay.</p>}
+        </div>
 
         <div className="table-box setup-table-box">
           <table className="table setup-table" aria-labelledby="setup-title" role="treegrid" aria-describedby="setup-help">
@@ -383,6 +421,15 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
           </table>
         </div>
 
+        {deleting && (
+          <div className="setup-delete-actions">
+            <Button type="button" className="secondary" id="delete-cancel" aria-label="Cancel deleting items" onClick={() => endDelete(false)}>Cancel</Button>
+            <Button type="button" className="danger" id="delete-confirm" aria-label="Delete the marked items" onClick={() => endDelete(true)}>Delete</Button>
+          </div>
+        )}
+
+        {/* Delete mode: everything below the table waits (inert: not focusable or clickable). */}
+        <div inert={deleting || undefined}>
         {/* Settings sit side by side from 1280px, in DOM (reading and tab) order (0007 §10). */}
         <div className="form-grid setup-settings">
         <div className="field field-align">
@@ -456,6 +503,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
           <BudgetTable roots={previewRoots} items={items} range={range} showEstimates idBase="preview" headingLevel={4} preview
             calendar={{ weekStart, monthBoundary: boundary }} />
         </section>
+        </div>
 
         {saveError && <p className="error">{saveError}</p>}
       </>

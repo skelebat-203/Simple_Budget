@@ -37,6 +37,19 @@ export function buildTree(cats: Category[]): CatNode[] {
   return roots
 }
 
+/** A row deleted in Budget setup, or under one (0019 §5): left out of every item list. */
+export const isHidden = (n: CatNode): boolean => !!n.cat.removed || (!!n.parent && isHidden(n.parent))
+
+/** The rows not hidden by a deletion in Budget setup: a deleted row takes its descendants with it (the tree would otherwise show them at the top). */
+export function liveCats<T extends Category>(cats: T[]): T[] {
+  const gone = new Set<number>()
+  const byParent = new Map<number, T[]>()
+  for (const c of cats) if (c.parentId != null) byParent.set(c.parentId, [...(byParent.get(c.parentId) ?? []), c])
+  const drop = (c: T) => { if (c.id == null || gone.has(c.id)) return; gone.add(c.id); (byParent.get(c.id) ?? []).forEach(drop) }
+  cats.filter(c => c.removed).forEach(drop)
+  return cats.filter(c => c.id == null || !gone.has(c.id))
+}
+
 /** Pre-order list of every node. */
 export const flatten = (nodes: CatNode[]): CatNode[] => nodes.flatMap(n => [n, ...flatten(n.children)])
 
@@ -188,7 +201,7 @@ export function paymentDates(c: Category, from: string, to: string): string[] | 
  * of a month (no recurrence = monthly).
  */
 export function estimateFor(c: Category, p: EstimatePeriod): number {
-  if (!c.selected || !c.estimate) return 0
+  if (!c.selected || c.removed || !c.estimate) return 0
   const pays = p.from ? paymentDates(c, p.from, p.to) : null
   if (pays) return c.estimate * pays.length
   return c.estimate * PER_MONTH[c.frequency ?? 'month'] * (p.months ?? 1)

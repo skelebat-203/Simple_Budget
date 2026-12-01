@@ -9,6 +9,14 @@ export const FIRST_DATA_ROW = 2
 export const META_PREFIX = '_'
 export const SALT_ID = '_salt'
 export const CHECK_ID = '_check'
+export const FORMAT_ID = '_format'
+/**
+ * Version of what the sheet's records hold (security-v0.2 4.3). A sheet with no `_format` row is version 1.
+ * Raise it with any change to the content of a record, and refuse a sheet with a higher number than this one:
+ * an older copy of the app would drop the newer fields on its next push.
+ * 2: categories carry `removed` (Budget setup, Delete items; 0019 §5).
+ */
+export const SYNC_FORMAT = 2
 /** Id of the one synced settings record. */
 export const SETTINGS_UID = 'settings'
 
