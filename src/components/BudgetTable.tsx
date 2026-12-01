@@ -2,10 +2,11 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { BudgetItem, Range } from '../storage/db'
 import { actualFor, ancestors, childColor, domId, flatten, estimateTotal, isoDate, formatAmount, isTotal, periodsFor, rangeHasEstimates, repeatedNames, scheduleText, spokenName, type Calendar, type CatNode, type Period } from '../budget/tree'
 import { slug } from '../budget/validate'
-import { addNewItem, budgetItemRepo, categoryRepo, NameTakenError, RowInUseError } from '../storage/repository'
+import { addNewItem, budgetItemRepo, categoryRepo, NameTakenError, RowInUseError, updateRow } from '../storage/repository'
 import { PurchaseDialog } from './PurchaseDialog'
 import type { PurchaseSave } from './PurchaseForm'
-import { AmountDialog, Banner, Button, Dialog, RenameDialog, UpdateDialog, type SaveResult, type UpdateChange } from './ui'
+import { Banner, Button, Dialog, RenameDialog, type SaveResult } from './ui'
+import { UpdateDialog, type UpdateChoice } from './UpdateDialog'
 import { useCollapsed } from './ui/useCollapsed'
 import { useWide } from './ui/useWide'
 import { useStickyHead } from './ui/useStickyHead'
@@ -13,7 +14,6 @@ import { fireReward } from '../rewards/rewards'
 import { useAnnounce } from './ui/announcer'
 import { isSyncBusy } from '../storage/sync/controller'
 import { Chevron } from './ui/Expander'
-import { ActionsMenu, type MenuAction } from './ui/ActionsMenu'
 
 /** While a sync runs the tables take no changes (0015 Q4). */
 export const SYNC_BUSY = 'Error: Sync is running. Try again in a moment.'
@@ -22,10 +22,10 @@ export const SYNC_BUSY = 'Error: Sync is running. Try again in a moment.'
 const UNDATED_NOTE = 'Date not in the imported file. It was placed on the first day of its week or month.'
 
 /**
- * Table actions, each opening a dialog: 'new' and 'update' from the Actions menu (Week, Month),
+ * Table actions, each opening a dialog: 'update' from a row's Update button (Week, Month),
  * 'updatePurchase' from a Day purchase's Update button, 'rename' from Annual's pencil, 'delete' from an Update dialog.
  */
-type Act = 'new' | 'update' | 'updatePurchase' | 'rename' | 'delete'
+type Act = 'update' | 'updatePurchase' | 'rename' | 'delete'
 type Dlg = { act: Act; n: CatNode; purchase?: BudgetItem }
 
 const GRID = '__grid__'
@@ -42,7 +42,7 @@ const charityText = (n: number) => n ? ` Your ${n} Charity purchase${n === 1 ? '
  * 0/1/2, category colors, computed rows, only rows with an amount, and
  * expand/collapse state kept across range changes and restarts.
  *
- * Week and Month have an Actions column (New purchase, Update); Annual renames with a pencil only
+ * Week and Month have an Actions column with an Update button on each row; Annual renames with a pencil only
  * (0009 §4); the Day tables (Budget's Day view, and today's under Add purchase) list that day's purchases with an Update button each.
  */
 export function BudgetTable({ roots, items, range, showEstimates: wantEstimates, calendar, date, idBase = 'budget', preview = false, highlight = false, allRoots, onChanged, onMoved, pageHead = false, onDetails, headingExtra, headingLevel = 3 }: {
@@ -130,9 +130,9 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
   /** Row header ids: every control in a row is described by its row header (digital_accessibility.md, Tables). */
   const rowId = (n: CatNode) => did(`${idBase}_row`, n)
   const purchaseRowId = (n: CatNode, i: BudgetItem) => purchaseId(n, i).replace(`${idBase}_update_purchase`, `${idBase}_row_purchase`)
-  /** The Actions button id of row `n` once it is named `name` under `parent` (after an Update reloads the tree). */
-  const actionsIdAfter = (n: CatNode, name: string, parent: CatNode | null) =>
-    [highlight ? 'hl_actions' : 'actions', parent && slug(parent.cat.name), slug(name), n.cat.id].filter(Boolean).join('-')
+  /** The Update button id of row `n` once it is named `name` under `parent` (after an Update reloads the tree). */
+  const updateIdAfter = (n: CatNode, name: string, parent: CatNode | null) =>
+    [highlight ? 'hl_update' : 'update', parent && slug(parent.cat.name), slug(name), n.cat.id].filter(Boolean).join('-')
 
   async function removePurchase(n: CatNode, i: BudgetItem, next: string): Promise<SaveResult> {
     if (isSyncBusy()) return SYNC_BUSY
@@ -154,14 +154,6 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
 
   /** A row takes purchases itself: not a total row (0007 §2.1). */
   const takesAmounts = (n: CatNode) => !isTotal(n) && n.cat.name !== 'Net Income'
-  /** Actions menu for a Week or Month row (v0.7 step 15d): New purchase and Update. */
-  function menuActions(n: CatNode): MenuAction<Act>[] {
-    const list: MenuAction<Act>[] = []
-    const item = (value: Act, label: string) => list.push({ value, label, id: did(`actions_${value}`, n) })
-    if (takesAmounts(n)) item('new', 'New purchase')
-    if (n.parent || takesAmounts(n)) item('update', 'Update')
-    return list
-  }
   function act(n: CatNode, a: Act, purchase?: BudgetItem) {
     if (a === 'delete' && !purchase) {
       const why = n.children.length ? 'delete its items first'
@@ -188,76 +180,65 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
     onChanged?.()
   }
 
-  /** New purchase from the Actions menu (0009 §4.1). */
-  async function saveNew(n: CatNode, amount: number, description: string, date: string): Promise<SaveResult> {
-    if (isSyncBusy()) return SYNC_BUSY
-    try {
-      await budgetItemRepo.add({ categoryId: n.cat.id, amount, date, ...(description ? { description } : {}) })
-    } catch {
-      return `Error: The purchase for ${n.cat.name} wasn’t saved. Try again.`
-    }
-    setDlg(null)
-    setStatus(`Added a ${say(n)} purchase of ${formatAmount(amount) || '0.00'} on ${date}.`)
-    focusAfter.current = did('actions', n)
-    onChanged?.()
-    fireReward()
-  }
-
   const pathLabel = (d: CatNode) => d.parent ? `${d.parent.cat.name} › ${d.cat.name}` : d.cat.name
   /** Where Move to may put a row: any category or subcategory but its own parent, itself and its subcategories (v0.7 step 11). */
   const moveChoices = (n: CatNode) => flatten(tree)
     .filter(d => d.depth <= 1 && d.cat.name !== 'Net Income' && d.cat.id !== n.cat.id && d.cat.id !== n.parent?.cat.id && d.parent?.cat.id !== n.cat.id)
 
   /**
-   * Update's Save (v0.7 step 15d): rename, then move, then add the difference to the period total.
-   * The name and the move are checked against the tree first, so a refusal changes nothing;
-   * each write is still checked again inside its own transaction.
+   * Update's Save (0019 §4): Move to, then Item Search (records to another item, in the period or all of them,
+   * or a rename in place), then the amount. The Move to checks are made here first, so a refusal changes
+   * nothing; every write is checked again inside the one transaction (`updateRow`).
    */
-  async function saveUpdate(n: CatNode, c: UpdateChange): Promise<SaveResult> {
+  async function saveUpdate(n: CatNode, u: UpdateChoice): Promise<SaveResult> {
     if (isSyncBusy()) return SYNC_BUSY
-    const dest = c.moveTo ? flatten(tree).find(x => x.cat.id === c.moveTo) : undefined
-    const name = c.name ?? n.cat.name
-    const parent = dest ?? n.parent
+    const dest = u.moveTo ? flatten(tree).find(x => x.cat.id === u.moveTo) : undefined
     if (dest && dest.depth === 1 && n.children.length) {
       return `Error: ${say(n)} has ${n.children.length} item${n.children.length === 1 ? '' : 's'}, so it cannot go inside another subcategory. Move its items out first.`
     }
-    if ((c.name || dest) && parent?.children.some(s => s.cat.id !== n.cat.id && slug(s.cat.name) === slug(name))) {
-      return `Invalid: Name “${name}” already exists in ${parent.cat.name}`
+    if (dest && dest.children.some(s => s.cat.id !== n.cat.id && slug(s.cat.name) === slug(n.cat.name))) {
+      return `Invalid: Move to “${n.cat.name}” already exists in ${dest.cat.name}`
     }
-    const done: string[] = []
-    let charity = 0, movedFrom: string | undefined
+    const s = u.save
+    const stays = !s || (s.kind === 'existing' && s.target.cat.id === n.cat.id)
+    const amount = s ? (s.kind === 'existing' ? s.amount : s.args.amount) : 0
+    const date = s ? (s.kind === 'existing' ? s.date : s.args.date) : ''
+    if (!dest && stays && !amount) { setDlg(null); return }
+    let res: Awaited<ReturnType<typeof updateRow>>
     try {
-      if (c.name) { await categoryRepo.rename(n.cat.id, c.name); done.push(`renamed it ${c.name}`) }
-      if (dest) {
-        const moved = { ...n, parent: dest }
-        const recolor = [{ id: n.cat.id, color: childColor(dest) }, ...n.children.map(k => ({ id: k.cat.id, color: childColor(moved) }))]
-        ;({ charity, movedFrom } = await categoryRepo.moveTo(n.cat.id, dest.cat.id, recolor))
-        done.push(`moved it to ${pathLabel(dest)} as ${dest.depth === 0 ? 'a subcategory' : 'an item'}`)
-      }
-      if (c.amount !== undefined) {
-        const diff = Math.round((c.amount - actualFor(n, span, items)) * 100) / 100
-        if (diff) await budgetItemRepo.add({ categoryId: n.cat.id, amount: diff, date: addDate })
-        done.push(`set the total for ${title} to ${formatAmount(c.amount) || '0.00'}`)
-      }
+      res = await updateRow({
+        rowId: n.cat.id, range: { from: span.from, to: span.to }, all: u.all,
+        moveTo: dest && { parentId: dest.cat.id, recolor: [{ id: n.cat.id, color: childColor(dest) }, ...n.children.map(k => ({ id: k.cat.id, color: childColor({ ...n, parent: dest }) }))] },
+        item: stays ? undefined : s!.kind === 'existing' ? { kind: 'existing', id: s!.target.cat.id } : { kind: 'new', name: s!.args.name, parent: s!.args.parent, color: s!.args.color, selected: s!.args.selected },
+        amount: amount ? { value: amount, date } : undefined,
+      })
     } catch (err) {
-      const soFar = done.length ? ` Already saved: ${done.join(', ')}.` : ''
-      if (done.length) onChanged?.()
-      if (err instanceof NameTakenError) return `Invalid: Name ${err.message}.${soFar}`
-      if (err instanceof RowInUseError) return `Error: ${n.cat.name} wasn’t updated because ${err.message}${soFar}`
-      return `Error: ${n.cat.name} wasn’t updated. Try again.${soFar}`
+      if (err instanceof NameTakenError) throw err
+      if (err instanceof RowInUseError) return `Error: ${n.cat.name} wasn’t updated because ${err.message}`
+      return `Error: ${n.cat.name} wasn’t updated. Try again.`
     }
+    const records = u.all ? 'all of its records' : `its records in ${title}`
+    const done = [
+      dest && `moved it to ${pathLabel(dest)} as ${dest.depth === 0 ? 'a subcategory' : 'an item'}`,
+      res.renamedTo && `renamed it ${res.renamedTo}`,
+      res.created && `moved ${records} to the new item ${res.created}`,
+      !stays && !res.created && !res.renamedTo && s!.kind === 'existing' && `moved ${records} to ${say(s!.target)}`,
+      amount && `added ${formatAmount(amount) || '0.00'} on ${date}`,
+    ].filter(Boolean)
     setDlg(null)
-    setStatus(`Updated ${say(n)}: ${done.join(', ')}.${movedFrom ? ` ${movedFrom}’s own amounts moved to ${movedFrom} › Miscellaneous.` : ''}${charityText(charity)}`)
+    setStatus(`Updated ${say(n)}: ${done.join(', ')}.${res.movedFrom ? ` ${res.movedFrom}’s own amounts moved to ${res.movedFrom} › Miscellaneous.` : ''}${charityText(res.charity)}`)
     if (dest) {
       // Open the rows above the moved row so it shows (here, and in the main table behind a highlight).
       const open = [...ancestors(dest).map(a => a.cat.id), dest.cat.id]
       openRows(open)
       onMoved?.(open)
     }
-    // Focus the row's Actions button; in a highlight a row that moved out of it hands focus to the highlighted row's.
+    if (amount) fireReward()
+    // Focus the row's Update button; a row whose records moved away may be gone, and in a highlight a row that moved out of it hands focus to the highlighted row's.
     const top = roots[0]
-    const stays = !highlight || !dest || top.cat.id === n.cat.id || flatten([top]).some(x => x.cat.id === dest.cat.id)
-    focusAfter.current = stays ? actionsIdAfter(n, name, parent) : top.parent ? did('actions', top) : GRID
+    const inHighlight = !highlight || !dest || top.cat.id === n.cat.id || flatten([top]).some(x => x.cat.id === dest.cat.id)
+    const gone = res.moved > 0 && !res.renamedTo
+    focusAfter.current = gone ? GRID : inHighlight ? updateIdAfter(n, res.renamedTo ?? n.cat.name, dest ?? n.parent) : top.parent ? did('update', top) : GRID
     onChanged?.()
   }
 
@@ -320,13 +301,16 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
     )
   }
 
-  /** Actions cell of a category row: the Actions menu in Week and Month; nothing in Day (its purchases have Update). */
+  /** Actions cell of a category row: its Update button in Week and Month; nothing in Day (its purchases have Update). */
   function rowActions(n: CatNode): ReactNode {
     if (!actionCol) return null
-    const list = day ? [] : menuActions(n)
+    const can = !day && (n.parent || takesAmounts(n))
     return (
       <td className="row-actions">
-        {list.length > 0 && <ActionsMenu id={did('actions', n)} label={`Actions for ${say(n)}`} describedBy={rowId(n)} items={list} onSelect={k => act(n, k)} />}
+        {can && (
+          <Button type="button" className="secondary small" id={did('update', n)} aria-haspopup="dialog" aria-label={`Update ${say(n)}`} aria-describedby={rowId(n)}
+            onClick={() => act(n, 'update')}>Update</Button>
+        )}
       </td>
     )
   }
@@ -445,14 +429,10 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
     switch (d.act) {
       case 'rename':
         return <RenameDialog id={id} spoken={say(n)} name={n.cat.name} onSave={name => saveRename(n, name)} onCancel={close} />
-      case 'new':
-        return <AmountDialog id={id} title={`New purchase for ${say(n)}`} spoken={say(n)} dateField={{ initial: addDate, min: span.from, max: span.to }}
-          onSave={(amount, description, date) => saveNew(n, amount, description, date)} onCancel={close} />
       case 'update': {
         const moves = n.parent ? [{ value: '', label: `Keep in ${pathLabel(n.parent)}` }, ...moveChoices(n).map(x => ({ value: String(x.cat.id), label: pathLabel(x) }))] : undefined
-        return <UpdateDialog id={id} spoken={say(n)} name={n.parent ? n.cat.name : undefined} moves={moves}
-          amount={takesAmounts(n) ? { label: `Total for ${title}`, current: actualFor(n, span, items), help: `Changing it adds the difference as a new amount on ${addDate}. Use a minus sign to subtract, or type a sum, e.g. 100+20.` } : undefined}
-          onSave={c => saveUpdate(n, c)} onDelete={n.parent ? () => act(n, 'delete') : undefined} onCancel={close} />
+        return <UpdateDialog id={id} spoken={say(n)} period={title} roots={tree} node={n} total={takesAmounts(n) ? actualFor(n, span, items) : undefined}
+          defaultDate={addDate} moves={moves} onSave={u => saveUpdate(n, u)} onDelete={n.parent ? () => act(n, 'delete') : undefined} onCancel={close} />
       }
       case 'updatePurchase':
         return <PurchaseDialog id={id} title={`Update ${purchaseLabel(purchase!)}, ${say(n)}`} roots={tree} node={n} purchase={purchase!}

@@ -4,10 +4,12 @@ Tracking file for current work status. Roadmap authority: `docs/design/0003-road
 Design: `0015-sync-design.md` (sync), `0004-table-design.md` (table), `0006-prototype.html` (v0.2 UI), `0007-v0.3-design-updates.md` (v0.3 changes), `0008-v0.5-design-updates.md` (v0.5 changes), `0009-v0.6-design-updates.md` (v0.6), `0012-design-standards.md` (standards), `0014` (Annual Misc breakdown), `0017-import-ux.md` (Import UX), `0019-v0.8-updates.md` (the 2026-12-01 updates). Higher-numbered doc wins on conflict.
 
 ## Current version
-v0.8.4 (v0.8.3 and v0.8.4 are on separate branches, `v0.8-small-updates` and `v0.8-day-view`, and not yet on `main`; v0.7 complete 2026-11-27, v0.7.0 to v0.7.67 plus the review fixes in v0.8.0; reports: `docs/audits/a11y/a11y-v0.7.md`, `docs/audits/security/security-v0.7.md`). v0.8.1 added the human's v0.7 step 16 UI/UX review updates. v0.8.2 is v0.8 step 1, Import UX (`0017`, prototype `0018`), approved by the human 2026-11-29 after the UI/UX review at 1280, 375 and 320px; full run passed and Lighthouse accessibility 100 in 9 snapshots of the review (3 states at 1280, 375 and 320px). v0.8.3 is v0.8 step 12, small updates (`0019` §1, §2, §7; D007, D008), approved by the human 2026-12-01; full run passed and Lighthouse accessibility 100 in 18 snapshots (Backup, Backup with the restore confirmation, wizard with Import a file, Week, Month, Annual at 1280, 380 and 320px). Other steps need a design pass first (nothing is built before the human approves a mockup).
+v0.8.5 (v0.8.3 to v0.8.5 are on three stacked branches, `v0.8-small-updates`, `v0.8-day-view` and `v0.8-update-form`, and not yet on `main`: see "Merge plan" below; v0.7 complete 2026-11-27, v0.7.0 to v0.7.67 plus the review fixes in v0.8.0; reports: `docs/audits/a11y/a11y-v0.7.md`, `docs/audits/security/security-v0.7.md`). v0.8.1 added the human's v0.7 step 16 UI/UX review updates. v0.8.2 is v0.8 step 1, Import UX (`0017`, prototype `0018`), approved by the human 2026-11-29 after the UI/UX review at 1280, 375 and 320px; full run passed and Lighthouse accessibility 100 in 9 snapshots of the review (3 states at 1280, 375 and 320px). v0.8.3 is v0.8 step 12, small updates (`0019` §1, §2, §7; D007, D008), approved by the human 2026-12-01; full run passed and Lighthouse accessibility 100 in 18 snapshots (Backup, Backup with the restore confirmation, wizard with Import a file, Week, Month, Annual at 1280, 380 and 320px). Other steps need a design pass first (nothing is built before the human approves a mockup).
 
 ## Current work
-Step 1 is done (v0.8.2). Next: step 2, the Annual table (design pass and mockup first). Step 11, Estimate history, was added from the step 1 review and needs scoping. Steps 12 to 16 were added from the human's 2026-12-01 lists (`0019`). Step 12 is done (v0.8.3) and step 15 is done (v0.8.4). Step 13 has a third mockup set waiting for approval (open: V8, V9); step 14's mockup is approved and its decisions are in `0019` §5; step 16 is next.
+Step 1 is done (v0.8.2). Next: step 2, the Annual table (design pass and mockup first). Step 11, Estimate history, was added from the step 1 review and needs scoping. Steps 12 to 16 were added from the human's 2026-12-01 lists (`0019`). Steps 12 (v0.8.3), 15 (v0.8.4) and 13 (v0.8.5) are built. **The human stopped new features until these branches are merged into `dev/v0.8` and `dev/v0.8` into `main` (2026-12-01).** Then: step 14 (mockup approved, decisions in `0019` §5), step 16, and the rest.
+
+**Merge plan (human, 2026-12-01).** The branches are stacked: each contains the one before. Make `dev/v0.8` from `main`, then for each branch in order set the tree to the branch's tip with `git read-tree -u --reset {branch}` and commit, so each feature is one commit. A plain squash merge of the second and third branch can keep stale lines. Check: `git diff v0.8-update-form` is empty. One phone test on `dev/v0.8`, then fast-forward `main` and push. Commit headers: `v0.8.3: [complete] small updates from the 2026-12-01 list` (`Plan-Step: v0.8/12`), `v0.8.4: [complete] Day view and Week's Details buttons` (`Plan-Step: v0.8/15`), `v0.8.5: [complete] one Update window in Week and Month` (`Plan-Step: v0.8/13`).
 
 **Lighthouse at phone widths:** set `disableFullPageScreenshot: true`. Without it the window was 800px wide after each snapshot, so the width that was audited is not certain.
 
@@ -80,8 +82,8 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
     - Files: `src/screens/Budget.tsx`, `src/screens/Onboarding.tsx`, `src/App.tsx`, `src/components/BudgetTable.tsx`, `src/components/Backup.tsx`, `src/components/RestoreConfirm.tsx`, `src/components/import/ImportSection.tsx`, `src/import/index.ts`, `src/storage/repository.ts`, `tests/`
     - Verify: build + lint; `test:import`, `test:sync`, `test:dialogs`; human approval
     - Deps: none
-13. **One purchase form everywhere** (v0.8/13) — the Add purchase form becomes the shared component for every place a purchase is added or updated; in Week and Month one Update window (Item Search, the ALL box, Amount, Date) replaces the Actions menu and New purchase. Waiting for approval of the second mockup set.
-    - Source: `0019` §4 (open: V8, V9)
+13. ✅ (v0.8.5) **One purchase form everywhere** (v0.8/13) — the Add purchase form becomes the shared component for every place a purchase is added or updated; in Week and Month one Update window (Item Search, the ALL box, Amount, Date) replaces the Actions menu and New purchase. Built; the mockup was approved 2026-12-01 and the human asked for the merge (2026-12-01).
+    - Source: `0019` §4
     - Files: `src/components/PurchaseForm.tsx`, `src/components/PurchaseDialog.tsx`, `src/components/ui/EditDialogs.tsx`, `src/components/BudgetTable.tsx`, `src/storage/repository.ts` (create and move in one transaction)
     - Verify: build + lint; `test:dialogs`, `test:sync`, `test:import`; human approval
     - Deps: none; needs human decision
@@ -120,7 +122,7 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
 - **J — Purchase form and Delete items** (steps 13, 14; forms, `BudgetSetup.tsx`, storage, sync): once their open points are answered.
 - **K — Day view and frozen tables** (steps 15, 16; `Budget.tsx`, `BudgetTable.tsx`, `App.css`): after I; step 15 is done (v0.8.4). Not at the same time as B, E or J (shared files).
 - **Reviews** (steps 17–19): main session with the user.
-- Status: ✅ A · ☐ B · ☐ C · ☐ D · ☐ E · ☐ F · ☐ G · ☐ H · ✅ I · ☐ J · ⏳ K (step 15 ✅) · ☐ reviews
+- Status: ✅ A · ☐ B · ☐ C · ☐ D · ☐ E · ☐ F · ☐ G · ☐ H · ✅ I · ⏳ J (step 13 ✅) · ⏳ K (step 15 ✅) · ☐ reviews
 
 ### Session process
 Run option 1: one session per group, fresh start at each group boundary. A session starts by reading this file and the roadmap, then:

@@ -275,6 +275,28 @@ async function assertFree(parentId: number, name: string, where: string) {
   if (sibs.some(c => slug(c.name) === slug(name))) throw new NameTakenError(`“${cleanName(name)}” already exists in ${where}`)
 }
 
+/** Where a new item goes: under an existing row, or under a new subcategory of a top-level row (0007 §4.2). */
+export type ItemParent = { id: number; name: string } | { newSub: string; root: { id: number; name: string }; color: string }
+
+/**
+ * The new-item flow's writes (0007 §4.2): the optional new subcategory, then the item. Run inside a
+ * transaction over categories. A new item under Charity always counts as selected, so Charity stops
+ * taking purchases (0009 §6). Returns the item's id and, when its parent's own estimate moved to
+ * Miscellaneous (§2.1), that parent's name.
+ */
+async function createItem(o: { name: string; parent: ItemParent; color: string; selected: boolean }): Promise<{ id: number; movedFrom?: string }> {
+  let parent: { id: number; name: string }
+  if ('newSub' in o.parent) {
+    await assertFree(o.parent.root.id, o.parent.newSub, o.parent.root.name)
+    const sub = await categoryRepo.add({ name: o.parent.newSub, parentId: o.parent.root.id, color: o.parent.color, selected: o.selected || undefined })
+    parent = { id: sub.id, name: cleanName(o.parent.newSub) }
+  } else {
+    parent = o.parent
+  }
+  await assertFree(parent.id, o.name, parent.name)
+  return categoryRepo.add({ name: o.name, parentId: parent.id, color: o.color, selected: o.selected || parent.name === 'Charity' || undefined })
+}
+
 /**
  * Add form new-item flow (0007 §4.2), all-or-nothing: an optional new
  * subcategory, the new item, and its first amount. `selected` is the
@@ -283,7 +305,7 @@ async function assertFree(parentId: number, name: string, where: string) {
  */
 export async function addNewItem(o: {
   name: string
-  parent: { id: number; name: string } | { newSub: string; root: { id: number; name: string }; color: string }
+  parent: ItemParent
   color: string
   selected: boolean
   amount: number
@@ -295,20 +317,75 @@ export async function addNewItem(o: {
   return db.transaction('rw', db.categories, db.budgetItems, async () => {
     const old = o.replaceId != null ? await db.budgetItems.get(o.replaceId) : undefined
     if (o.replaceId != null) await db.budgetItems.delete(o.replaceId)
-    let parent: { id: number; name: string }
-    if ('newSub' in o.parent) {
-      await assertFree(o.parent.root.id, o.parent.newSub, o.parent.root.name)
-      const sub = await categoryRepo.add({ name: o.parent.newSub, parentId: o.parent.root.id, color: o.parent.color, selected: o.selected || undefined })
-      parent = { id: sub.id, name: cleanName(o.parent.newSub) }
-    } else {
-      parent = o.parent
-    }
-    await assertFree(parent.id, o.name, parent.name)
-    // A new item under Charity always counts as selected, so Charity stops taking purchases (0009 §6).
-    const r = await categoryRepo.add({ name: o.name, parentId: parent.id, color: o.color, selected: o.selected || parent.name === 'Charity' || undefined })
+    const r = await createItem(o)
     await db.budgetItems.add({ categoryId: r.id, amount: o.amount, date: o.date, description: o.description, ...keptFrom(old, o.date, Date.now()) })
     const charityMoved = await settleCharity()
     return { movedFrom: r.movedFrom, charityMoved }
+  })
+}
+
+/** What the Update window in Week and Month asks for (0019 §4); every part is optional. */
+export interface RowUpdate {
+  rowId: number
+  /** The period shown: only the records dated in it move, unless `all`. */
+  range: { from: string; to: string }
+  all: boolean
+  /** Move to: the whole row goes under another parent (see `categoryRepo.moveTo`). */
+  moveTo?: { parentId: number; recolor: { id: number; color: string }[] }
+  /** Item Search: the records go to an existing row or to a new item; the row itself (or nothing) moves nothing. */
+  item?: { kind: 'existing'; id: number } | { kind: 'new'; name: string; parent: ItemParent; color: string; selected: boolean }
+  /** An amount added to the item the records end up on (it adds or subtracts; it never replaces). */
+  amount?: { value: number; date: string }
+}
+
+/**
+ * Update in Week and Month (0019 §4), all-or-nothing. Move to first, then Item Search:
+ * - an existing item takes the records (those in the period, or all of them when `all`);
+ * - a new item with `all` and a row that can be renamed renames the row in place (its id, estimate and
+ *   records stay, so nothing is left behind); otherwise the new item takes the records;
+ * then the amount is added as a new purchase on the item. Records outside the period never change unless `all`.
+ */
+export async function updateRow(o: RowUpdate): Promise<{ moved: number; renamedTo?: string; created?: string; charity: number; movedFrom?: string }> {
+  if (o.amount && (!isMoney(o.amount.value) || !DATE_RE.test(o.amount.date))) throw new RowInUseError('the amount or date isn’t valid.')
+  return db.transaction('rw', db.categories, db.budgetItems, async () => {
+    if (!(await db.categories.get(o.rowId))) throw new RowInUseError('it no longer exists.')
+    let charity = 0, movedFrom: string | undefined, renamedTo: string | undefined, created: string | undefined
+    if (o.moveTo) {
+      const r = await categoryRepo.moveTo(o.rowId, o.moveTo.parentId, o.moveTo.recolor)
+      charity += r.charity; movedFrom = r.movedFrom
+    }
+    const row = (await db.categories.get(o.rowId))!
+    let targetId = o.rowId
+    if (o.item?.kind === 'existing' && o.item.id !== o.rowId) {
+      if (!(await db.categories.get(o.item.id))) throw new RowInUseError('the item it was moving to no longer exists.')
+      targetId = o.item.id
+    } else if (o.item?.kind === 'new') {
+      const item = o.item
+      if (o.all && row.parentId != null) {
+        let parentId = 'newSub' in item.parent ? row.parentId : item.parent.id
+        if ('newSub' in item.parent) {
+          await assertFree(item.parent.root.id, item.parent.newSub, item.parent.root.name)
+          parentId = (await categoryRepo.add({ name: item.parent.newSub, parentId: item.parent.root.id, color: item.parent.color, selected: item.selected || undefined })).id
+        }
+        charity += await categoryRepo.rename(o.rowId, item.name, parentId !== row.parentId ? { parentId, recolor: [{ id: o.rowId, color: item.color }] } : undefined)
+        if (item.selected) await db.categories.update(o.rowId, { selected: true })
+        renamedTo = cleanName(item.name)
+      } else {
+        const r = await createItem(item)
+        targetId = r.id; created = cleanName(item.name); movedFrom ??= r.movedFrom
+      }
+    }
+    let moved = 0
+    if (targetId !== o.rowId) {
+      const own = db.budgetItems.where('categoryId').equals(o.rowId)
+      moved = await (o.all ? own : own.filter(i => i.date >= o.range.from && i.date <= o.range.to)).modify({ categoryId: targetId })
+    }
+    if (o.amount && o.amount.value !== 0) {
+      const now = Date.now()
+      await db.budgetItems.add({ categoryId: targetId, amount: o.amount.value, date: o.amount.date, createdAt: now, updatedAt: now })
+    }
+    charity += await settleCharity()
+    return { moved, renamedTo, created, charity, movedFrom }
   })
 }
 

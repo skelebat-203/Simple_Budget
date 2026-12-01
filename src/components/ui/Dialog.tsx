@@ -31,6 +31,8 @@ export interface FormMode {
   busy?: boolean
   /** A button kept apart at the right (e.g. Delete); Cancel and the submit button then sit together at the left. */
   endButton?: ReactNode
+  /** False: Enter in a field does not submit (the Update windows, human 2026-12-01). The submit button still works. */
+  enterSubmits?: boolean
 }
 
 /**
@@ -119,7 +121,8 @@ export function Dialog({ id, title, children, buttons, confirm, form, onClose, c
         <h2 id={`${id}-title`} className={closeButton ? 'section-title has-close' : 'section-title'}>{title}</h2>
         {confirm ? <p id={`${id}-desc`}>{children}</p>
           : form ? (
-            <form id={formId} noValidate className="dialog-form" onSubmit={e => { e.preventDefault(); form.onSubmit() }}>
+            <form id={formId} noValidate className="dialog-form" onSubmit={e => { e.preventDefault(); form.onSubmit() }}
+              onKeyDown={e => { if (form.enterSubmits === false && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault() }}>
               {children}
               {form.error && <p className="error">{form.error}</p>}
             </form>

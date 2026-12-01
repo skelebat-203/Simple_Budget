@@ -1,7 +1,7 @@
 // Sync checks against the database and an in-memory sheet (0015 §8). IndexedDB is
 // fake-indexeddb, installed by run.mjs before Dexie loads.
 import { db, markTx, type SyncTab } from '../../src/storage/db'
-import { badTreeRows, budgetItemRepo, categoryRepo, checkBackup, exportBackup, settingsRepo } from '../../src/storage/repository'
+import { badTreeRows, budgetItemRepo, categoryRepo, checkBackup, exportBackup, settingsRepo, updateRow } from '../../src/storage/repository'
 import { seedCategories } from '../../src/storage/seed'
 import { RateLimitError } from '../../src/storage/sync/adapter'
 import { OAUTH_URL, REDIRECT_PENDING_KEY } from '../../src/storage/sync/googleConfig'
@@ -342,7 +342,37 @@ export async function run(check: Check) {
   await sync.unlink()
   check(!(await db.syncConfig.get('cryptoKey')) && !(await db.syncConfig.get('link')) && (await categoryRepo.list()).length > 0, 'unlink removes the key and link; local data stays')
 
+  await updateRowChecks(check)
   await redirectSignInChecks(check)
+}
+
+/** Update in Week and Month (0019 §4): Item Search moves the records in the period, or renames the row in place. */
+async function updateRowChecks(check: Check) {
+  const expenses = (await catByName('Expenses'))!
+  const under = { id: expenses.id!, name: 'Expenses' }
+  const a = (await categoryRepo.add({ name: 'Update A', parentId: expenses.id!, color: 'lighter-orange', selected: true })).id
+  const inside = await budgetItemRepo.add({ categoryId: a, amount: 5, date: '2026-11-10' })
+  const outside = await budgetItemRepo.add({ categoryId: a, amount: 6, date: '2026-10-01' })
+  const range = { from: '2026-11-08', to: '2026-11-14' }
+  const item = (name: string) => ({ kind: 'new' as const, name, parent: under, color: 'lighter-orange', selected: false })
+  const r1 = await updateRow({ rowId: a, range, all: false, item: item('Update B'), amount: { value: 3, date: '2026-11-10' } })
+  const b = (await catByName('Update B'))!
+  check(r1.moved === 1 && r1.created === 'Update B' && (await db.budgetItems.get(inside))?.categoryId === b.id && (await db.budgetItems.get(outside))?.categoryId === a,
+    'Update: a new item takes only the records in the period; the others stay')
+  check((await db.budgetItems.where('categoryId').equals(b.id!).toArray()).some(i => i.amount === 3 && i.date === '2026-11-10') && (await db.budgetItems.where('categoryId').equals(a).count()) === 1,
+    'Update: the amount is added to the item the records went to, not replaced')
+  const r2 = await updateRow({ rowId: a, range, all: true, item: item('Update C') })
+  check(r2.renamedTo === 'Update C' && (await db.categories.get(a))?.name === 'Update C' && !(await catByName('Update A')) && (await db.budgetItems.get(outside))?.categoryId === a,
+    'Update: the box ticked with a new name renames the row in place (its records stay)')
+  const r3 = await updateRow({ rowId: b.id!, range, all: true, item: { kind: 'existing', id: a } })
+  check(r3.moved === 2 && (await db.budgetItems.where('categoryId').equals(a).count()) === 3, 'Update: the box ticked moves all the records to an existing item')
+  const before = (await db.budgetItems.toArray()).length
+  let refused = ''
+  try { await updateRow({ rowId: b.id!, range, all: false, item: { kind: 'existing', id: -999 }, amount: { value: 1, date: '2026-11-10' } }) } catch (e) { refused = String((e as Error).message) }
+  check(!!refused && (await db.budgetItems.toArray()).length === before, `Update: a missing item is refused and nothing is written (${refused})`)
+  let clash = ''
+  try { await updateRow({ rowId: b.id!, range, all: false, item: item('Update C') }) } catch (e) { clash = String((e as Error).message) }
+  check(clash.includes('already exists') && (await db.categories.where('name').equals('Update C').count()) === 1, 'Update: a new item with a name already used under that parent is refused')
 }
 
 /** Redirect sign-in (D004): the page's `location`, `history` and `sessionStorage` are stand-ins. */

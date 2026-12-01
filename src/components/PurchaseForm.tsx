@@ -19,13 +19,27 @@ export type PurchaseSave =
   | { kind: 'existing'; target: CatNode; amount: number; date: string; description?: string }
   | { kind: 'new'; name: string; args: Parameters<typeof addNewItem>[0] }
 
+/** Differences the Update window in Week and Month asks for (0019 §4); every other place uses the defaults. */
+export interface PurchaseFormOptions {
+  /** No Description field. */
+  noDescription?: boolean
+  /** The amount may be left blank. */
+  amountOptional?: boolean
+  /** Supporting text under the Item Search label. */
+  itemHelp?: string
+  /** Supporting text under the Amount label, in place of the info button. */
+  amountHelp?: string
+  /** Shown just above Amount. */
+  beforeAmount?: ReactNode
+}
+
 /**
  * The Add purchase form's fields, state and checks (0007 §4), shared by the Add purchase tab and
  * the Day table's purchase dialog so both ask the same things. `init` prepopulates it; `prefix`
  * keeps ids unique when two copies are on the page. A typed name that matches no item starts the
  * new-item flow: Category, Where? and Save for future.
  */
-export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amount?: string; description?: string; date?: string } = {}, prefix = '') {
+export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amount?: string; description?: string; date?: string } = {}, prefix = '', opts: PurchaseFormOptions = {}) {
   const [target, setTarget] = useState<CatNode | null>(init.target ?? null)
   const [itemText, setItemText] = useState({ text: init.target ? init.target.cat.name : '', matches: init.target ? 1 : 0 })
   const [category, setCategory] = useState<CatNode | null>(null)
@@ -53,7 +67,7 @@ export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amou
     if (isNew && !category && !categoryText.text.trim()) e.category = 'Error: Category cannot be empty'
     if (isNewSub && !where) e.where = 'Error: Where? cannot be empty'
     const amt = parseAmount(amount, { allowNegative: true })
-    if (!amt.ok) e.amount = moneyError('Amount', amt, '12.50, 12.50+3 or -12.50')
+    if (!amt.ok && !(opts.amountOptional && amt.reason === 'empty')) e.amount = moneyError('Amount', amt, '12.50, 12.50+3 or -12.50')
     if (date === '') e.date = 'Error: Date cannot be empty'
     else if (date < bounds.min || date > bounds.max) e.date = `Invalid: Date use a date from ${bounds.min} to ${bounds.max}`
     return e
@@ -121,10 +135,11 @@ export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amou
     <div className="form-grid">
       <div className="field">
         <div className="label-row"><label className="label" htmlFor={id('item')}>Item Search <span aria-hidden="true">*</span></label></div>
+        {opts.itemHelp && <p id={id('item-help')} className="help">{opts.itemHelp}</p>}
         <ItemSelector key={`item-${formKey}`} id={id('item')} label="Items" roots={roots}
           initial={n => !!n.cat.selected} defaultTarget={init.target}
           onChange={setTarget} onText={(text, matches) => setItemText({ text, matches })}
-          invalid={!!errors.item} describedBy={describe('item')} />
+          invalid={!!errors.item} describedBy={describe('item', opts.itemHelp ? id('item-help') : undefined)} />
         {errors.item && <p id={id('item-error_msg')} className="error">{errors.item}</p>}
       </div>
       {isNew && (
@@ -150,23 +165,27 @@ export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amou
           {errors.where && <p id={id('where-error_msg')} className="error">{errors.where}</p>}
         </div>
       )}
+      {opts.beforeAmount}
       <div className="field">
         <div className="label-row">
-          <label className="label" htmlFor={id('amount')}>Amount <span aria-hidden="true">*</span></label>
-          <InfoButton id={id('amount-help')} name="Amount">Use a minus sign for a credit or refund, e.g. -12.50. You can add or subtract, e.g. 12.50+3.</InfoButton>
+          <label className="label" htmlFor={id('amount')}>Amount{!opts.amountOptional && <span aria-hidden="true"> *</span>}</label>
+          {!opts.amountHelp && <InfoButton id={id('amount-help')} name="Amount">Use a minus sign for a credit or refund, e.g. -12.50. You can add or subtract, e.g. 12.50+3.</InfoButton>}
         </div>
-        <AmountField id={id('amount')} allowNegative value={amount} onChange={e => setAmount(e.target.value)} aria-required="true"
+        {opts.amountHelp && <p id={id('amount-help')} className="help">{opts.amountHelp}</p>}
+        <AmountField id={id('amount')} allowNegative value={amount} onChange={e => setAmount(e.target.value)} aria-required={opts.amountOptional ? undefined : 'true'}
           aria-invalid={!!errors.amount || undefined} aria-describedby={describe('amount', id('amount-help'))} />
         {errors.amount && <p id={id('amount-error_msg')} className="error">{errors.amount}</p>}
       </div>
-      <div className="field">
-        <div className="label-row">
-          <label className="label" htmlFor={id('description')}>Description</label>
-          <InfoButton id={id('description-help')} name="Description">Up to {DESCRIPTION_MAX} characters.</InfoButton>
+      {!opts.noDescription && (
+        <div className="field">
+          <div className="label-row">
+            <label className="label" htmlFor={id('description')}>Description</label>
+            <InfoButton id={id('description-help')} name="Description">Up to {DESCRIPTION_MAX} characters.</InfoButton>
+          </div>
+          <Input id={id('description')} maxLength={DESCRIPTION_MAX} autoComplete="off" value={description}
+            onChange={e => setDescription(e.target.value)} aria-describedby={id('description-help')} />
         </div>
-        <Input id={id('description')} maxLength={DESCRIPTION_MAX} autoComplete="off" value={description}
-          onChange={e => setDescription(e.target.value)} aria-describedby={id('description-help')} />
-      </div>
+      )}
       <div className="field">
         <div className="label-row"><label className="label" htmlFor={id('date')}>Date <span aria-hidden="true">*</span></label></div>
         <DatePicker id={id('date')} aria-required="true" value={date} min={bounds.min} max={bounds.max} aria-invalid={!!errors.date || undefined}

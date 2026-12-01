@@ -356,17 +356,9 @@ try {
     await sleep(500)
   }
 
-  /** Open the menu behind this button from the keyboard and pick the item with this label. */
-  async function pick(buttonId, label) {
-    await page.focus(`[id="${buttonId}"]`); await press('ArrowDown')
-    const at = await page.evaluate((b, l) => [...document.querySelectorAll(`[id="${b}-menu"] [role=menuitem]`)].findIndex(m => m.textContent.trim() === l), buttonId, label)
-    for (let i = 0; i < at; i++) await press('ArrowDown')
-    await press('Enter')
-    return at >= 0
-  }
+  /** The id of the Update button of the row named `label` in `scope`. */
+  const updateBtn = (scope, label) => page.evaluate((sc, l) => document.querySelector(`${sc} button[aria-label="Update ${l}"]`)?.id ?? '', scope, label)
   const said = () => page.evaluate(() => document.getElementById('live-region')?.textContent ?? '')
-  /** The menu's box is inside the window (D006). */
-  const menuInWindow = id => page.evaluate(i => { const r = document.getElementById(`${i}-menu`)?.getBoundingClientRect(); return !!r && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }, id)
 
   // Day table under Add purchase (v0.7 step 15d): an Update button on each purchase, no other controls.
   await tableRules('Day table (Add purchase)')
@@ -377,6 +369,10 @@ try {
   const dayDlg = (await openIds()).at(-1)
   check('Day Update: opens the purchase form with Delete', !!dayDlg && await page.evaluate(i => !!document.querySelector(`#${CSS.escape(i)} #${CSS.escape(i)}-item`) && [...document.querySelectorAll(`#${CSS.escape(i)} button`)].some(b => b.textContent.trim() === 'Delete'), dayDlg))
   await standard('Day Update', dayDlg, dayUpdate)
+  await clickId(dayUpdate)
+  await page.focus(`#${dayDlg}-amount`); await page.keyboard.type('1'); await press('Enter')
+  check('Day Update: Enter in a field does not close or save the window', (await openIds()).at(-1) === dayDlg, JSON.stringify(await openIds()))
+  await press('Escape')
 
   await clickId('tab-budget')
   const range = async r => { await page.evaluate(r => [...document.querySelectorAll('#tabpanel-budget [role=radiogroup] .toggle-option')].find(l => l.textContent.trim() === r)?.querySelector('input')?.click(), r); await settle() }
@@ -443,7 +439,7 @@ try {
   await page.setViewport({ width: WIDTH, height: HEIGHT }); await settle()
   await clickId('tab-budget')
   await range('Annual')
-  check('Annual: no Actions menu, a pencil to rename', await page.evaluate(() => !document.querySelector('#tabpanel-budget .budget-table [aria-haspopup=menu]') && !!document.querySelector('#tabpanel-budget [id^=rename-]')))
+  check('Annual: no Update buttons, a pencil to rename', await page.evaluate(() => !document.querySelector('#tabpanel-budget .budget-table button[aria-label^="Update "]') && !!document.querySelector('#tabpanel-budget [id^=rename-]')))
   check('Misc. Breakdown: rows in alphabetical order', await page.evaluate(() => [...document.querySelectorAll('.misc-table tbody th')].map(t => t.textContent).join() === 'Car wash,coffee shops,Stamps'))
   await clickId('misc-save-car-wash'); await sleep(500)
   check('Misc. Breakdown: Save for future moves the row out', await page.evaluate(() => [...document.querySelectorAll('.misc-table tbody th')].map(t => t.textContent).join() === 'coffee shops,Stamps'))
@@ -461,23 +457,27 @@ try {
   await range('Week')
   await tableRules('Week table')
   check('Week: no Up or Down buttons', await page.evaluate(() => ![...document.querySelectorAll('button')].some(b => /^Move .* (up|down)$/.test(b.getAttribute('aria-label') ?? ''))))
-  const rowMenu = await page.evaluate(() => document.querySelector('[aria-haspopup="menu"][aria-label="Actions for Groceries"]')?.id ?? '')
-  check('Week table: Groceries row has an Actions menu', !!rowMenu)
-  if (rowMenu) {
-    await page.focus(`[id="${rowMenu}"]`); await press('ArrowDown')
-    check('Actions menu: New purchase and Update', (await page.evaluate(i => [...document.querySelectorAll(`[id="${i}-menu"] [role=menuitem]`)].map(m => m.textContent.trim()).join(), rowMenu)) === 'New purchase,Update')
-    check('Actions menu: inside the window', await menuInWindow(rowMenu))
-    await tableRules('Week table, Actions menu open')
-    await press('Escape')
-
-    // Delete is in the Update dialog: a confirmation over the table (Groceries has one purchase, so it may go).
-    await pick(rowMenu, 'Update')
-    const up = (await openIds()).at(-1)
-    check('Update: opens with Name, Total and Move to', up === 'budget-update' && await page.evaluate(() => ['budget-update-name', 'budget-update-amount', 'budget-update-move_to'].every(i => !!document.getElementById(i))))
-    check('Update: no supporting text under Move to; the Name warning has an icon', await page.evaluate(() => !document.getElementById('budget-update-move_to-help') && !!document.querySelector('#budget-update-name-help .banner-icon')))
+  const rowUpdate = await updateBtn('#tabpanel-budget', 'Groceries')
+  check('Week table: Groceries row has an Update button', !!rowUpdate)
+  check('Week table: no Actions menus and no New purchase', await page.evaluate(() => !document.querySelector('#tabpanel-budget [aria-haspopup=menu]') && ![...document.querySelectorAll('#tabpanel-budget button')].some(b => /New purchase/.test(b.textContent + (b.getAttribute('aria-label') ?? '')))))
+  if (rowUpdate) {
+    await clickId(rowUpdate)
+    const present = ids => page.evaluate(ids => ids.map(i => !!document.getElementById(i)).join(), ids)
+    check('Update: opens with Move to, Item Search, the ALL box, Amount and Date', (await openIds()).at(-1) === 'budget-update' && (await present(['budget-update-move_to', 'budget-update-item', 'budget-update-all', 'budget-update-amount', 'budget-update-date'])) === 'true,true,true,true,true')
+    check('Update: no Name and no Description', (await present(['budget-update-name', 'budget-update-description'])) === 'false,false')
+    check('Update: the top line points to the Day table; Move to and Amount have their help', await page.evaluate(() => document.querySelector('#budget-update .help')?.textContent === 'Change individual records in the Day table.' && document.getElementById('budget-update-move_to-help')?.textContent === 'Changes the location for ALL historic records.' && document.getElementById('budget-update-amount-help')?.textContent === 'This will add or remove from current value, not replace it.'))
+    const itemHelp = () => page.evaluate(() => document.getElementById('budget-update-item-help')?.textContent ?? '')
+    const helpBefore = await itemHelp()
+    await page.evaluate(() => document.getElementById('budget-update-all').click()); await settle()
+    check('Update: Item Search help names the period, and says ALL when the box is ticked', /^Moves the records in Week of .* to this item\.$/.test(helpBefore) && (await itemHelp()) === 'Moves ALL records to this item.', `${helpBefore} | ${await itemHelp()}`)
+    // Enter in a field does not save or close it (human, 2026-12-01).
+    await page.focus('#budget-update-amount'); await page.keyboard.type('1'); await press('Enter')
+    check('Update: Enter in a field does not close or save the window', (await openIds()).includes('budget-update') && !/Updated/.test(await said()), JSON.stringify(await openIds()))
     await page.mouse.click(2, 2); await settle()
     check('Update: a click outside the dialog closes it', !(await openIds()).includes('budget-update'), JSON.stringify(await openIds()))
-    await pick(rowMenu, 'Update')
+
+    // Delete is in the Update dialog: a confirmation over the table (Groceries has one purchase, so it may go).
+    await clickId(rowUpdate)
     await page.evaluate(() => [...document.querySelectorAll('#budget-update button')].find(b => b.textContent.trim() === 'Delete')?.click()); await settle()
     const confirmId = (await openIds()).at(-1)
     check('confirm: Delete opens a confirmation', confirmId === 'budget-delete', JSON.stringify(await openIds()))
@@ -485,25 +485,51 @@ try {
       const buttons = await page.evaluate(i => [...document.querySelectorAll(`#${CSS.escape(i)} .dialog-actions button`)].map(b => b.textContent.trim()), confirmId)
       check('confirm: buttons are Cancel then Delete', buttons.join() === 'Cancel,Delete', buttons.join())
       check('confirm: described by its message', await page.evaluate(i => { const d = document.getElementById(i); const t = document.getElementById(d.getAttribute('aria-describedby') ?? ''); return !!t && t.textContent.length > 0 }, confirmId))
-      await standard('confirm', confirmId, rowMenu)
+      await standard('confirm', confirmId, rowUpdate)
     }
 
-    // Update: the total for the week (amount) adds the difference.
-    await pick(rowMenu, 'Update')
-    await page.click('#budget-update-amount', { clickCount: 3 }); await page.keyboard.type('20')
-    await page.evaluate(() => document.querySelector('#budget-update button[type=submit]')?.click()); await sleep(500)
-    check('Update: a new total is saved and announced', /^Updated Groceries: set the total for Week of .* to 20\.00\.$/.test(await said()), await said())
-    check('Update: focus returns to the Actions button', (await activeId()) === rowMenu, `active: ${await activeId()}`)
-    check('Update: the Week total shows 20.00', await page.evaluate(i => document.getElementById(i)?.closest('tr')?.textContent.includes('20.00') ?? false, rowMenu))
-
-    // New purchase: the Add purchase form's order (Amount, Description, Date) and info buttons (none on Date).
-    await pick(rowMenu, 'New purchase')
-    const np = await page.evaluate(() => {
-      const d = document.getElementById('budget-new'); if (!d) return null
-      return { order: [...d.querySelectorAll('.field label')].map(l => l.textContent.replace('*', '').trim()).join(), info: [...d.querySelectorAll('.field')].map(f => !!f.querySelector('.info-button')).join(), help: [...d.querySelectorAll('.help')].length }
-    })
-    check('New purchase: Amount, Description, Date; info buttons on the first two only', !!np && np.order === 'Amount,Description,Date' && np.info === 'true,true,false' && np.help === 0, JSON.stringify(np))
-    await press('Escape')
+    // Update (0019 §4): an amount adds to the total; Item Search moves the records in the week, or renames in place.
+    const submitUpdate = async () => { await page.evaluate(() => document.querySelector('#budget-update button[type=submit]')?.click()); await sleep(500) }
+    const typeInto = async (sel, text) => { await page.focus(sel); await page.evaluate(q => document.querySelector(q).select(), sel); await page.keyboard.type(text); await settle() }
+    const rowNames = () => page.evaluate(() => [...document.querySelectorAll('#tabpanel-budget .budget-table tbody th .name-link')].map(b => b.textContent.trim()))
+    const purchases = () => page.evaluate(() => new Promise((res, rej) => { const o = indexedDB.open('simple-budget'); o.onsuccess = () => { const g = o.result.transaction('budgetItems').objectStore('budgetItems').getAll(); g.onsuccess = () => { o.result.close(); res(g.result) }; g.onerror = () => rej(g.error) } }))
+    await clickId(rowUpdate)
+    await typeInto('#budget-update-amount', '20')
+    await submitUpdate()
+    check('Update: an amount is added and announced', /^Updated Groceries: added 20\.00 on \d{4}-\d{2}-\d{2}\.$/.test(await said()), await said())
+    check('Update: focus returns to the Update button', (await activeId()) === rowUpdate, `active: ${await activeId()}`)
+    check('Update: the Week total shows 32.50 (12.50 and 20.00)', await page.evaluate(i => document.getElementById(i)?.closest('tr')?.textContent.includes('32.50') ?? false, rowUpdate))
+    // A record from last year, which must not move.
+    const groceriesId = (await catRows()).find(c => c.name === 'Groceries').id
+    const lastYear = `${new Date().getFullYear() - 1}-01-15`
+    await page.evaluate((id, date) => new Promise((res, rej) => { const o = indexedDB.open('simple-budget'); o.onsuccess = () => { const tx = o.result.transaction('budgetItems', 'readwrite'); tx.objectStore('budgetItems').add({ uid: crypto.randomUUID(), categoryId: id, amount: 7, date, createdAt: Date.now(), updatedAt: Date.now() }); tx.oncomplete = () => { o.result.close(); res() }; tx.onerror = () => rej(tx.error) } }), groceriesId, lastYear)
+    // A new item, box not ticked: only this week's records move; last year's stay.
+    await clickId(rowUpdate)
+    await typeInto('#budget-update-item', 'Pasta')
+    check('Combobox: with no match the list is not a listbox, and says so', await page.evaluate(() => { const l = document.getElementById('budget-update-item-listbox'); return !!l && !l.getAttribute('role') && /No match/.test(l.textContent) }))
+    check('Update: a new item asks for its Category and offers Save for future', await page.evaluate(() => !!document.getElementById('budget-update-category') && !!document.getElementById('budget-update-use_in_future')))
+    await typeInto('#budget-update-category', 'Expenses')
+    await submitUpdate()
+    check('Update: a new item takes the week’s records', /^Updated Groceries: moved its records in Week of .* to the new item Pasta\.$/.test(await said()), await said())
+    const pastaId = (await catRows()).find(c => c.name === 'Pasta')?.id
+    const afterNew = await purchases()
+    check('Update: only the records in the week moved; last year’s stayed on Groceries', !!pastaId && afterNew.filter(i => i.categoryId === pastaId).length === 2 && afterNew.some(i => i.categoryId === groceriesId && i.date === lastYear) && !afterNew.some(i => i.categoryId === groceriesId && i.date !== lastYear), JSON.stringify(afterNew.map(i => [i.categoryId, i.date])))
+    const names1 = await rowNames()
+    check('Update: the week shows Pasta with 32.50 and no Groceries row', names1.includes('Pasta') && !names1.includes('Groceries') && await page.evaluate(() => [...document.querySelectorAll('#tabpanel-budget .budget-table tbody tr')].find(r => r.querySelector('.name-link')?.textContent.trim() === 'Pasta')?.textContent.includes('32.50') ?? false), names1.join())
+    // Box ticked and a new name: the row is renamed in place (same id, records and all).
+    await clickId(await updateBtn('#tabpanel-budget', 'Pasta'))
+    await page.evaluate(() => document.getElementById('budget-update-all').click())
+    await typeInto('#budget-update-item', 'Noodles')
+    await typeInto('#budget-update-category', 'Expenses')
+    await submitUpdate()
+    const after = await catRows()
+    check('Update: the box ticked with a new name renames the row in place', (await said()) === 'Updated Pasta: renamed it Noodles.' && after.find(c => c.id === pastaId)?.name === 'Noodles' && !after.some(c => c.name === 'Pasta'), `${await said()} | ${after.filter(c => /Pasta|Noodles/.test(c.name)).map(c => c.name).join()}`)
+    // An existing item, box not ticked: the week's records go there.
+    await clickId(await updateBtn('#tabpanel-budget', 'Noodles'))
+    await typeInto('#budget-update-item', 'Gas')
+    await submitUpdate()
+    const gasId = (await catRows()).find(c => c.name === 'Gas').id
+    check('Update: an existing item takes the week’s records', /^Updated Noodles: moved its records in Week of .* to Gas\.$/.test(await said()) && (await purchases()).filter(i => i.categoryId === gasId).length === 2, await said())
   }
   // Week table: the expand button follows the name, and Show estimates sits at the right of the date row.
   check('Week: Show estimates is off by default', await page.evaluate(() => document.querySelector('#tabpanel-budget .table-heading .check input')?.checked === false))
@@ -519,12 +545,10 @@ try {
     const hl = (await openIds()).at(-1)
     check('highlight: opens', !!hl && hl.endsWith('-highlight'), JSON.stringify(await openIds()))
     await tableRules('highlight')
-    const actionsBtn = await page.evaluate(h => document.querySelector(`#${CSS.escape(h)} [aria-haspopup="menu"]`)?.id ?? '', hl)
-    check('highlight: has an Actions menu in an Actions column', !!actionsBtn && await page.evaluate(h => [...document.querySelectorAll(`#${CSS.escape(h)} thead th`)].at(-1)?.textContent.trim() === 'Actions', hl))
+    const actionsBtn = await page.evaluate(h => document.querySelector(`#${CSS.escape(h)} button[aria-label^="Update "]`)?.id ?? '', hl)
+    check('highlight: has an Update button in an Actions column', !!actionsBtn && await page.evaluate(h => [...document.querySelectorAll(`#${CSS.escape(h)} thead th`)].at(-1)?.textContent.trim() === 'Actions', hl))
     if (actionsBtn) {
       await clickId(actionsBtn)
-      check('highlight: Actions menu inside the window', await menuInWindow(actionsBtn))
-      await press('Enter') // first item
       const ids = await openIds()
       check('stacked: a dialog opens over the highlight', ids.length === 2 && ids[0] === hl, JSON.stringify(ids))
       const top = ids.at(-1)
@@ -535,7 +559,7 @@ try {
       await press('Escape')
       const after = await openIds()
       check('stacked: Escape closes only the top dialog', after.length === 1 && after[0] === hl, JSON.stringify(after))
-      check('stacked: focus returns to the Actions button', (await activeId()) === actionsBtn, `active: ${await activeId()}`)
+      check('stacked: focus returns to the Update button', (await activeId()) === actionsBtn, `active: ${await activeId()}`)
     }
     await press('Escape')
     check('highlight: Escape closes it', (await openIds()).length === 0)
@@ -551,10 +575,10 @@ try {
     const q = sel => `#${hl} ${sel}`
     const kids = () => page.evaluate(s => [...document.querySelectorAll(s)].map(t => t.textContent.trim()), q('tbody tr.depth-1 th .name-line > span:first-child'))
     const idOf = label => page.evaluate(s => document.querySelector(s)?.id ?? '', q(`[aria-label="${label}"]`))
-    /** Update a row's Move to: open Actions › Update, choose the place by its label, Save. Returns the dialog's error text. */
+    /** Update a row's Move to: open its Update window, choose the place by its label, Save. Returns the dialog's error text. */
     async function moveVia(row, label) {
       // A repeated name is spoken with its parent ("Miscellaneous, Incidentals").
-      await pick(await page.evaluate(s => document.querySelector(s)?.id ?? '', q(`[aria-label="Actions for ${row}"], ${q(`[aria-label^="Actions for ${row}, "]`)}`)), 'Update')
+      await clickId(await page.evaluate(s => document.querySelector(s)?.id ?? '', `${q(`[aria-label="Update ${row}"]`)}, ${q(`[aria-label^="Update ${row}, "]`)}`))
       const ok = await page.evaluate(l => { const s = document.getElementById('budget-hl-update-move_to'); const o = [...(s?.options ?? [])].find(x => x.textContent === l); if (o) s.value = o.value; return !!o }, label)
       if (ok) await page.select('#budget-hl-update-move_to', await page.evaluate(() => document.getElementById('budget-hl-update-move_to').value))
       await page.evaluate(() => document.querySelector('#budget-hl-update button[type=submit]')?.click()); await sleep(500)
@@ -565,13 +589,13 @@ try {
     check('Move: rows listed alphabetically', (await kids()).join() === [...(await kids())].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })).join(), (await kids()).join())
     // A name a sibling at the destination already uses is refused, and nothing changes.
     const clash = await moveVia('Miscellaneous', 'Expenses › Maintenance')
-    check('Move: a name clash is refused with an Invalid message', /^Invalid: Name “Miscellaneous” already exists in Maintenance/.test(clash), clash)
+    check('Move: a name clash is refused with an Invalid message', /^Invalid: Move to “Miscellaneous” already exists in Maintenance/.test(clash), clash)
     check('Move: the refused row stays', (await kids()).includes('Miscellaneous'))
-    // An item into another subcategory: it leaves this highlight; focus goes to the highlighted row's Actions button.
+    // An item into another subcategory: it leaves this highlight; focus goes to the highlighted row's Update button.
     await moveVia('Coffee Shops', 'Expenses › Maintenance')
     check('Move: an item moves into another subcategory', !(await kids()).includes('Coffee Shops'), (await kids()).join())
     check('Move: the move is announced', (await said()) === 'Updated Coffee Shops: moved it to Expenses › Maintenance as an item.', await said())
-    check('Move: focus goes to the highlighted row’s Actions button', (await activeId()) === await idOf('Actions for Incidentals'), `active: ${await activeId()}`)
+    check('Move: focus goes to the highlighted row’s Update button', (await activeId()) === await idOf('Update Incidentals'), `active: ${await activeId()}`)
     // A subcategory with items can't go inside another subcategory.
     const deep = await moveVia('Incidentals', 'Expenses › Medical')
     check('Move: a subcategory with items is refused', /^Error: Incidentals has \d+ items, so it cannot go inside another subcategory\. Move its items out first\.$/.test(deep), deep)
@@ -614,18 +638,15 @@ try {
   const petRow = await page.evaluate(() => [...document.querySelectorAll('#tabpanel-add .day-table tbody tr')].find(r => r.querySelector('th')?.textContent.trim() === 'Pet care')?.className ?? '')
   check('Add purchase: a new row under a category is a subcategory', /depth-1/.test(petRow), `${await said()} | ${petRow}`)
 
-  // Phones (375px): the date navigation fills the width; row menus stay inside the window (D006).
+  // Phones (375px): the date navigation fills the width; the Update window's buttons share the row.
   await clickId('tab-budget')
   await page.setViewport({ width: NARROW, height: HEIGHT }); await settle()
   const nav = await page.evaluate(() => { const n = document.querySelector('.date-row > nav')?.getBoundingClientRect(); const p = document.getElementById('tabpanel-budget')?.getBoundingClientRect(); return n && p ? { nav: Math.round(n.width), panel: Math.round(p.width) } : null })
   check('375px: date navigation is the full width', !!nav && nav.nav === nav.panel, JSON.stringify(nav))
-  const narrowMenu = await page.evaluate(() => document.querySelector('#tabpanel-budget [aria-haspopup=menu][aria-label^="Actions for"]')?.id ?? '')
-  if (narrowMenu) {
-    await page.evaluate(i => document.getElementById(i)?.scrollIntoView({ block: 'center', inline: 'center' }), narrowMenu)
-    await clickId(narrowMenu)
-    check('375px: Actions menu inside the window', await menuInWindow(narrowMenu))
-    await press('Escape')
-    await pick(narrowMenu, 'Update')
+  const narrowUpdate = await page.evaluate(() => document.querySelector('#tabpanel-budget button[aria-label^="Update "]')?.id ?? '')
+  if (narrowUpdate) {
+    await page.evaluate(i => document.getElementById(i)?.scrollIntoView({ block: 'center', inline: 'center' }), narrowUpdate)
+    await clickId(narrowUpdate)
     const halves = d => page.evaluate(id => { const b = [...document.querySelectorAll(`#${id} .dialog-actions .actions .btn`)].map(x => Math.round(x.getBoundingClientRect().width)); const a = document.querySelector(`#${id} .dialog-actions .actions`)?.getBoundingClientRect().width ?? 0; return { b, a: Math.round(a) } }, d)
     const upHalves = await halves('budget-update')
     check('375px: Update, Cancel and Save take half the row each', upHalves.b.length === 2 && Math.abs(upHalves.b[0] - upHalves.b[1]) <= 1 && upHalves.b[0] * 2 + 20 >= upHalves.a - 2, JSON.stringify(upHalves))

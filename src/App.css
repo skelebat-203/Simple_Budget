@@ -377,10 +377,6 @@ body { background: color-mix(in srgb, var(--color-primary-background), white var
 /* Contain sr-only labels inside table cells so they can't widen the page. */
 .table-box { position: relative; }
 
-/* --- Row actions menu (v0.4 step 7): placed against the window by ActionsMenu, so nothing clips it (D006); long menus scroll and wrap. --- */
-.actions-menu { display: inline-block; }
-.actions-menu .menu { inset: 100% 0 auto auto; min-width: var(--size-menu-row-min); max-height: var(--size-menu-max-h); overflow-y: auto; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-
 /* --- Confirm dialog (v0.4 step 8): Cancel left, Confirm right (0007 §4.2). --- */
 .dialog-actions { justify-content: space-between; }
 .dialog:focus-visible { outline: var(--focus-width) solid var(--color-info); outline-offset: var(--focus-offset); }
@@ -689,9 +685,6 @@ nav.toolbar .btn.icon { flex: none; }
 /* --- Sync placement (v0.7 step 3b) --- */
 /* Budget screen: date controls left, Sync right (from 640px; narrower, Sync sits beside the Screens button). */
 .date-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
-/* A warning line: the icon is the text's height and color. */
-.help-warn { display: flex; align-items: flex-start; gap: var(--space-xs); }
-.help-warn .banner-icon { width: 1em; height: 1em; margin-top: calc((var(--line-height-help) - 1) / 2 * 1em); color: inherit; }
 /* Table heading with a control at the right (Show estimates); under the heading on phones. */
 .table-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding-bottom: var(--space-sm); }
 .table-title { margin: 0; font-size: inherit; font-weight: var(--font-weight-bold); min-width: 0; overflow-wrap: anywhere; }

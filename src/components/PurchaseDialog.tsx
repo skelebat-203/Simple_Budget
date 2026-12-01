@@ -46,7 +46,7 @@ export function PurchaseDialog({ id, title, roots, node, purchase, onSave, onDel
 
   return (
     <Dialog id={id} title={title} className="purchase-dialog" onClose={onCancel}
-      form={{ submitLabel: 'Save', onSubmit: submit, error, busy, endButton: <Button type="button" className="danger" onClick={onDelete}>Delete</Button> }}>
+      form={{ submitLabel: 'Save', onSubmit: submit, error, busy, enterSubmits: false, endButton: <Button type="button" className="danger" onClick={onDelete}>Delete</Button> }}>
       <dl className="detail">
         <dt>Amount:</dt><dd>{formatAmount(purchase.amount) || '0.00'}</dd>
         <dt>Date:</dt><dd>{purchase.date}</dd>

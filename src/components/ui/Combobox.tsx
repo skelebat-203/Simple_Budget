@@ -109,8 +109,9 @@ export function Combobox({ id, label, groups, query, search, onQueryChange, onPi
           else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); setOpen(false) } // closes the list only, not a dialog around it
         }} />
       {chevron && <svg className="combo-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" /></svg>}
+      {/* With no choices the list is not a listbox: a listbox with no options fails aria-required-children (D009). */}
       {open && (
-        <div id={listId} className="listbox" role="listbox" aria-label={label} tabIndex={-1}>
+        <div id={listId} className="listbox" role={flat.length ? 'listbox' : undefined} aria-label={flat.length ? label : undefined} tabIndex={-1}>
           {flat.length === 0 && <p className="listbox-empty">{emptyText}</p>}
           {shown.map(x => {
             if (x.g.heading == null) return x.options.map(o => option(o, 'option'))

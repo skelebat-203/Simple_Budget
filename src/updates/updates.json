@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.8.5",
+      "changes": [
+        "Week and Month rows have one Update button.",
+        "Update can move a row's records to another item, for the period shown or for all time.",
+        "Update can add a new item in the same steps as Add purchase.",
+        "Enter no longer saves or closes the Update windows.",
+        "Typing an item that does not exist no longer confuses screen readers."
+      ]
+    },
+    {
       "version": "0.8.4",
       "changes": [
         "Budget has a Day view again, with each purchase and its description.",
