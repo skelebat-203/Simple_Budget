@@ -7,7 +7,7 @@ import type { ImportPlan } from '../import/plan'
 const MINUTES_PER_DAY = 1440
 
 const FREQS = new Set<Frequency>(['day', 'week', 'biweek', 'bimonthly', 'month', 'quarter', 'annual'])
-/** A stored 'day' (before v0.7 step 15d removed the Day view) falls back to Week. */
+/** A stored 'day' (offered before v0.7 step 15d) falls back to Week: Day is not a default range (0019 §6). */
 const RANGES = new Set<DefaultRange>(['week', 'month'])
 const validWeekStart = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 6
 const validBoundary = (b: unknown): b is MonthBoundary => b === 'weeks' || b === 'calendar'

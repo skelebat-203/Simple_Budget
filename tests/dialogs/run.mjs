@@ -206,11 +206,11 @@ try {
   // Sync lives in the Backup dialog (2026-11-26): no Sync button on the screens; Backup is the last button in the tab row.
   check('Sync: no Sync button on the screens', await page.evaluate(() => !document.getElementById('sync')))
   check('Sync: Backup is the last button in the tab row', await page.evaluate(() => document.querySelector('.tab-row > :last-child')?.textContent?.trim() === 'Backup'))
-  // Range is a three-option toggle (radio group), not buttons.
+  // Range is a four-option toggle (radio group), not buttons (0019 §6).
   await clickId('tab-budget')
-  check('Range: a radio group of Week, Month, Annual', await page.evaluate(() => {
+  check('Range: a radio group of Day, Week, Month, Annual', await page.evaluate(() => {
     const g = [...document.querySelectorAll('#tabpanel-budget [role=radiogroup]')].find(r => r.getAttribute('aria-labelledby'))
-    return !!g && [...g.querySelectorAll('input[type=radio]')].length === 3 && g.textContent.replace(/\s/g, '') === 'WeekMonthAnnual' && !document.querySelector('#tabpanel-budget [aria-pressed]')
+    return !!g && [...g.querySelectorAll('input[type=radio]')].length === 4 && g.textContent.replace(/\s/g, '') === 'DayWeekMonthAnnual' && !document.querySelector('#tabpanel-budget [aria-pressed]')
   }))
   await clickId('tab-add')
 
@@ -380,7 +380,7 @@ try {
 
   await clickId('tab-budget')
   const range = async r => { await page.evaluate(r => [...document.querySelectorAll('#tabpanel-budget [role=radiogroup] .toggle-option')].find(l => l.textContent.trim() === r)?.querySelector('input')?.click(), r); await settle() }
-  check('Budget: no Day view', (await page.evaluate(() => [...document.querySelectorAll('#tabpanel-budget [role=radiogroup] .toggle-option')].map(l => l.textContent.trim()))).join() === 'Week,Month,Annual')
+  check('Budget: Day, Week, Month and Annual views', (await page.evaluate(() => [...document.querySelectorAll('#tabpanel-budget [role=radiogroup] .toggle-option')].map(l => l.textContent.trim()))).join() === 'Day,Week,Month,Annual')
   await range('Annual')
   await tableRules('Annual and Misc. Breakdown tables')
   // Details (0019 §6): each button opens its own period one range closer, and focus goes to the table heading.
@@ -401,8 +401,46 @@ try {
   const weekHead = weeks[0]?.name.replace('Details for ', '').split(' to ')[0]
   await clickId(weeks[0].id)
   check('Month: a Details button per week opens that week', weeks.length >= 4 && (await heading()).startsWith(`Week of ${weekHead}`) && (await activeId()) === 'budget-caption', `${weekHead}: ${await heading()}`)
-  check('Week: no Details buttons until the Day view is built', (await details()).length === 0)
-  await page.reload({ waitUntil: 'networkidle0' }); await settle() // back to the current week
+  await tableRules('Week table')
+  const days = await details()
+  const dayName = days[0]?.name.replace('Details for ', '')
+  await clickId(days[0].id)
+  check('Week: 7 Details buttons, each opens its day', days.length === 7 && (await heading()).startsWith(dayName) && (await activeId()) === 'budget-caption', `${dayName}: ${await heading()}`)
+  check('Day: no Details buttons', (await details()).length === 0)
+  await page.reload({ waitUntil: 'networkidle0' }); await settle() // back to today
+  // Day view: today's purchases, with no id shared with the table under Add purchase.
+  await clickId('tab-budget')
+  await range('Day')
+  await tableRules('Day view')
+  const dayView = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll('[id]')].map(e => e.id)
+    return { updates: document.querySelectorAll('#tabpanel-budget .day-table tbody button').length, notes: [...document.querySelectorAll('#tabpanel-budget .row-description')].map(e => e.textContent).join(), dupes: ids.filter((x, i) => ids.indexOf(x) !== i) }
+  })
+  check('Day view: each purchase with its description and an Update button', dayView.updates === 4 && ['Car wash', 'Stamps', 'coffee shops'].every(t => dayView.notes.includes(t)), JSON.stringify(dayView))
+  check('Day view: no id is used twice on the page', dayView.dupes.length === 0, dayView.dupes.slice(0, 5).join())
+  const viewUpdate = await page.evaluate(() => document.querySelector('#tabpanel-budget .day-table tbody button')?.id ?? '')
+  await clickId(viewUpdate)
+  await standard('Day view Update', (await openIds()).at(-1), viewUpdate)
+  check('Range: the name is above the toggle at 1280px', await page.evaluate(() => { const n = document.querySelector('#tabpanel-budget .toggle-four .toggle-name')?.getBoundingClientRect(), t = document.querySelector('#tabpanel-budget .toggle-four .toggle')?.getBoundingClientRect(); return !!n && !!t && n.bottom <= t.top + 1 && Math.abs(n.left - t.left) < 12 }))
+  check('Day view: the date buttons name the day', await page.evaluate(() => !!document.querySelector('#tabpanel-budget [aria-label="Previous day"]') && !!document.querySelector('#tabpanel-budget [aria-label="Next day"]')))
+  // Phones: four options from 380px, a drop-down below; the Day table fits.
+  const phone = async width => {
+    await page.setViewport({ width, height: HEIGHT }); await settle()
+    return page.evaluate(() => {
+      const p = document.getElementById('tabpanel-budget'), shown = el => !!el && el.getClientRects().length > 0, box = p.querySelector('.table-box')
+      const options = [...p.querySelectorAll('.toggle-option')]
+      return { pill: shown(p.querySelector('.toggle')), select: shown(p.querySelector('.toggle-select')), value: p.querySelector('.toggle-select')?.value,
+        cut: options.some(o => o.scrollWidth > o.clientWidth), table: box.scrollWidth <= box.clientWidth, page: document.documentElement.scrollWidth <= innerWidth }
+    })
+  }
+  const at380 = await phone(380)
+  check('380px: the range name is above the buttons', await page.evaluate(() => { const n = document.querySelector('#tabpanel-budget .toggle-four .toggle-name')?.getBoundingClientRect(), t = document.querySelector('#tabpanel-budget .toggle-four .toggle')?.getBoundingClientRect(); return !!n && !!t && n.bottom <= t.top + 1 }))
+  check('380px: the range is four buttons that fit; the Day table fits', at380.pill && !at380.select && !at380.cut && at380.table && at380.page, JSON.stringify(at380))
+  const at320 = await phone(SMALLEST)
+  check('320px: the range is a drop-down; the Day table fits', !at320.pill && at320.select && at320.value === 'day' && at320.table && at320.page, JSON.stringify(at320))
+  await page.select('#tabpanel-budget .toggle-select', 'month'); await settle()
+  check('320px: the drop-down changes the range', (await details()).length >= 4)
+  await page.setViewport({ width: WIDTH, height: HEIGHT }); await settle()
   await clickId('tab-budget')
   await range('Annual')
   check('Annual: no Actions menu, a pencil to rename', await page.evaluate(() => !document.querySelector('#tabpanel-budget .budget-table [aria-haspopup=menu]') && !!document.querySelector('#tabpanel-budget [id^=rename-]')))

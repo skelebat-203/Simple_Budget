@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.8.4",
+      "changes": [
+        "Budget has a Day view again, with each purchase and its description.",
+        "Details buttons in Week open that day.",
+        "Day tables now fit on phones."
+      ]
+    },
+    {
       "version": "0.8.3",
       "changes": [
         "Show estimates is now off until you turn it on.",

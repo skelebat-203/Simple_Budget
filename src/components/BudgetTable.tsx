@@ -43,7 +43,7 @@ const charityText = (n: number) => n ? ` Your ${n} Charity purchase${n === 1 ? '
  * expand/collapse state kept across range changes and restarts.
  *
  * Week and Month have an Actions column (New purchase, Update); Annual renames with a pencil only
- * (0009 §4); the Day table (under Add purchase) lists today's purchases with an Update button each.
+ * (0009 §4); the Day tables (Budget's Day view, and today's under Add purchase) list that day's purchases with an Update button each.
  */
 export function BudgetTable({ roots, items, range, showEstimates: wantEstimates, calendar, date, idBase = 'budget', preview = false, highlight = false, allRoots, onChanged, onMoved, pageHead = false, onDetails, headingExtra, headingLevel = 3 }: {
   /** A control shown at the right of the table heading (below it on phones). */
@@ -55,7 +55,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
   roots: CatNode[]
   /** On the page (not in a dialog): no fixed-height box; the header row stays in view while the page scrolls (v0.7 step 6). */
   pageHead?: boolean
-  /** Adds a footer row with a Details button for each period, which opens that period in a closer range (0019 §6). */
+  /** Adds a footer row with a Details button for each period, which opens that period in a closer range (0019 §7). */
   onDetails?: (p: Period) => void
   /** A day in the range to show (0007 §9.5 date nav). Default: today. */
   date?: Date
@@ -125,10 +125,11 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
     : []
   const purchaseTime = (i: BudgetItem) => new Date(i.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   const purchaseLabel = (i: BudgetItem) => `${isReturn(i) ? 'Return' : 'Purchase'}, ${purchaseTime(i)}`
-  const purchaseId = (n: CatNode, i: BudgetItem) => ['update_purchase', n.parent && slug(n.parent.cat.name), slug(n.cat.name), i.id].filter(Boolean).join('-')
+  /** Prefixed: two Day tables (Budget and Add purchase) can list the same purchase. */
+  const purchaseId = (n: CatNode, i: BudgetItem) => [`${idBase}_update_purchase`, n.parent && slug(n.parent.cat.name), slug(n.cat.name), i.id].filter(Boolean).join('-')
   /** Row header ids: every control in a row is described by its row header (digital_accessibility.md, Tables). */
   const rowId = (n: CatNode) => did(`${idBase}_row`, n)
-  const purchaseRowId = (n: CatNode, i: BudgetItem) => purchaseId(n, i).replace('update_purchase', `${idBase}_row_purchase`)
+  const purchaseRowId = (n: CatNode, i: BudgetItem) => purchaseId(n, i).replace(`${idBase}_update_purchase`, `${idBase}_row_purchase`)
   /** The Actions button id of row `n` once it is named `name` under `parent` (after an Update reloads the tree). */
   const actionsIdAfter = (n: CatNode, name: string, parent: CatNode | null) =>
     [highlight ? 'hl_actions' : 'actions', parent && slug(parent.cat.name), slug(name), n.cat.id].filter(Boolean).join('-')

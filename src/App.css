@@ -512,6 +512,16 @@ nav.toolbar .btn.icon { flex: none; }
 .budget-table th.name:first-child { min-width: var(--size-item-col-min); }
 .budget-table .name-line { flex-wrap: nowrap; }
 .day-table { min-width: var(--size-day-table-min); }
+@media (max-width: 639.98px) {
+  /* Phones (0019 §6): the Day tables fit the screen. Names wrap and the indents are smaller. */
+  .day-table { min-width: 0; }
+  .day-table th.name:first-child { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .budget-table.day-table .row-actions .btn { min-width: 0; }
+  .day-table .row.depth-1 .name { padding-left: var(--space-md); }
+  .day-table .row.depth-2 .name, .day-table .row.purchase.depth-2 .name { padding-left: var(--space-lg); }
+  .day-table .row.purchase.depth-3 .name { padding-left: var(--space-xl); }
+  .day-table .row.purchase .row-description { padding-left: 0; }
+}
 /* Read-only Day table under Add purchase (v0.7 step 12). */
 .add-day-heading, .misc-heading { margin: var(--space-md) 0 0; font-size: var(--font-size-lg); }
 /* Misc. Breakdown (0014): a December review row uses the hover background, bold italic, and a Warning icon labelled Review. */
@@ -599,6 +609,21 @@ nav.toolbar .btn.icon { flex: none; }
 @media (max-width: 639.98px) {
   .toggle-stacked .toggle-select { display: block; }
   .toggle-stacked .toggle-row { display: none; }
+}
+
+/* Four options (Budget range, 0019 §6): full width on phones. Below 380px four don't fit at 320px, or with
+   the text spacing a user may set (WCAG 1.4.12), so a select box replaces the pill. */
+.toggle-four .toggle-select { display: none; }
+/* The name sits above the pill at every width (human, 2026-12-01). */
+.toggle-field.toggle-four { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs); }
+@media (max-width: 639.98px) {
+  .toggle-field.toggle-four { width: 100%; align-items: stretch; }
+  .toggle-four .toggle { flex: 1; grid-auto-columns: 1fr; }
+  .toggle-four .toggle-option { padding: 0 var(--space-sm); }
+}
+@media (max-width: 379.98px) {
+  .toggle-four .toggle-select { display: block; }
+  .toggle-four .toggle-row { display: none; }
 }
 
 /* --- Grouped combobox (import "where should it go" picker) --- */

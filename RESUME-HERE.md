@@ -4,10 +4,10 @@ Tracking file for current work status. Roadmap authority: `docs/design/0003-road
 Design: `0015-sync-design.md` (sync), `0004-table-design.md` (table), `0006-prototype.html` (v0.2 UI), `0007-v0.3-design-updates.md` (v0.3 changes), `0008-v0.5-design-updates.md` (v0.5 changes), `0009-v0.6-design-updates.md` (v0.6), `0012-design-standards.md` (standards), `0014` (Annual Misc breakdown), `0017-import-ux.md` (Import UX), `0019-v0.8-updates.md` (the 2026-12-01 updates). Higher-numbered doc wins on conflict.
 
 ## Current version
-v0.8.3 (v0.7 complete 2026-11-27, v0.7.0 to v0.7.67 plus the review fixes in v0.8.0; reports: `docs/audits/a11y/a11y-v0.7.md`, `docs/audits/security/security-v0.7.md`). v0.8.1 added the human's v0.7 step 16 UI/UX review updates. v0.8.2 is v0.8 step 1, Import UX (`0017`, prototype `0018`), approved by the human 2026-11-29 after the UI/UX review at 1280, 375 and 320px; full run passed and Lighthouse accessibility 100 in 9 snapshots of the review (3 states at 1280, 375 and 320px). v0.8.3 is v0.8 step 12, small updates (`0019` §1, §2, §7; D007, D008), approved by the human 2026-12-01; full run passed and Lighthouse accessibility 100 in 18 snapshots (Backup, Backup with the restore confirmation, wizard with Import a file, Week, Month, Annual at 1280, 380 and 320px). Other steps need a design pass first (nothing is built before the human approves a mockup).
+v0.8.4 (v0.8.3 and v0.8.4 are on separate branches, `v0.8-small-updates` and `v0.8-day-view`, and not yet on `main`; v0.7 complete 2026-11-27, v0.7.0 to v0.7.67 plus the review fixes in v0.8.0; reports: `docs/audits/a11y/a11y-v0.7.md`, `docs/audits/security/security-v0.7.md`). v0.8.1 added the human's v0.7 step 16 UI/UX review updates. v0.8.2 is v0.8 step 1, Import UX (`0017`, prototype `0018`), approved by the human 2026-11-29 after the UI/UX review at 1280, 375 and 320px; full run passed and Lighthouse accessibility 100 in 9 snapshots of the review (3 states at 1280, 375 and 320px). v0.8.3 is v0.8 step 12, small updates (`0019` §1, §2, §7; D007, D008), approved by the human 2026-12-01; full run passed and Lighthouse accessibility 100 in 18 snapshots (Backup, Backup with the restore confirmation, wizard with Import a file, Week, Month, Annual at 1280, 380 and 320px). Other steps need a design pass first (nothing is built before the human approves a mockup).
 
 ## Current work
-Step 1 is done (v0.8.2). Next: step 2, the Annual table (design pass and mockup first). Step 11, Estimate history, was added from the step 1 review and needs scoping. Steps 12 to 16 were added from the human's 2026-12-01 lists (`0019`). Step 12 is done (v0.8.3). The step 15 mockups are approved, so it is ready to build.
+Step 1 is done (v0.8.2). Next: step 2, the Annual table (design pass and mockup first). Step 11, Estimate history, was added from the step 1 review and needs scoping. Steps 12 to 16 were added from the human's 2026-12-01 lists (`0019`). Step 12 is done (v0.8.3) and step 15 is done (v0.8.4). Step 13 has a third mockup set waiting for approval (open: V8, V9); step 14's mockup is approved and its decisions are in `0019` §5; step 16 is next.
 
 **Lighthouse at phone widths:** set `disableFullPageScreenshot: true`. Without it the window was 800px wide after each snapshot, so the width that was audited is not certain.
 
@@ -80,21 +80,21 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
     - Files: `src/screens/Budget.tsx`, `src/screens/Onboarding.tsx`, `src/App.tsx`, `src/components/BudgetTable.tsx`, `src/components/Backup.tsx`, `src/components/RestoreConfirm.tsx`, `src/components/import/ImportSection.tsx`, `src/import/index.ts`, `src/storage/repository.ts`, `tests/`
     - Verify: build + lint; `test:import`, `test:sync`, `test:dialogs`; human approval
     - Deps: none
-13. **One purchase form everywhere** (v0.8/13) — the Add purchase form becomes the shared component for every place a purchase is added or updated. Design pass and mockup first.
-    - Source: `0019` §4 (open: U1, U2)
+13. **One purchase form everywhere** (v0.8/13) — the Add purchase form becomes the shared component for every place a purchase is added or updated; in Week and Month one Update window (Item Search, the ALL box, Amount, Date) replaces the Actions menu and New purchase. Waiting for approval of the second mockup set.
+    - Source: `0019` §4 (open: V8, V9)
     - Files: `src/components/PurchaseForm.tsx`, `src/components/PurchaseDialog.tsx`, `src/components/ui/EditDialogs.tsx`, `src/components/BudgetTable.tsx`, `src/storage/repository.ts` (create and move in one transaction)
     - Verify: build + lint; `test:dialogs`, `test:sync`, `test:import`; human approval
     - Deps: none; needs human decision
-14. **Budget setup: Delete items** (v0.8/14) — delete mode; removed rows are hidden and their purchases stay. Mockup first.
-    - Source: `0019` §5 (open: X1 to X4); security v0.2 4.3 (the synced records change)
+14. **Budget setup: Delete items** (v0.8/14) — delete mode; removed rows are hidden and their purchases stay. Mockup and decisions approved 2026-12-01.
+    - Source: `0019` §5; security v0.2 4.3 (the synced records change)
     - Files: `src/screens/BudgetSetup.tsx`, `src/budget/setupEdits.ts`, `src/storage/db.ts` and `repository.ts`, `src/storage/sync/engine.ts`, `src/components/ui/ItemSelector.tsx`, `src/screens/Onboarding.tsx`, `src/import/plan.ts`, `src/App.css`
     - Verify: build + lint; `test:dialogs`, `test:sync`, `test:import`; 1280/640/380/320px; human approval
-    - Deps: 13 (both change the item lists); needs human decision
-15. **Day view and Week's Details buttons** (v0.8/15) — Day on the Budget screen; a four-option Toggle, a drop-down below 380px; Week's Details buttons open a day. Today's table stays under Add purchase.
+    - Deps: 13 (both change the item lists)
+15. ✅ (v0.8.4) **Day view and Week's Details buttons** (v0.8/15) — Day on the Budget screen; a four-option Toggle, a drop-down below 380px; Week's Details buttons open a day. Today's table stays under Add purchase.
     - Source: `0019` §6, §7; mockups in `docs/design/images/v0.8-day-view/`
     - Files: `src/screens/Budget.tsx`, `src/storage/db.ts` (`BudgetRange`), `src/components/BudgetTable.tsx`, `src/components/ui/Toggle.tsx`, `src/App.css`, `tests/dialogs/run.mjs` (it checks that there is no Day view and no Week Details)
     - Verify: build + lint; `test:dialogs`; keyboard operable; 1280/640/380/320px; human approval
-    - Deps: 12 (mockups approved 2026-12-01)
+    - Deps: 12; approved by the human 2026-12-01 (the Range name is above the toggle at every width)
 16. **Frozen header row and Item column** (v0.8/16) — every table, from 380px; names may wrap on phones; test the 250px minimum. Focused controls are never hidden behind the frozen parts.
     - Source: `0019` §3
     - Files: `src/App.css`, `src/styles/tokens.css`, `src/components/ui/useStickyHead.ts`, `src/components/BudgetTable.tsx`, `src/components/MiscBreakdown.tsx`, `src/screens/BudgetSetup.tsx`
@@ -118,9 +118,9 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
 - **H — Estimate history** (step 11; storage, import, tables, sync): after step 1, once scoped.
 - **I — Small updates** (step 12): ✅ v0.8.3.
 - **J — Purchase form and Delete items** (steps 13, 14; forms, `BudgetSetup.tsx`, storage, sync): once their open points are answered.
-- **K — Day view and frozen tables** (steps 15, 16; `Budget.tsx`, `BudgetTable.tsx`, `App.css`): after I; the step 15 mockups are approved. Not at the same time as B, E or J (shared files).
+- **K — Day view and frozen tables** (steps 15, 16; `Budget.tsx`, `BudgetTable.tsx`, `App.css`): after I; step 15 is done (v0.8.4). Not at the same time as B, E or J (shared files).
 - **Reviews** (steps 17–19): main session with the user.
-- Status: ✅ A · ☐ B · ☐ C · ☐ D · ☐ E · ☐ F · ☐ G · ☐ H · ✅ I · ☐ J · ☐ K · ☐ reviews
+- Status: ✅ A · ☐ B · ☐ C · ☐ D · ☐ E · ☐ F · ☐ G · ☐ H · ✅ I · ☐ J · ⏳ K (step 15 ✅) · ☐ reviews
 
 ### Session process
 Run option 1: one session per group, fresh start at each group boundary. A session starts by reading this file and the roadmap, then:

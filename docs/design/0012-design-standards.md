@@ -60,7 +60,7 @@ Media query budget (human, 2026-11-26: 3 in total, 4 accepted, more than 4 needs
 
 The 1440px query was removed: the tinted page background is always set and only shows where the window is wider than the app. `prefers-reduced-motion` is an accessibility setting, not a breakpoint, and is not counted. A new query of any width needs the human's go-ahead.
 
-**Decided 2026-12-01 (human):** 380px is the fourth breakpoint and **the width the app is optimized for**. It is the width from which the Item column is frozen (`0019` §3), and below which the range Toggle is a drop-down (`0019` §6). Not built yet. That makes four queries, the accepted limit; any more needs a written reason.
+**Decided 2026-12-01 (human):** 380px is the fourth breakpoint and **the width the app is optimized for**. It is the width from which the Item column is frozen (`0019` §3), and below which the range Toggle is a drop-down (`0019` §6, built). The frozen column is not built yet. That makes four queries, the accepted limit; any more needs a written reason.
 
 ## 3. Controls
 
@@ -87,7 +87,7 @@ button is **primary brown**, while the purchase dialog's Delete is **danger red*
 - Group name left of the pill from 640px wide, above it below. Options are at least 44px high (`--size-touch`). Focus is the app's 3px ring on the focused option.
 - No option checked is the mixed state (for example a bulk toggle when the months differ).
 - A bulk toggle reads "All {n} months should use [option] data": each radio is named from the label, its option text and the closing text, in that order. It is shown only when there are two or more months.
-- **Exception (human, 2026-12-01):** the Budget range Toggle has four options, with a drop-down below 380px (`0019` §6). Not built yet.
+- **Exception (human, 2026-12-01):** the Budget range Toggle has four options, with a drop-down below 380px (`0019` §6; `Toggle`'s `four` option).
 - The existing `aria-pressed` range buttons are not Toggles and stay as they are.
 
 ### Tooltip — shared component (v0.6 step 14, D003)

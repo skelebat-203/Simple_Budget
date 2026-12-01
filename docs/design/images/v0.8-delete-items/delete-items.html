@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Delete items mockup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../src/index.css">
+<link rel="stylesheet" href="../../../../src/App.css">
+<style>
+  /* Mockup only: in delete mode every control but the row boxes, the row arrows and the two buttons is disabled. */
+  body[data-state=delete] .off { opacity: var(--opacity-disabled); }
+  .delete-bar { display: flex; justify-content: space-between; }
+</style></head><body>
+<dialog open class="dialog setup" aria-labelledby="t"><div class="dialog-body">
+  <h2 id="t" class="section-title">Budget setup</h2>
+  <div class="actions"><button type="button" class="btn secondary" data-in="normal">Delete items</button><button type="button" class="btn secondary" aria-disabled="true" data-in="delete">Delete items</button></div>
+  <p class="help" data-in="delete">Select the items to delete. This only removes them from your item lists. Your purchases stay.</p>
+  <div class="table-box"><table class="table setup-table" aria-labelledby="t">
+    <thead><tr><th scope="col">Item</th><th scope="col">Estimated amount</th><th scope="col">Recurrence</th></tr></thead>
+    <tbody><tr class="row depth-0"><th scope="row" class="name clr-green"><span class="name-line"><button type="button" class="expander">Savings ▾</button></span></th><td></td><td></td></tr><tr class="row depth-1"><th scope="row" class="name clr-lighter-green"><span class="name-line"><label class="hit"><input type="checkbox" class="checkbox" aria-label="Emergency" data-in="normal" checked><input type="checkbox" class="checkbox" aria-label="Emergency" data-in="delete"></label><span>Emergency</span></span></th><td><input class="input amount off" aria-label="Estimated amount for Emergency" value="50"></td><td><span class="pre">per <select class="input off" aria-label="Recurrence for Emergency"><option>Monthly</option></select></span></td></tr><tr class="row depth-1"><th scope="row" class="name clr-lighter-green"><span class="name-line"><label class="hit"><input type="checkbox" class="checkbox" aria-label="HSA" data-in="normal"><input type="checkbox" class="checkbox" aria-label="HSA" data-in="delete" checked></label><span>HSA</span></span></th><td><input class="input amount off" aria-label="Estimated amount for HSA" value=""></td><td><span class="pre">per <select class="input off" aria-label="Recurrence for HSA"><option>Monthly</option></select></span></td></tr><tr class="row depth-1"><th scope="row" class="name clr-lighter-green"><span class="name-line"><label class="hit"><input type="checkbox" class="checkbox" aria-label="Roth IRA" data-in="normal" checked><input type="checkbox" class="checkbox" aria-label="Roth IRA" data-in="delete"></label><span>Roth IRA</span></span></th><td><input class="input amount off" aria-label="Estimated amount for Roth IRA" value="50"></td><td><span class="pre">per <select class="input off" aria-label="Recurrence for Roth IRA"><option>Monthly</option></select></span></td></tr><tr class="row depth-0"><th scope="row" class="name clr-orange"><span class="name-line"><button type="button" class="expander">Expenses ▾</button></span></th><td></td><td></td></tr><tr class="row depth-1"><th scope="row" class="name clr-lighter-orange"><span class="name-line"><label class="hit"><input type="checkbox" class="checkbox" aria-label="Gas" data-in="normal"><input type="checkbox" class="checkbox" aria-label="Gas" data-in="delete"></label><span>Gas</span></span></th><td><input class="input amount off" aria-label="Estimated amount for Gas" value=""></td><td><span class="pre">per <select class="input off" aria-label="Recurrence for Gas"><option>Monthly</option></select></span></td></tr><tr class="row depth-1"><th scope="row" class="name clr-lighter-orange"><span class="name-line"><label class="hit"><input type="checkbox" class="checkbox" aria-label="Groceries" data-in="normal" checked><input type="checkbox" class="checkbox" aria-label="Groceries" data-in="delete"></label><span>Groceries</span></span></th><td><input class="input amount off" aria-label="Estimated amount for Groceries" value="50"></td><td><span class="pre">per <select class="input off" aria-label="Recurrence for Groceries"><option>Monthly</option></select></span></td></tr></tbody></table></div>
+  <div class="delete-bar" data-in="delete"><button type="button" class="btn secondary" aria-label="Cancel deleting items">Cancel</button><button type="button" class="btn danger" aria-label="Delete selected items">Delete</button></div>
+  <div class="actions dialog-actions" data-in="normal"><button type="button" class="btn secondary">Cancel</button><button type="button" class="btn">Save</button></div>
+  <div class="actions dialog-actions" data-in="delete"><button type="button" class="btn secondary" aria-disabled="true">Cancel</button><button type="button" class="btn" aria-disabled="true">Save</button></div>
+</div></dialog>
+<script>
+  // Mockup only: the address ends in #{state}; parts marked with other states are removed.
+  const state = location.hash.slice(1)
+  document.querySelectorAll('[data-in]').forEach(e => { if (!e.dataset.in.split(' ').includes(state)) e.remove() })
+  document.body.dataset.state = state
+</script></body></html>

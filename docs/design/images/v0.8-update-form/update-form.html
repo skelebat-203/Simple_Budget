@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Update mockup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../src/index.css">
+<link rel="stylesheet" href="../../../../src/App.css">
+</head><body>
+<dialog open class="dialog form-dialog update-dialog" aria-labelledby="t"><div class="dialog-body">
+  <h2 id="t" class="section-title">Update Coffee Shops</h2>
+  <form class="dialog-form">
+    <dl class="detail"><dt>Total, Week of November 29:</dt><dd>37.50</dd></dl>
+    <div class="field">
+      <label class="label" for="name">Name <span aria-hidden="true">*</span></label>
+      <p class="help help-warn"><svg class="banner-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18v.01"/></svg><span>Changes the name in ALL historic records.</span></p>
+      <input id="name" class="input" value="Coffee Shops">
+    </div>
+    <div class="field">
+      <label class="label" for="to">Add to <span aria-hidden="true">*</span></label>
+      <p class="help" data-in="a">Changes the location for ALL historic records.</p>
+      <p class="help" data-in="b">Changes the location for records in Week of November 29.</p>
+      <p class="help" data-in="c">Changes the location for ALL historic records.</p>
+      <input id="to" class="input" value="Coffee Shops" data-in="a b">
+      <input id="to" class="input" value="Tea houses" data-in="c">
+    </div>
+    <div class="field" data-in="c">
+      <label class="label" for="cat">Category <span aria-hidden="true">*</span></label>
+      <input id="cat" class="input" value="Incidentals">
+    </div>
+    <label class="check"><input type="checkbox" data-in="a b"><input type="checkbox" checked data-in="c"><span>Change <em><strong>ALL</strong> historic records</em></span></label>
+    <div class="field">
+      <label class="label" for="amount">Amount</label>
+      <p class="help">This will add or remove from current value, not replace it.</p>
+      <input id="amount" class="input amount" value="">
+    </div>
+    <div class="field"><label class="label" for="desc">Description</label><input id="desc" class="input" value=""></div>
+    <div class="field"><label class="label" for="date">Date</label><input id="date" type="date" class="input" value="2026-12-01"></div>
+    <label class="check" data-in="c"><input type="checkbox"><span>Save for future</span></label>
+  </form>
+  <div class="actions dialog-actions"><span class="actions"><button type="button" class="btn secondary">Cancel</button><button type="button" class="btn">Save</button></span><button type="button" class="btn danger">Delete</button></div>
+</div></dialog>
+<script>
+  // Mockup only: the address ends in #{state}; parts marked with other states are removed.
+  const state = location.hash.slice(1)
+  document.querySelectorAll('[data-in]').forEach(e => { if (!e.dataset.in.split(' ').includes(state)) e.remove() })
+  document.body.dataset.state = state
+</script></body></html>

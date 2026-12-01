@@ -14,7 +14,7 @@ import { charityMovedText } from './budget/charity'
 import { Notices, type NoticeState } from './components/Notices'
 import { Tabs } from './components/ui'
 import { budgetItemRepo, categoryRepo, settingsRepo, skipped } from './storage/repository'
-import { dbEvents, type BudgetItem, type BudgetRange, type Category, type DefaultRange } from './storage/db'
+import { dbEvents, type BudgetItem, type Category, type DefaultRange, type Range } from './storage/db'
 import { buildTree, DEFAULT_CALENDAR, type Calendar } from './budget/tree'
 
 const PERSIST_DISMISSED = 'simple-budget:persist-dismissed'
@@ -23,7 +23,7 @@ const LOAD_ERROR = 'Reload the page to try again. If this keeps happening, your 
 function App() {
   const [cats, setCats] = useState<Category[]>([])
   const [items, setItems] = useState<BudgetItem[]>([])
-  const [range, setRange] = useState<BudgetRange>('week')
+  const [range, setRange] = useState<Range>('week')
   const [defaultRange, setDefaultRange] = useState<DefaultRange>('week')
   const [calendar, setCalendar] = useState<Calendar>(DEFAULT_CALENDAR)
   const [rewardsEnabled, setRewardsEnabled] = useState(true)

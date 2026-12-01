@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import type { BudgetItem, BudgetRange } from '../storage/db'
+import type { BudgetItem, Range } from '../storage/db'
 import { isoDate, parseIso, periodsFor, rangeHasEstimates, shiftRange, type Calendar, type CatNode, type Period } from '../budget/tree'
 import { dateBounds } from '../budget/validate'
 import { BudgetTable } from '../components/BudgetTable'
 import { MiscBreakdown } from '../components/MiscBreakdown'
 import { Button, Toggle } from '../components/ui'
 
-/** No Day view: today's purchases are under the Add purchase form (v0.7 step 15d). */
-const RANGES: { value: BudgetRange; label: string }[] = [
+/** Day lists the chosen day's purchases (0019 §6). Today's are also under the Add purchase form. */
+const RANGES: { value: Range; label: string }[] = [
+  { value: 'day', label: 'Day' },
   { value: 'week', label: 'Week' },
   { value: 'month', label: 'Month' },
   { value: 'annual', label: 'Annual' },
@@ -20,18 +21,18 @@ const Chevron = ({ dir }: { dir: 'left' | 'right' }) => (
 )
 
 /** Noun for the Previous / Next button names. */
-const UNIT: Record<BudgetRange, string> = { week: 'week', month: 'month', annual: 'year' }
+const UNIT: Record<Range, string> = { day: 'day', week: 'week', month: 'month', annual: 'year' }
 
-/** The range a Details button opens (0019 §6). Week gets its buttons with the Day view. */
-const CLOSER: Partial<Record<BudgetRange, BudgetRange>> = { annual: 'month', month: 'week' }
+/** The range a Details button opens (0019 §7). */
+const CLOSER: Partial<Record<Range, Range>> = { annual: 'month', month: 'week', week: 'day' }
 
 export function Budget({ roots, items, range, onRangeChange, calendar, onChanged }: {
   roots: CatNode[]
   onChanged: () => void
   calendar: Calendar
   items: BudgetItem[]
-  range: BudgetRange
-  onRangeChange: (r: BudgetRange) => void
+  range: Range
+  onRangeChange: (r: Range) => void
 }) {
   const [showEstimates, setShowEstimates] = useState(false)
   // Date nav (0007 §9.5): the shown range contains `anchor`; defaults to today.
@@ -55,7 +56,7 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
   }
   const closer = CLOSER[range]
   const showTitle = useRef(false)
-  function openDetails(p: Period, to: BudgetRange) {
+  function openDetails(p: Period, to: Range) {
     showTitle.current = true
     // With whole weeks, a calendar month's first days can belong to the month before; its last day never does.
     setAnchor(parseIso(range === 'annual' ? p.to : p.from))
@@ -72,7 +73,7 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
     <section className="panel wide" aria-labelledby="budget-heading">
       <h2 id="budget-heading" className="sr-only">Budget</h2>
       <div className="toolbar">
-        <Toggle name="Range" options={RANGES} value={range} onChange={onRangeChange} />
+        <Toggle four name="Range" options={RANGES} value={range} onChange={onRangeChange} />
       </div>
       <div className="date-row">
         <nav className="toolbar" aria-label="Date range">
