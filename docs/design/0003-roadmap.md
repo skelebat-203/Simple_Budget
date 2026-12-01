@@ -175,6 +175,13 @@ tracked as a later-version item.
 ## v0.8 — Graphs and charts
 - Charts moved from v0.7 (decided 2026-11-22). Sync moved to v0.7 earlier (decided 2026-11-18).
 - Mobile-first layout: optimize the UI for 360 to 430px wide screens while keeping WCAG AA at 320px; desktop is secondary (human, 2026-11-26: "v0.8 or later"). Needs a design pass first: it touches the width breakpoints and the media query limit in `0012`
+  - 380px is the width to optimize for (human, 2026-12-01; `0012` §2)
+- Updates from the human's 2026-12-01 lists. Decisions and open points: `0019-v0.8-updates.md`
+  - ✅ (v0.8.3) Small updates (v0.8 step 12): Show estimates off by default (`0019` §2); one "Restore / import existing budget" section for spreadsheets and the app's `.json` export, in the wizard too (§1); Details buttons in the Month and Annual tables (§7); defects D007 and D008 (`docs/defects/`)
+  - One purchase form in every place a purchase is added or updated, including adding new items and subcategories (v0.8 step 13; §4). Design pass and mockup first
+  - Budget setup: Delete items, which trims the item lists and keeps every purchase (v0.8 step 14; §5). Mockup first
+  - Day view back on the Budget screen, with a four-option range Toggle (a drop-down below 380px), and Week's Details buttons (v0.8 step 15; §6, §7; replaces the v0.7 removal). Mockups approved 2026-12-01
+  - Header row and Item column frozen in every table from 380px (v0.8 step 16; §3; replaces the 2026-11-22 decision in v0.7)
 - Help, wizard and Backup UX (logged 2026-11-26; needs a design pass and mockup first):
   - Sync instructions in the Help dialog: how to use one budget sheet across several accounts or devices (for example share the Google sheet with the other account, or share the account password; the steps and which of the two is advised are open, with security in mind)
   - The onboarding wizard appears only on first launch, not when the Help dialog opens (the Help dialog may still offer a way to reopen it)

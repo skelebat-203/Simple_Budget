@@ -58,7 +58,9 @@ Media query budget (human, 2026-11-26: 3 in total, 4 accepted, more than 4 needs
 | width 1280px | large screens: padding, Budget setup settings side by side; below it Budget setup is full screen |
 | height 480px (`max-height`, `useStickyHead`) | short screens: no sticky table header or dialog footer (`digital_accessibility.md`, Sticky content) |
 
-The 1440px query was removed: the tinted page background is always set and only shows where the window is wider than the app. `prefers-reduced-motion` is an accessibility setting, not a breakpoint, and is not counted. A new query of any width is a fourth breakpoint and needs the human's go-ahead.
+The 1440px query was removed: the tinted page background is always set and only shows where the window is wider than the app. `prefers-reduced-motion` is an accessibility setting, not a breakpoint, and is not counted. A new query of any width needs the human's go-ahead.
+
+**Decided 2026-12-01 (human):** 380px is the fourth breakpoint and **the width the app is optimized for**. It is the width from which the Item column is frozen (`0019` §3), and below which the range Toggle is a drop-down (`0019` §6). Not built yet. That makes four queries, the accepted limit; any more needs a written reason.
 
 ## 3. Controls
 
@@ -85,6 +87,7 @@ button is **primary brown**, while the purchase dialog's Delete is **danger red*
 - Group name left of the pill from 640px wide, above it below. Options are at least 44px high (`--size-touch`). Focus is the app's 3px ring on the focused option.
 - No option checked is the mixed state (for example a bulk toggle when the months differ).
 - A bulk toggle reads "All {n} months should use [option] data": each radio is named from the label, its option text and the closing text, in that order. It is shown only when there are two or more months.
+- **Exception (human, 2026-12-01):** the Budget range Toggle has four options, with a drop-down below 380px (`0019` §6). Not built yet.
 - The existing `aria-pressed` range buttons are not Toggles and stay as they are.
 
 ### Tooltip — shared component (v0.6 step 14, D003)
@@ -297,7 +300,7 @@ Each has a recommendation. Answers from 2026-11-06 are marked on the row; the re
 | G8 | New purchase dialog: include a date field like Add/Subtract? | Yes, same field and rules as Add/Subtract. **Decided 2026-11-06:** yes. |
 | G9 | Annual rename: dialog or inline? Pencil icon or an "Edit" text button? | Dialog and an "Edit" text button, like the other tables. **Decided 2026-11-08:** keep the pencil icon, but it opens the same Rename dialog as the other tables (no inline form). |
 | G10 | Edit column: one button width for "Edit ▾" and "Edit"? | Same min width (e.g. 5rem) in all tables. **Decided 2026-11-06:** one shared minimum width. |
-| G11 | At 400px: should the date navigation keep Previous, title, Next on one line, and should the Day table wrap rather than scroll? | Yes to the nav; the 250px item minimum already forces scroll, so keep scroll but pin the Actual column. **Decided 2026-11-06, for now:** keep Previous, title and Next on one line; pin the Actual column in Day. Testing may change this. **Changed 2026-11-22:** no column is pinned or sticky in any table (not enough room at 400px and narrower). |
+| G11 | At 400px: should the date navigation keep Previous, title, Next on one line, and should the Day table wrap rather than scroll? | Yes to the nav; the 250px item minimum already forces scroll, so keep scroll but pin the Actual column. **Decided 2026-11-06, for now:** keep Previous, title and Next on one line; pin the Actual column in Day. Testing may change this. **Changed 2026-11-22:** no column is pinned or sticky in any table (not enough room at 400px and narrower). **Changed 2026-12-01:** the header row and Item column are frozen from 380px in every table (`0019` §3). |
 | G12 | A refusal message ("can't be deleted yet") — green status or the info/warning banner? | Info banner (not red; nothing failed). **Decided 2026-11-06:** info banner. |
 | G13 | Add icons to banners? | Yes, a decorative icon per kind; keep the text. **Decided 2026-11-06:** yes; icons per §7. |
 | G14 | The Budget setup dialog is a fourth, separate dialog implementation. Fold it into the v0.7 consolidation? | Yes; it is the one the shared component must cope with (full screen, sticky footer). **Decided 2026-11-06:** Budget setup joins the dialog consolidation. |

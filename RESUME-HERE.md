@@ -1,19 +1,21 @@
 # RESUME-HERE
 
 Tracking file for current work status. Roadmap authority: `docs/design/0003-roadmap.md`.
-Design: `0015-sync-design.md` (sync), `0004-table-design.md` (table), `0006-prototype.html` (v0.2 UI), `0007-v0.3-design-updates.md` (v0.3 changes), `0008-v0.5-design-updates.md` (v0.5 changes), `0009-v0.6-design-updates.md` (v0.6), `0012-design-standards.md` (standards), `0014` (Annual Misc breakdown), `0017-import-ux.md` (Import UX). Higher-numbered doc wins on conflict.
+Design: `0015-sync-design.md` (sync), `0004-table-design.md` (table), `0006-prototype.html` (v0.2 UI), `0007-v0.3-design-updates.md` (v0.3 changes), `0008-v0.5-design-updates.md` (v0.5 changes), `0009-v0.6-design-updates.md` (v0.6), `0012-design-standards.md` (standards), `0014` (Annual Misc breakdown), `0017-import-ux.md` (Import UX), `0019-v0.8-updates.md` (the 2026-12-01 updates). Higher-numbered doc wins on conflict.
 
 ## Current version
-v0.8.2 (v0.7 complete 2026-11-27, v0.7.0 to v0.7.67 plus the review fixes in v0.8.0; reports: `docs/audits/a11y/a11y-v0.7.md`, `docs/audits/security/security-v0.7.md`). v0.8.1 added the human's v0.7 step 16 UI/UX review updates. v0.8.2 is v0.8 step 1, Import UX (`0017`, prototype `0018`), approved by the human 2026-11-29 after the UI/UX review at 1280, 375 and 320px; full run passed and Lighthouse accessibility 100 in 9 snapshots of the review (3 states at 1280, 375 and 320px). Every remaining step needs a design pass first (nothing is built before the human approves a mockup).
+v0.8.3 (v0.7 complete 2026-11-27, v0.7.0 to v0.7.67 plus the review fixes in v0.8.0; reports: `docs/audits/a11y/a11y-v0.7.md`, `docs/audits/security/security-v0.7.md`). v0.8.1 added the human's v0.7 step 16 UI/UX review updates. v0.8.2 is v0.8 step 1, Import UX (`0017`, prototype `0018`), approved by the human 2026-11-29 after the UI/UX review at 1280, 375 and 320px; full run passed and Lighthouse accessibility 100 in 9 snapshots of the review (3 states at 1280, 375 and 320px). v0.8.3 is v0.8 step 12, small updates (`0019` §1, §2, §7; D007, D008), approved by the human 2026-12-01; full run passed and Lighthouse accessibility 100 in 18 snapshots (Backup, Backup with the restore confirmation, wizard with Import a file, Week, Month, Annual at 1280, 380 and 320px). Other steps need a design pass first (nothing is built before the human approves a mockup).
 
 ## Current work
-Step 1 is done (v0.8.2). Next: step 2, the Annual table (design pass and mockup first). Step 11, Estimate history, was added from the step 1 review and needs scoping.
+Step 1 is done (v0.8.2). Next: step 2, the Annual table (design pass and mockup first). Step 11, Estimate history, was added from the step 1 review and needs scoping. Steps 12 to 16 were added from the human's 2026-12-01 lists (`0019`). Step 12 is done (v0.8.3). The step 15 mockups are approved, so it is ready to build.
+
+**Lighthouse at phone widths:** set `disableFullPageScreenshot: true`. Without it the window was 800px wide after each snapshot, so the width that was audited is not certain.
 
 **Notes from step 1 for later steps**
 - Not built from `0017` §5: checks 9 to 11 have no question UI; the human decided (2026-11-29) that close spellings and the plural or singular are chosen as the row's "Goes to" and the user changes it if wrong, and ALL CAPS names become Title Case.
 - The dialog harness opens the review with a small messy CSV (`tests/dialogs/run.mjs`, `reviewChecks`); `REVIEW_SHOTS={folder}` saves screenshots at 375, 320 and 1280px.
 - Below 640px every dialog now fills the screen and the page behind it does not scroll (human, 2026-11-29).
-- **For the step 14 security review:** Overwrite deletes the existing purchases in a sheet's dates (inside the import transaction); XLSX error cells (`#REF!`) are now read as text and listed, not imported; the file parsing is otherwise unchanged.
+- **For the step 19 security review:** Overwrite deletes the existing purchases in a sheet's dates (inside the import transaction); XLSX error cells (`#REF!`) are now read as text and listed, not imported; the file parsing is otherwise unchanged.
 
 ## v0.8 plan of action
 Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approved feature, in its final commit; trailer `Plan-Step: v0.8/N`). The final step bumps to the next minor version (v0.9.0). UI steps need human approval (`0005-ui-ux-review-checklist.md`). Baseline: v0.8.0. Data: Dexie v10 (`src/storage/db.ts`). Testing: `tests/README.md`; accessibility script approach in `a11y-v0.7.md`.
@@ -42,7 +44,7 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
    - Files: `src/components/Backup.tsx`, `src/screens/Onboarding.tsx`, `src/App.tsx`, `src/components/ui/`, `src/App.css`, `src/updates/`
    - Verify: build + lint; `test:dialogs`; 1280/640/375/320px
    - Deps: 3
-5. **Mobile-first layout design** (v0.8/5) — 360 to 430px first, WCAG AA kept at 320px; settles the breakpoints and the media query limit in `0012`.
+5. **Mobile-first layout design** (v0.8/5) — 360 to 430px first, WCAG AA kept at 320px; settles the breakpoints and the media query limit in `0012`. 380px is the width to optimize for (human, 2026-12-01; `0012` §2).
    - Source: roadmap v0.8; `0012` §2
    - Files: `docs/design/0012-design-standards.md`, mockups
    - Verify: the human approves
@@ -73,12 +75,37 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
     - Files: to scope (likely `src/storage/db.ts` and `repository.ts`, `src/import/plan.ts`, the tables, `src/storage/sync/`, backup and restore)
     - Verify: to scope; `test:import`, `test:sync`, `test:dialogs`
     - Deps: 1; needs human decision
-12. **UI/UX review** (v0.8/12) — human approval, `0005` checklist, all widths.
-    - Deps: 1–11
-13. **Accessibility pass** (v0.8/13) — including chart alt text, keyboard navigation and screen reader (the v0.7 screen reader test is not recorded: include the v0.7 flows listed in `a11y-v0.7.md`).
-    - Deps: 12
-14. **Security review** (v0.8/14) — covers charts and the import changes (file parsing, the new "Overwrite" choice); carried items in `security-v0.7.md` (v0.2 2.5, 4.5, 4.3). On approval bump to v0.9.0.
-    - Deps: 13
+12. ✅ (v0.8.3) **Small updates** (v0.8/12) — Show estimates off by default; one "Restore / import existing budget" section that also takes the app's `.json` export, in the wizard too; Details buttons in Month and Annual; D007 (the wizard saves only the boxes the user changed); D008 (a sync keeps the range being viewed). Approved by the human 2026-12-01.
+    - Source: `0019` §1, §2, §7; defects D007, D008
+    - Files: `src/screens/Budget.tsx`, `src/screens/Onboarding.tsx`, `src/App.tsx`, `src/components/BudgetTable.tsx`, `src/components/Backup.tsx`, `src/components/RestoreConfirm.tsx`, `src/components/import/ImportSection.tsx`, `src/import/index.ts`, `src/storage/repository.ts`, `tests/`
+    - Verify: build + lint; `test:import`, `test:sync`, `test:dialogs`; human approval
+    - Deps: none
+13. **One purchase form everywhere** (v0.8/13) — the Add purchase form becomes the shared component for every place a purchase is added or updated. Design pass and mockup first.
+    - Source: `0019` §4 (open: U1, U2)
+    - Files: `src/components/PurchaseForm.tsx`, `src/components/PurchaseDialog.tsx`, `src/components/ui/EditDialogs.tsx`, `src/components/BudgetTable.tsx`, `src/storage/repository.ts` (create and move in one transaction)
+    - Verify: build + lint; `test:dialogs`, `test:sync`, `test:import`; human approval
+    - Deps: none; needs human decision
+14. **Budget setup: Delete items** (v0.8/14) — delete mode; removed rows are hidden and their purchases stay. Mockup first.
+    - Source: `0019` §5 (open: X1 to X4); security v0.2 4.3 (the synced records change)
+    - Files: `src/screens/BudgetSetup.tsx`, `src/budget/setupEdits.ts`, `src/storage/db.ts` and `repository.ts`, `src/storage/sync/engine.ts`, `src/components/ui/ItemSelector.tsx`, `src/screens/Onboarding.tsx`, `src/import/plan.ts`, `src/App.css`
+    - Verify: build + lint; `test:dialogs`, `test:sync`, `test:import`; 1280/640/380/320px; human approval
+    - Deps: 13 (both change the item lists); needs human decision
+15. **Day view and Week's Details buttons** (v0.8/15) — Day on the Budget screen; a four-option Toggle, a drop-down below 380px; Week's Details buttons open a day. Today's table stays under Add purchase.
+    - Source: `0019` §6, §7; mockups in `docs/design/images/v0.8-day-view/`
+    - Files: `src/screens/Budget.tsx`, `src/storage/db.ts` (`BudgetRange`), `src/components/BudgetTable.tsx`, `src/components/ui/Toggle.tsx`, `src/App.css`, `tests/dialogs/run.mjs` (it checks that there is no Day view and no Week Details)
+    - Verify: build + lint; `test:dialogs`; keyboard operable; 1280/640/380/320px; human approval
+    - Deps: 12 (mockups approved 2026-12-01)
+16. **Frozen header row and Item column** (v0.8/16) — every table, from 380px; names may wrap on phones; test the 250px minimum. Focused controls are never hidden behind the frozen parts.
+    - Source: `0019` §3
+    - Files: `src/App.css`, `src/styles/tokens.css`, `src/components/ui/useStickyHead.ts`, `src/components/BudgetTable.tsx`, `src/components/MiscBreakdown.tsx`, `src/screens/BudgetSetup.tsx`
+    - Verify: build + lint; `test:dialogs`; keyboard focus in every table; 1280/640/380/320px; human approval
+    - Deps: 15 (the Day table's phone layout)
+17. **UI/UX review** (v0.8/17) — human approval, `0005` checklist, all widths.
+    - Deps: 1–16
+18. **Accessibility pass** (v0.8/18) — including chart alt text, keyboard navigation and screen reader (the v0.7 screen reader test is not recorded: include the v0.7 flows listed in `a11y-v0.7.md`).
+    - Deps: 17
+19. **Security review** (v0.8/19) — covers charts, the import changes (file parsing, the new "Overwrite" choice, the `.json` restore) and the hidden rows (sync, backup); carried items in `security-v0.7.md` (v0.2 2.5, 4.5, 4.3). On approval bump to v0.9.0.
+    - Deps: 18
 
 ### Execution
 - **A — Import UX** (step 1; `src/import/`, `src/components/import/`): ✅ v0.8.2.
@@ -89,8 +116,11 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
 - **F — Setting** (step 8; storage, `BudgetSetup.tsx`, `MiscBreakdown.tsx`): any time.
 - **G — Charts** (step 10; new component folder): after steps 6 and 9.
 - **H — Estimate history** (step 11; storage, import, tables, sync): after step 1, once scoped.
-- **Reviews** (steps 12–14): main session with the user.
-- Status: ✅ A · ☐ B · ☐ C · ☐ D · ☐ E · ☐ F · ☐ G · ☐ H · ☐ reviews
+- **I — Small updates** (step 12): ✅ v0.8.3.
+- **J — Purchase form and Delete items** (steps 13, 14; forms, `BudgetSetup.tsx`, storage, sync): once their open points are answered.
+- **K — Day view and frozen tables** (steps 15, 16; `Budget.tsx`, `BudgetTable.tsx`, `App.css`): after I; the step 15 mockups are approved. Not at the same time as B, E or J (shared files).
+- **Reviews** (steps 17–19): main session with the user.
+- Status: ✅ A · ☐ B · ☐ C · ☐ D · ☐ E · ☐ F · ☐ G · ☐ H · ✅ I · ☐ J · ☐ K · ☐ reviews
 
 ### Session process
 Run option 1: one session per group, fresh start at each group boundary. A session starts by reading this file and the roadmap, then:
@@ -100,7 +130,7 @@ Run option 1: one session per group, fresh start at each group boundary. A sessi
 3. **Build one step at a time:** build and lint; commit checkpoints when a piece builds and passes its tests (no version bump). After the human approves the step, re-read the latest version on `main` and make the final commit with the next patch version, the `Plan-Step: v0.8/N` trailer and the step marked ✅ with its version. Check `git diff --cached --stat` before each commit.
 4. **UI steps** pause for human approval before they are marked ✅ (`0005`).
 5. **At the end of the group:** update the Execution status line, include it in the final commit, and tell the user the group is done and waiting for merge approval. Before asking to merge to `main`, update the update popup (`src/updates/updates.json`) and have the human review its Changes list (`.claude/CLAUDE.md`, "Update popup").
-6. **Reviews** (12–14) are run in the main session with the user, not by a worker.
+6. **Reviews** (17–19) are run in the main session with the user, not by a worker.
 
 ## Rules
 - Each approved feature or step: one final commit with the version bump (per `.claude/CLAUDE.md` "Version numbering history" and the global `versioning.md`). Checkpoint commits do not bump.

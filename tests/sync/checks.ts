@@ -232,6 +232,27 @@ export async function run(check: Check) {
   check(gas.join(',') === 'Gas,Gas (2)' && !!r?.notes.some(n => n.includes('renamed')), `a sibling name clash gets a suffix and a note (${gas.join(', ')})`)
   check((await remoteRecord('Categories', 'clash-1')).data.name === 'Gas (2)', 'the renamed row is pushed back')
 
+  // ----- selected categories sync both ways, and to a newly linked device -----
+  await tick()
+  const picked = (await catByName('Gifts'))!, dropped = (await catByName('Internet', 'Utilities'))!
+  const wasPicked = !!picked.selected, wasDropped = !!dropped.selected
+  await categoryRepo.update(picked.id!, { selected: true })
+  await categoryRepo.update(dropped.id!, { selected: false })
+  await syncNow()
+  const pickedRow = await remoteRecord('Categories', picked.uid!), droppedRow = await remoteRecord('Categories', dropped.uid!)
+  check(!wasPicked && wasDropped && pickedRow.data.selected === true && droppedRow.data.selected === false, 'a selected and an unselected category are pushed')
+  await tick()
+  await remoteWrite('Categories', picked.uid!, now(), false, { ...pickedRow.data, selected: false })
+  await remoteWrite('Categories', dropped.uid!, now(), false, { ...droppedRow.data, selected: true })
+  await syncNow()
+  check((await db.categories.get(picked.id!))?.selected === false && (await db.categories.get(dropped.id!))?.selected === true, 'selections changed on another device are pulled')
+  // Left unlike the defaults for the new-device check below. Written to the sheet, because the test clock
+  // runs ahead by now: a local edit (real time) would be older than the rows just written.
+  await tick()
+  await remoteWrite('Categories', picked.uid!, now(), false, { ...pickedRow.data, selected: true })
+  await remoteWrite('Categories', dropped.uid!, now(), false, { ...droppedRow.data, selected: false })
+  await syncNow()
+
   // ----- a second device links the sheet: its default categories are matched, not doubled -----
   await tick()
   await categoryRepo.update((await catByName('Tie Name'))!.id!, { name: 'Groceries' })
@@ -247,6 +268,7 @@ export async function run(check: Check) {
   check((await categoryRepo.list()).length === remoteCats && (await budgetItemRepo.list()).length === remoteItems,
     `linking a sheet on a new device: ${remoteCats} categories and ${remoteItems} purchases, no duplicates`)
   check(sheet().data('Categories').length === rowsBefore && !sync.syncState().error, 'linking pushes no duplicate rows')
+  check(!!(await catByName('Gifts'))?.selected && !(await catByName('Internet', 'Utilities'))?.selected, 'a newly linked device takes the sheet’s selected categories, not its own defaults')
 
   // Wrong passcode on link: refused and nothing stays linked.
   await sync.unlink()

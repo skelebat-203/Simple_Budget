@@ -73,7 +73,12 @@ export function Onboarding({ cats, firstRun, onClose, onSkip, onDone, onAdvanced
   const [mode, setMode] = useState<Mode>(() => (syncState.linked ? 'google' : 'local'))
   const [syncTab, setSyncTab] = useState<SyncTabId>('new')
   const [suspended, setSuspended] = useState(false)
-  const [selected, setSelected] = useState(() => new Set(options.filter(o => original.find(c => String(c.id) === o.key)?.selected).map(o => o.key)))
+  /** Only the boxes the user changed: the rest follow the stored rows, so a choice that syncs in while the wizard is open is kept. */
+  const [changes, setChanges] = useState(() => new Map<string, boolean>())
+  const selected = useMemo(() => {
+    const stored = new Set(original.filter(c => c.selected).map(c => String(c.id)))
+    return new Set(options.filter(o => changes.get(o.key) ?? stored.has(o.key)).map(o => o.key))
+  }, [original, options, changes])
   const [choice, setChoice] = useState<Choice>('presets')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -93,7 +98,7 @@ export function Onboarding({ cats, firstRun, onClose, onSkip, onDone, onAdvanced
     setStatus(v === 'import' ? 'Import options shown' : '')
   }
 
-  /** After a successful import: mark the wizard done without applying the other answers. */
+  /** After a successful import or restore: mark the wizard done without applying the other answers. */
   async function imported() {
     try { await settingsRepo.update({ onboarded: true }) } catch { /* asked again next time */ }
     onDone()
@@ -114,14 +119,14 @@ export function Onboarding({ cats, firstRun, onClose, onSkip, onDone, onAdvanced
   const [openGroups, setOpenGroups] = useState(() => new Map<string, boolean>())
   const isOpen = (key: string, i: number) => openGroups.get(key) ?? i < GROUPS_OPEN
   const toggleOpen = (key: string, i: number) => setOpenGroups(m => new Map(m).set(key, !isOpen(key, i)))
-  const toggle = (key: string) => setSelected(s => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n })
-  const toggleGroup = (items: Option[], on: boolean) => setSelected(s => { const n = new Set(s); for (const o of items) { if (on) n.add(o.key); else n.delete(o.key) } return n })
+  const toggle = (key: string) => setChanges(m => new Map(m).set(key, !selected.has(key)))
+  const toggleGroup = (items: Option[], on: boolean) => setChanges(m => new Map([...m, ...items.map(o => [o.key, on] as const)]))
 
-  /** Marks the wizard done, and saves the checklist when `withCats`. */
+  /** Marks the wizard done, and saves the changed boxes when `withCats`. Other rows are not written, so they can't win over another device's edits. */
   async function finish(withCats: boolean, then: () => void) {
     setSaving(true); setError('')
     let work: Cat[] = original
-    if (withCats) for (const o of options) work = edit.patch(work, Number(o.key), { selected: selected.has(o.key) })
+    if (withCats) for (const [key, on] of changes) work = edit.patch(work, Number(key), { selected: on })
     try {
       await saveSetup(work, original, { onboarded: true })
     } catch (e) {
@@ -185,7 +190,7 @@ export function Onboarding({ cats, firstRun, onClose, onSkip, onDone, onAdvanced
           <>
             <Toggle stacked name={STEP2_NAME} hint={STEP2_HINT} value={choice} options={STEP2_OPTIONS} onChange={chooseStep2} />
             <p className="help">{PAY_HELP}</p>
-            {choice === 'import' && <ImportSection onImported={imported} note={IMPORT_NOTE} />}
+            {choice === 'import' && <ImportSection onImported={imported} onRestored={imported} note={IMPORT_NOTE} />}
           </>
         )}
 

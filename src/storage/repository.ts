@@ -469,6 +469,18 @@ export function checkBackup(data: unknown): Backup {
   }
 }
 
+export const isBackupFile = (file: File) => /\.json$/i.test(file.name)
+
+/** Read and check a chosen `.json` file (`isBackupFile`); nothing is written. Any failure is a BackupError. */
+export async function readBackupFile(file: File): Promise<Backup> {
+  if (file.size > BACKUP_MAX_BYTES) throw new BackupError('is larger than 5 MB, so it isn’t a Simple Budget backup.')
+  try {
+    return checkBackup(JSON.parse(await file.text()))
+  } catch (e) {
+    throw e instanceof BackupError ? e : new BackupError('can’t be read. Choose the .json file you exported.')
+  }
+}
+
 // ---------- spreadsheet import (0013) ----------
 
 /**

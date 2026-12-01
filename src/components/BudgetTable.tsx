@@ -45,7 +45,7 @@ const charityText = (n: number) => n ? ` Your ${n} Charity purchase${n === 1 ? '
  * Week and Month have an Actions column (New purchase, Update); Annual renames with a pencil only
  * (0009 §4); the Day table (under Add purchase) lists today's purchases with an Update button each.
  */
-export function BudgetTable({ roots, items, range, showEstimates: wantEstimates, calendar, date, idBase = 'budget', preview = false, highlight = false, allRoots, onChanged, onMoved, pageHead = false, headingExtra, headingLevel = 3 }: {
+export function BudgetTable({ roots, items, range, showEstimates: wantEstimates, calendar, date, idBase = 'budget', preview = false, highlight = false, allRoots, onChanged, onMoved, pageHead = false, onDetails, headingExtra, headingLevel = 3 }: {
   /** A control shown at the right of the table heading (below it on phones). */
   headingExtra?: ReactNode
   /** The level of the table's heading (the period shown): one below the heading it sits under. */
@@ -55,6 +55,8 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
   roots: CatNode[]
   /** On the page (not in a dialog): no fixed-height box; the header row stays in view while the page scrolls (v0.7 step 6). */
   pageHead?: boolean
+  /** Adds a footer row with a Details button for each period, which opens that period in a closer range (0019 §6). */
+  onDetails?: (p: Period) => void
   /** A day in the range to show (0007 §9.5 date nav). Default: today. */
   date?: Date
   /** Data changed from a table action (0007 §9); reload. */
@@ -474,7 +476,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
   const Heading = headingLevel === 4 ? 'h4' : 'h3'
   return (
     <div className="table-wrap">
-      <div className="table-heading"><Heading id={`${idBase}-caption`} className="table-title">{title}</Heading>{headingExtra}</div>
+      <div className="table-heading"><Heading id={`${idBase}-caption`} className="table-title" tabIndex={pageHead ? -1 : undefined}>{title}</Heading>{headingExtra}</div>
       {/* Only the table scrolls sideways (v0.4 review); no help text under it (v0.7 step 8). */}
       {/* A read-only table has no controls, so its scroll box takes focus to scroll by keyboard in every browser (v0.7 step 12). */}
       <div className={`table-box${pageHead ? ' page-head' : ''}`} {...(preview ? { tabIndex: 0, role: 'region', 'aria-labelledby': `${idBase}-heading` } : {})}>
@@ -505,6 +507,21 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
           <tbody>
             {rows.length ? rows : <tr><td className="empty" colSpan={1 + periods.length * colSpan + (actionCol ? 1 : 0)}>Nothing recorded for this range yet.</td></tr>}
           </tbody>
+          {onDetails && (
+            <tfoot>
+              <tr className="row">
+                <th scope="row" id={`${idBase}_row_details`} className="name">Details</th>
+                {columns.map(p => (
+                  <td key={p.from} className={`num${start}`} colSpan={colSpan}>
+                    <Button type="button" className="secondary small" id={`details-${p.from}`} aria-label={`Details for ${p.fullLabel ?? p.label}`}
+                      aria-describedby={`${idBase}_row_details`} onClick={() => onDetails(p)}>Details</Button>
+                  </td>
+                ))}
+                {total && <td className={start.trim()} colSpan={colSpan} />}
+                {actionCol && <td />}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
       {notice && <Banner kind="info" title={notice} />}

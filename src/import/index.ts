@@ -12,8 +12,8 @@ export type { AddChoice, CheckKind, DateRange, ExistingChoice, ImportOptions, Im
 export { money, monthName } from './plan'
 export { applyImport } from '../storage/repository'
 
-/** File types the picker offers. */
-export const IMPORT_ACCEPT = '.csv,.xlsx,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet'
+/** File types the picker offers. A .json file is a Simple Budget backup, restored instead of read here (0019 §1). */
+export const IMPORT_ACCEPT = '.csv,.xlsx,.ods,.json,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet'
 
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]
 
@@ -25,7 +25,7 @@ const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]
 export async function readImportFile(file: File): Promise<Workbook> {
   if (file.size > IMPORT_MAX_BYTES) throw new ImportError('File is larger than 5 MB. Save a copy with fewer sheets and try again.')
   const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase()
-  if (ext !== 'csv' && ext !== 'xlsx' && ext !== 'ods') throw new ImportError('Unsupported file type. Choose a .csv, .xlsx or .ods file.')
+  if (ext !== 'csv' && ext !== 'xlsx' && ext !== 'ods') throw new ImportError('Unsupported file type. Choose a .csv, .xlsx, .ods or .json file.')
   const data = new Uint8Array(await file.arrayBuffer())
   const zip = ZIP_MAGIC.every((b, i) => data[i] === b)
   if (ext === 'xlsx') {

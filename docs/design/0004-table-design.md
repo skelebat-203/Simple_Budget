@@ -199,7 +199,7 @@ itself. The same applies to Pay, Incidental Income and Taxes.
 
 Design decisions for flows built elsewhere (versions in `0003-roadmap.md`):
 
-- Toggle estimates on/off (default on).
+- Toggle estimates on/off (default off since 2026-12-01, `0019` §2).
 - When adding a new item or category, ask for an estimated spend plus a
   recurrence dropdown: day / week / month / bimonthly / every 2 weeks.
 - Onboarding questionnaire (first-time setup):

@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { BudgetItem, BudgetRange } from '../storage/db'
-import { isoDate, parseIso, periodsFor, rangeHasEstimates, shiftRange, type Calendar, type CatNode } from '../budget/tree'
+import { isoDate, parseIso, periodsFor, rangeHasEstimates, shiftRange, type Calendar, type CatNode, type Period } from '../budget/tree'
 import { dateBounds } from '../budget/validate'
 import { BudgetTable } from '../components/BudgetTable'
 import { MiscBreakdown } from '../components/MiscBreakdown'
@@ -22,6 +22,9 @@ const Chevron = ({ dir }: { dir: 'left' | 'right' }) => (
 /** Noun for the Previous / Next button names. */
 const UNIT: Record<BudgetRange, string> = { week: 'week', month: 'month', annual: 'year' }
 
+/** The range a Details button opens (0019 §6). Week gets its buttons with the Day view. */
+const CLOSER: Partial<Record<BudgetRange, BudgetRange>> = { annual: 'month', month: 'week' }
+
 export function Budget({ roots, items, range, onRangeChange, calendar, onChanged }: {
   roots: CatNode[]
   onChanged: () => void
@@ -30,7 +33,7 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
   range: BudgetRange
   onRangeChange: (r: BudgetRange) => void
 }) {
-  const [showEstimates, setShowEstimates] = useState(true)
+  const [showEstimates, setShowEstimates] = useState(false)
   // Date nav (0007 §9.5): the shown range contains `anchor`; defaults to today.
   const [anchor, setAnchor] = useState(() => new Date())
   const [bounds] = useState(() => dateBounds(new Date()))
@@ -50,6 +53,20 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
       input.showPicker()
     } catch { setFallback(true) }
   }
+  const closer = CLOSER[range]
+  const showTitle = useRef(false)
+  function openDetails(p: Period, to: BudgetRange) {
+    showTitle.current = true
+    // With whole weeks, a calendar month's first days can belong to the month before; its last day never does.
+    setAnchor(parseIso(range === 'annual' ? p.to : p.from))
+    onRangeChange(to)
+  }
+  // The Details button is gone once the range changes: focus goes to the new table's heading, which names the period.
+  useEffect(() => {
+    if (!showTitle.current) return
+    showTitle.current = false
+    document.getElementById('budget-caption')?.focus()
+  }, [range, anchor])
   const pick = (v: string) => { if (v && v >= bounds.min && v <= bounds.max) setAnchor(parseIso(v)) }
   return (
     <section className="panel wide" aria-labelledby="budget-heading">
@@ -82,6 +99,7 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
       </div>
       {/* Estimates exist only in Week and Month, so the toggle shows only there (0004, roadmap v0.4). It sits at the right of the table heading. */}
       <BudgetTable date={anchor} roots={roots} items={items} range={range} showEstimates={showEstimates} calendar={calendar} onChanged={onChanged} pageHead
+        onDetails={closer && (p => openDetails(p, closer))}
         headingExtra={rangeHasEstimates(range) && (
           <label className="check">
             <input type="checkbox" checked={showEstimates} onChange={e => setShowEstimates(e.target.checked)} />

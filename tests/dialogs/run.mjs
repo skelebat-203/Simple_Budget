@@ -248,6 +248,28 @@ try {
   check('wizard: pay frequency help points to Advanced options', await page.evaluate(() => [...document.querySelectorAll('#onboarding .help')].some(p => p.textContent.includes('Advanced options'))))
   await press('Escape')
 
+  // Wizard step 3 writes only the boxes the user changed, so other rows can't win over another device's edits in a sync (D007).
+  const catRows = () => page.evaluate(() => new Promise((res, rej) => {
+    const open = indexedDB.open('simple-budget')
+    open.onerror = () => rej(open.error)
+    open.onsuccess = () => {
+      const all = open.result.transaction('categories').objectStore('categories').getAll()
+      all.onsuccess = () => { open.result.close(); res(all.result) }
+      all.onerror = () => rej(all.error)
+    }
+  }))
+  const rowsBefore = await catRows()
+  const hsa = rowsBefore.find(c => c.name === 'HSA') // in Savings, a group that starts open
+  await clickId('help-button')
+  await clickId('onboarding-next')
+  await page.evaluate(() => [...document.querySelectorAll('#onboarding .toggle-option')].find(l => l.textContent.trim() === 'Add categories')?.click()); await settle()
+  await clickId('onboarding-next')
+  await page.evaluate(id => document.querySelector(`#onboarding input[id^="item-"][id$="-${id}"]`)?.click(), hsa.id); await settle()
+  await clickId('onboarding-done'); await sleep(500)
+  const before = new Map(rowsBefore.map(c => [c.id, JSON.stringify(c)]))
+  const rewritten = (await catRows()).filter(c => before.get(c.id) !== JSON.stringify(c))
+  check('wizard: Done on step 3 writes only the changed category', !hsa.selected && rewritten.length === 1 && rewritten[0].name === 'HSA' && rewritten[0].selected === true, rewritten.map(c => c.name).join())
+
   // Help button reopens the wizard.
   await clickId('help-button')
   await standard('wizard (help button)', 'onboarding', 'help-button', { selfFocus: false }) // the wizard moves focus to its first answer
@@ -257,6 +279,42 @@ try {
   check('Backup button has an id', !!backupId)
   await clickId(backupId)
   await standard('Backup', 'backup-dialog', backupId)
+
+  // Import takes the app's own .json export: it asks first, and Cancel changes nothing (0019 §1).
+  const jsonDir = mkdtempSync(join(tmpdir(), 'restore-'))
+  const jsonFile = join(jsonDir, 'backup.json'), badJson = join(jsonDir, 'other.json')
+  const stored = await catRows()
+  writeFileSync(jsonFile, JSON.stringify({ format: 'simple-budget-backup', version: 1, exportedAt: new Date().toISOString(), categories: stored.map(c => c.name === 'Gifts' ? { ...c, name: 'Presents' } : c), budgetItems: [], settings: [] }))
+  writeFileSync(badJson, '{"hello":1}')
+  const importJson = async file => { await (await page.$('#import-file')).uploadFile(file); await sleep(SETTLE_MS * 3) }
+  const dialogButton = async (dlg, label) => { await page.evaluate((d, l) => [...document.querySelectorAll(`#${d} button`)].find(b => b.textContent.trim() === l)?.click(), dlg, label); await sleep(500) }
+  const hasName = async name => (await catRows()).some(c => c.name === name)
+  // A reload of the settings (a restore, or each sync) keeps the range being viewed (D008).
+  const pickRange = r => page.evaluate(r => [...document.querySelectorAll('#tabpanel-budget .toggle-option')].find(l => l.textContent.trim() === r)?.querySelector('input')?.click(), r)
+  await clickId('tab-budget'); await pickRange('Month'); await settle()
+  await clickId(backupId)
+  check('Backup: one section restores and imports, with one file control', await page.evaluate(() => [...document.querySelectorAll('#backup-dialog h3')].some(h => h.textContent === 'Restore / import existing budget')
+    && !document.getElementById('backup-file') && document.querySelectorAll('#backup-dialog input[type=file]').length === 1))
+  await importJson(badJson)
+  check('Import .json: a file that is not a backup is refused', (await page.evaluate(() => document.getElementById('import-message')?.textContent ?? '')).startsWith('Invalid: File is not a Simple Budget backup'))
+  await importJson(jsonFile)
+  check('Import .json: asks before replacing anything', await page.evaluate(() => !!document.querySelector('#backup-dialog .banner-warn')) && !(await hasName('Presents')))
+  await dialogButton('backup-dialog', 'Cancel')
+  check('Import .json: Cancel changes nothing; focus goes to the file control', !(await hasName('Presents')) && (await activeId()) === 'import-file', await activeId())
+  await importJson(jsonFile)
+  await dialogButton('backup-dialog', 'Replace my data')
+  check('Import .json: Replace my data restores the file', (await hasName('Presents')) && !(await hasName('Gifts')) && await page.evaluate(() => !!document.querySelector('#backup-dialog .banner-success')))
+  await press('Escape')
+  check('Budget: reloading the settings keeps the range being viewed', await page.evaluate(() => document.querySelector('#tabpanel-budget .toggle-option:has(:checked)')?.textContent.trim() === 'Month'))
+  await pickRange('Week'); await clickId('tab-add')
+  // The same in the wizard, which then closes.
+  writeFileSync(jsonFile, JSON.stringify({ format: 'simple-budget-backup', version: 1, exportedAt: new Date().toISOString(), categories: stored, budgetItems: [], settings: [] }))
+  await clickId('help-button')
+  await clickId('onboarding-next')
+  await page.evaluate(() => [...document.querySelectorAll('#onboarding .toggle-option')].find(l => l.textContent.trim() === 'Import a file')?.click()); await settle()
+  await importJson(jsonFile)
+  await dialogButton('onboarding', 'Replace my data')
+  check('Wizard: a .json file is restored and the wizard closes', (await hasName('Gifts')) && (await openIds()).length === 0, JSON.stringify(await openIds()))
 
   // Import review (0017, prototype 0018): sections as expanders, a row that needs a place, rows typed in the review, the cells list.
   await reviewChecks(backupId)
@@ -325,6 +383,28 @@ try {
   check('Budget: no Day view', (await page.evaluate(() => [...document.querySelectorAll('#tabpanel-budget [role=radiogroup] .toggle-option')].map(l => l.textContent.trim()))).join() === 'Week,Month,Annual')
   await range('Annual')
   await tableRules('Annual and Misc. Breakdown tables')
+  // Details (0019 §6): each button opens its own period one range closer, and focus goes to the table heading.
+  const details = () => page.evaluate(() => [...document.querySelectorAll('#tabpanel-budget tfoot button')].map(b => ({ id: b.id, name: b.getAttribute('aria-label') })))
+  const heading = () => page.evaluate(() => document.getElementById('budget-caption')?.textContent ?? '')
+  const year = await heading()
+  const months = await details()
+  const wrong = []
+  for (const m of months) {
+    await clickId(m.id)
+    if (`Details for ${await heading()}` !== `${m.name} ${year}` || (await activeId()) !== 'budget-caption') wrong.push(`${m.name}: ${await heading()}, focus ${await activeId()}`)
+    await range('Annual')
+  }
+  check('Annual: 12 Details buttons, each opens its own month with focus on the heading', months.length === 12 && wrong.length === 0, wrong.join(' | '))
+  await range('Month')
+  await tableRules('Month table')
+  const weeks = await details()
+  const weekHead = weeks[0]?.name.replace('Details for ', '').split(' to ')[0]
+  await clickId(weeks[0].id)
+  check('Month: a Details button per week opens that week', weeks.length >= 4 && (await heading()).startsWith(`Week of ${weekHead}`) && (await activeId()) === 'budget-caption', `${weekHead}: ${await heading()}`)
+  check('Week: no Details buttons until the Day view is built', (await details()).length === 0)
+  await page.reload({ waitUntil: 'networkidle0' }); await settle() // back to the current week
+  await clickId('tab-budget')
+  await range('Annual')
   check('Annual: no Actions menu, a pencil to rename', await page.evaluate(() => !document.querySelector('#tabpanel-budget .budget-table [aria-haspopup=menu]') && !!document.querySelector('#tabpanel-budget [id^=rename-]')))
   check('Misc. Breakdown: rows in alphabetical order', await page.evaluate(() => [...document.querySelectorAll('.misc-table tbody th')].map(t => t.textContent).join() === 'Car wash,coffee shops,Stamps'))
   await clickId('misc-save-car-wash'); await sleep(500)
@@ -388,6 +468,7 @@ try {
     await press('Escape')
   }
   // Week table: the expand button follows the name, and Show estimates sits at the right of the date row.
+  check('Week: Show estimates is off by default', await page.evaluate(() => document.querySelector('#tabpanel-budget .table-heading .check input')?.checked === false))
   check('Week table: the expand button comes after the name', await page.evaluate(() => { const l = document.querySelector('#tabpanel-budget .budget-table .name-line:has(.chevron)'); return !!l && l.querySelector('.name-link')?.compareDocumentPosition(l.querySelector('.chevron')) === Node.DOCUMENT_POSITION_FOLLOWING }))
   check('Budget tables: no caption; each is named by a heading', await page.evaluate(() => [...document.querySelectorAll('table.budget-table')].every(t => !t.querySelector('caption') && (t.getAttribute('aria-labelledby') ?? '').split(' ').some(i => /^H[1-6]$/.test(document.getElementById(i)?.tagName ?? '')))))
   check('Week: Show estimates is in line with the table heading, at the right', await page.evaluate(() => { const h = document.querySelector('#tabpanel-budget .table-heading'); const t = h?.querySelector('.table-title')?.getBoundingClientRect(); const c = h?.querySelector('.check')?.getBoundingClientRect(); return !!t && !!c && Math.abs((t.top + t.bottom) / 2 - (c.top + c.bottom) / 2) < 4 && h.getBoundingClientRect().right - c.right < 40 }))

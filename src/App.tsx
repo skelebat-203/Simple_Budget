@@ -40,6 +40,8 @@ function App() {
   const note = useCallback((p: Partial<NoticeState>) => setNotices(n => ({ ...n, ...p })), [])
   const [update, setUpdate] = useState<Updates | null>(null)
   const updateChecked = useRef(false)
+  /** The default range last applied: a reload (each sync does one) changes the shown range only when the default itself changed (D008). */
+  const appliedRange = useRef<DefaultRange | null>(null)
 
   /** The update popup, once per open: when the app is newer than the version this device last showed it for.
    *  A first run (setup not finished) only records the version; the wizard opens instead. */
@@ -62,7 +64,8 @@ function App() {
   const reloadSettings = useCallback(() => settingsRepo.get()
     .then(s => {
       const r = s.defaultRange ?? 'week'
-      setRange(r); setDefaultRange(r)
+      if (appliedRange.current !== r) { appliedRange.current = r; setRange(r) }
+      setDefaultRange(r)
       setOnboarded(!!s.onboarded); setLoaded(l => ({ ...l, settings: true })); checkUpdate(!!s.onboarded)
       setRewardsEnabled(s.rewardsEnabled); setNotificationsEnabled(s.notificationsEnabled)
       setCalendar({ weekStart: s.weekStart ?? 0, monthBoundary: s.monthBoundary ?? 'weeks' })
