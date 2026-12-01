@@ -47,7 +47,7 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
   const rolling = range === 'annual' && calendar.annualColumns === 'rolling'
   const unit = rolling ? '12 months' : UNIT[range]
   /** Annual: Incidentals items bought in few months are counted in the Misc row (0019 §8). */
-  const misc = range === 'annual' ? groupMisc(roots, items, columns) : null
+  const misc = range === 'annual' ? groupMisc(roots, items, columns, calendar.miscMonths) : null
   const shown = total ?? columns[0]
   const prev = shiftRange(range, anchor, calendar, -1)
   const next = shiftRange(range, anchor, calendar, 1)

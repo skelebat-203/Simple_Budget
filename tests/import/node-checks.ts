@@ -11,7 +11,7 @@ import { LOST_VALUES_TITLE, lostValuesText } from '../../src/components/import/t
 import { dateBounds, expandName } from '../../src/budget/validate'
 import { importName, importNameParts, nameKey, nameRank, parseAmount } from '../../src/import/cells'
 import { actualFor, buildTree, DEFAULT_CALENDAR, estimateFor, FREQUENCIES, periodsFor, shiftRange, WEEK_MONTHS, type Calendar } from '../../src/budget/tree'
-import { groupMisc, MISC_MONTHS } from '../../src/budget/miscGroup'
+import { groupMisc } from '../../src/budget/miscGroup'
 import type { BudgetItem } from '../../src/storage/db'
 import { badFiles, formulaFiles, manyNotesXlsx, ods, odsDoc, odsRow, odsStr, odsTable, readTestFile, seededCategories, SHEET_YEAR, TEST_FILES, TODAY, UNKNOWN_TOP_CSV } from './fixtures'
 
@@ -75,7 +75,8 @@ function annualChecks(check: Check) {
     buy(8, 1, 1), buy(8, 2, 1), ...[7, 8, 9, 10, 11, 12].map(m => buy(8, m, 1, 2025)),
   ]
   const columns = periodsFor('annual', june, DEFAULT_CALENDAR).columns
-  const view = groupMisc(roots, items, columns)
+  const MISC_MONTHS = DEFAULT_CALENDAR.miscMonths
+  const view = groupMisc(roots, items, columns, MISC_MONTHS)
   const incidentals = roots[0].children[0]
   const kids = view?.roots[0].children[0].children.map(c => c.cat.name).join()
   check(view?.rows.map(r => r.cat.name).join() === 'Haircut,Old habit,Parking,Miscellaneous', `Misc grouping: items bought in ${MISC_MONTHS} months or fewer are in the breakdown, the catch-all row is last (${view?.rows.map(r => r.cat.name).join()})`)
@@ -86,8 +87,12 @@ function annualChecks(check: Check) {
   check(!!view && Math.round(actualFor(view.roots[0].children[0], total, view.items) * 100) === Math.round(actualFor(incidentals, total, items) * 100), 'Misc grouping: the Incidentals total does not change')
   check(view?.rows.find(r => r.cat.name === 'Old habit')?.months === 2, 'Misc grouping: only the months in the table count (an item bought in 8 months, 2 of them shown, is grouped)')
   check(view?.rows.find(r => r.catchAll)?.cat.name === 'Miscellaneous' && view.rows.filter(r => r.catchAll).length === 1, 'Misc grouping: purchases saved without an item are one Miscellaneous row')
-  const none = groupMisc(buildTree(cats.filter(c => c.id !== 3)), items, columns)
+  const none = groupMisc(buildTree(cats.filter(c => c.id !== 3)), items, columns, MISC_MONTHS)
   check(none === null, 'Misc grouping: no Incidentals › Miscellaneous row, no grouping')
+  const names = (months: number) => groupMisc(roots, items, columns, months)?.rows.map(r => r.cat.name).join()
+  check(MISC_MONTHS === 6 && names(0) === 'Miscellaneous', `Misc grouping setting: the default is 6, and 0 groups no item (${names(0)})`)
+  check(names(2) === 'Old habit,Parking,Miscellaneous' && names(3) === 'Haircut,Old habit,Parking,Miscellaneous', `Misc grouping setting: the limit counts months (${names(2)} | ${names(3)})`)
+  check(names(12) === 'Coffee Shops,Haircut,Old habit,Parking,Miscellaneous', `Misc grouping setting: 12 groups every item that is not saved for the future (${names(12)})`)
 }
 
 /** Each included sheet's own row totals (Monthly Act., day amounts, annual months) against what the preview imports. */

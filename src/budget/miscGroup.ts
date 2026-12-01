@@ -2,8 +2,6 @@
 import type { BudgetItem } from '../storage/db'
 import { byName, flatten, type Cat, type CatNode, type Period } from './tree'
 
-/** An Incidentals item bought in this many of the table's 12 months or fewer is counted in the Misc row (0014 M4: a setting in v0.8 step 8). */
-export const MISC_MONTHS = 6
 /** Name of the Misc row in the Annual table; the Incidentals › Miscellaneous item is shown under it. */
 export const MISC_LABEL = 'Misc'
 
@@ -33,12 +31,12 @@ function copy(nodes: CatNode[], parent: CatNode | null, drop: Set<number>, miscI
 }
 
 /**
- * Group the Incidentals items bought in `MISC_MONTHS` months or fewer of `columns` (the 12 shown, 0019 §8) into Misc,
+ * Group the Incidentals items bought in `miscMonths` months or fewer of `columns` (the 12 shown, 0019 §8; the setting, 0014 M4) into Misc,
  * unless the item was saved for the future (`pinned`). Only items with no items below them are grouped.
  * Totals do not change: every grouped purchase moves to Miscellaneous inside the same Incidentals row.
  * Returns null when there is no Incidentals › Miscellaneous row.
  */
-export function groupMisc(roots: CatNode[], items: BudgetItem[], columns: Period[]): MiscView | null {
+export function groupMisc(roots: CatNode[], items: BudgetItem[], columns: Period[], miscMonths: number): MiscView | null {
   const misc = findMisc(roots)
   if (!misc?.parent) return null
   const from = columns[0].from, to = columns[columns.length - 1].to
@@ -59,7 +57,7 @@ export function groupMisc(roots: CatNode[], items: BudgetItem[], columns: Period
     if (n === misc || n.children.length || n.cat.pinned) continue
     const row = rowFor(n.cat, false)
     // Months, not purchases (0014 M1).
-    if (row && row.months <= MISC_MONTHS) grouped.push(row)
+    if (row && row.months <= miscMonths) grouped.push(row)
   }
   grouped.sort((a, b) => byName.compare(a.cat.name, b.cat.name) || a.cat.id - b.cat.id)
   const catchAll = rowFor(misc.cat, true)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatAmount, periodsFor, type Calendar } from '../budget/tree'
-import { MISC_MONTHS, type MiscRow } from '../budget/miscGroup'
+import type { MiscRow } from '../budget/miscGroup'
 import { slug } from '../budget/validate'
 import { pinItem, RowInUseError } from '../storage/repository'
 import { isSyncBusy } from '../storage/sync/controller'
@@ -11,7 +11,7 @@ import { useFrozenFocus, useStickyHead } from './ui/useStickyHead'
 
 /**
  * Misc. Breakdown under the Annual table (0014, M5 option A; 0019 §8): one row per Incidentals item counted in the
- * Misc row (bought in MISC_MONTHS months or fewer of the 12 shown), then a Miscellaneous row for purchases saved
+ * Misc row (bought in `calendar.miscMonths` months or fewer of the 12 shown), then a Miscellaneous row for purchases saved
  * without an item. The rows add up to the Misc row. "Save for future" gives an item its own Annual row.
  */
 export function MiscBreakdown({ rows, calendar, date, onChanged }: {
@@ -60,7 +60,9 @@ export function MiscBreakdown({ rows, calendar, date, onChanged }: {
   return (
     <section className="misc-breakdown" aria-labelledby="misc-heading">
       <h3 id="misc-heading" className="misc-heading" tabIndex={-1}>Misc. Breakdown</h3>
-      <p className="help">Items bought in {MISC_MONTHS} or fewer of these 12 months are counted in the Misc row. Save for future gives an item its own row.</p>
+      <p className="help">
+        {calendar.miscMonths ? `Items bought in ${calendar.miscMonths} or fewer of these 12 months are counted in the Misc row.` : 'No items are counted in the Misc row by months. Budget setup › Preferences changes this.'} Save for future gives an item its own row.
+      </p>
       <div className="table-heading"><h4 id="misc-caption" className="table-title">{title}</h4></div>
       <div className="table-box page-head">
         <table ref={tableRef} className="table budget-table misc-table" aria-labelledby="misc-heading misc-caption">

@@ -60,7 +60,8 @@ export function useFrozenFocus(table: RefObject<HTMLTableElement | null>) {
 
 /**
  * Keeps a table's header row at the top of the viewport while the page scrolls past the table
- * (v0.7 step 6). The table sits in a sideways-scrolling box, which stops `position: sticky` from
+ * (v0.7 step 6). In a dialog, the dialog is what scrolls, so the header stays at the top of the dialog
+ * and the table has no scroll of its own (one vertical scroll, human, 2026-12-01). The table sits in a sideways-scrolling box, which stops `position: sticky` from
  * reaching the page, so the header is moved down with a transform instead; it scrolls sideways
  * with the table. A control that takes focus under the header is scrolled clear of it.
  */
@@ -70,12 +71,15 @@ export function useStickyHead(table: RefObject<HTMLTableElement | null>, enabled
     const head = t?.tHead
     if (!enabled || !t || !head) return
     const short = matchMedia(SHORT)
+    /** What scrolls past the table: its dialog, else the page. */
+    const scroller = t.closest('dialog')
+    const scrolls: HTMLElement | Window = scroller ?? window
     let frame = 0
     let current = 0
     const place = () => {
       frame = 0
-      // Where the header would be without the transform (the caption sits above it).
-      const top = head.getBoundingClientRect().top - current
+      // Where the header would be without the transform (the caption sits above it), measured from the top of what scrolls.
+      const top = head.getBoundingClientRect().top - current - (scroller ? scroller.getBoundingClientRect().top + scroller.clientTop : 0)
       const room = t.getBoundingClientRect().bottom - top - head.offsetHeight
       const offset = short.matches ? 0 : Math.max(0, Math.min(-top, room))
       current = offset
@@ -86,10 +90,10 @@ export function useStickyHead(table: RefObject<HTMLTableElement | null>, enabled
       const el = e.target as HTMLElement
       if (short.matches || head.contains(el)) return
       const covered = head.getBoundingClientRect().bottom + FOCUS_GAP - el.getBoundingClientRect().top
-      if (head.classList.contains('stuck') && covered > 0) window.scrollBy(0, -covered)
+      if (head.classList.contains('stuck') && covered > 0) scrolls.scrollBy(0, -covered)
     }
     place()
-    window.addEventListener('scroll', schedule, { passive: true })
+    scrolls.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
     short.addEventListener('change', schedule)
     t.addEventListener('focusin', onFocus)
@@ -97,7 +101,7 @@ export function useStickyHead(table: RefObject<HTMLTableElement | null>, enabled
     grow.observe(t)
     return () => {
       cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', schedule)
+      scrolls.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
       short.removeEventListener('change', schedule)
       t.removeEventListener('focusin', onFocus)

@@ -194,7 +194,8 @@ tracked as a later-version item.
 - Chart view (Table/Chart switch)
 - Compact rows: an option that makes table rows smaller (decided 2026-11-22)
 - Zoom in and out (+/−) for the budget tables (decided 2026-11-22)
-- Misc. Breakdown review threshold as a setting (default 6; fixed at 6 in v0.7, `0014` M4; decided 2026-11-22)
+- ✅ (v0.8.9) Misc. Breakdown review threshold as a setting (default 6; fixed at 6 in v0.7, `0014` M4; decided 2026-11-22): a select of 0 to 12 months in Budget setup › Preferences (v0.8 step 8). Built: Lighthouse 100 in 9 snapshots at 1280, 380 and 320px; Budget setup is now one vertical scroll
+- Budget setup › Preferences UI update (human, 2026-12-01; v0.8 step 20): the section is getting cluttered and hard to read. Design pass first: three possible designs, each drafted as a 380px mockup, then the human chooses
 - Chart types for Budget screen (chart types and the library to decide; a new dependency needs the human's go-ahead; security v0.2 4.5, 2.5: Trusted Types, escaped item names in chart labels)
 - UI/UX review (human approval)
 - Accessibility pass for charts (alt text, keyboard nav, screen reader)

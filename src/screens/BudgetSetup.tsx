@@ -3,11 +3,11 @@ import { AmountField, Button, Dialog, ErrorSummary, focusFirstError, Toggle, typ
 import { Expander } from '../components/ui/Expander'
 import { BudgetTable } from '../components/BudgetTable'
 import { announce, useAnnounce } from '../components/ui/announcer'
-import { useFrozenFocus } from '../components/ui/useStickyHead'
+import { useFrozenFocus, useStickyHead } from '../components/ui/useStickyHead'
 import { fireReward } from '../rewards/rewards'
 import { requestNotifications } from '../notifications'
 import { SETUP_CONFLICT_TEXT, SetupConflictError, saveSetup } from '../storage/repository'
-import { dateBounds, expandName, moneyError, NAME_MAX, parseAmount, slug } from '../budget/validate'
+import { dateBounds, expandName, MISC_MONTHS_DEFAULT, MISC_MONTHS_MAX, moneyError, NAME_MAX, parseAmount, slug } from '../budget/validate'
 import type { AnnualColumns, BudgetItem, Category, DefaultRange, DueDay, Frequency, MonthBoundary } from '../storage/db'
 import {
   buildTree, ancestors, dayChoices, domId, estimateTotal, flatten, formatAmount, FREQUENCIES, isTotal, liveCats, repeatedNames, scheduleClears,
@@ -21,6 +21,8 @@ const RANGES: { value: DefaultRange; label: string }[] = [
 const ANNUAL_COLUMNS: { value: AnnualColumns; label: string }[] = [
   { value: 'calendar', label: 'Calendar' }, { value: 'rolling', label: 'Rolling' },
 ]
+/** 0 to 12 months for the Misc grouping setting. */
+const MISC_MONTH_CHOICES = Array.from({ length: MISC_MONTHS_MAX + 1 }, (_, n) => n)
 const DAYS = WEEKDAYS
 const BOUNDARIES: { value: MonthBoundary; label: string }[] = [
   { value: 'weeks', label: 'Whole weeks (each month starts and ends on a full week)' },
@@ -39,17 +41,10 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   onClose: () => void
   onSaved: (charityMoved: number) => void
 }) {
-  const footerRef = useRef<HTMLDivElement>(null)
   const tableRef = useRef<HTMLTableElement>(null)
   useFrozenFocus(tableRef)
-  // The setup table ends 24px above the sticky footer: expose the footer's height to CSS.
-  useEffect(() => {
-    const f = footerRef.current, d = f?.closest('dialog')
-    if (!f || !d) return
-    const ro = new ResizeObserver(() => d.style.setProperty('--footer-h', `${f.offsetHeight}px`))
-    ro.observe(f)
-    return () => ro.disconnect()
-  }, [])
+  // The dialog is the one vertical scroll: the table has no scroll of its own, and its header row stays at the top of the dialog.
+  useStickyHead(tableRef, true)
   const bannerRef = useRef<HTMLDivElement>(null)
   const [original] = useState(() => cats.filter((c): c is Cat => typeof c.id === 'number'))
   const [work, setWork] = useState<Cat[]>(original)
@@ -59,6 +54,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   const [weekStart, setWeekStart] = useState(calendar.weekStart)
   const [boundary, setBoundary] = useState(calendar.monthBoundary)
   const [annualColumns, setAnnualColumns] = useState(calendar.annualColumns)
+  const [miscMonths, setMiscMonths] = useState(calendar.miscMonths)
   const [rewards, setRewards] = useState(rewardsEnabled)
   const [notify, setNotify] = useState(notificationsEnabled)
   const [notifyMsg, setNotifyMsg] = useState('')
@@ -190,7 +186,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
     setSaving(true)
     let moved = 0
     try {
-      moved = await saveSetup(final, original, { defaultRange: range, weekStart, monthBoundary: boundary, annualColumns, rewardsEnabled: rewards, notificationsEnabled: notify })
+      moved = await saveSetup(final, original, { defaultRange: range, weekStart, monthBoundary: boundary, annualColumns, miscMonths, rewardsEnabled: rewards, notificationsEnabled: notify })
     } catch (e) {
       setSaving(false)
       setSaveError(e instanceof SetupConflictError ? SETUP_CONFLICT_TEXT : 'Error: Your budget setup wasn’t saved, and nothing was changed. Check that your device has free storage space, then try again.')
@@ -397,7 +393,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
 
   return (
     // In delete mode Escape and a click outside end delete mode, not the dialog; Cancel and Save wait.
-    <Dialog id="setup" title="Budget setup" className="setup" onClose={deleting ? () => endDelete(false) : onClose} footerClassName="sticky-footer" footerRef={footerRef}
+    <Dialog id="setup" title="Budget setup" className="setup" onClose={deleting ? () => endDelete(false) : onClose} footerClassName="sticky-footer"
       buttons={<>
         <Button type="button" className="secondary" aria-disabled={deleting || undefined} onClick={deleting ? undefined : onClose}>Cancel</Button>
         <Button type="button" aria-disabled={deleting || undefined} onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
@@ -413,7 +409,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
           {deleting && <p id="delete-help" className="help">Select the items to delete. This only removes them from your item lists. Your purchases stay.</p>}
         </div>
 
-        <div className="table-box setup-table-box">
+        <div className="table-box page-head setup-table-box">
           <table ref={tableRef} className="table setup-table" aria-labelledby="setup-title" role="treegrid" aria-describedby="setup-help">
             <thead>
               <tr>
@@ -482,6 +478,13 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
           <Toggle above name="Annual table columns" options={ANNUAL_COLUMNS} value={annualColumns} onChange={setAnnualColumns}
             hint="Calendar shows January to December of one year. Rolling shows the 12 months that end with this month." />
           <div className="field">
+            <label htmlFor="misc_months" className="label">Misc. Breakdown: items bought in this many months or fewer</label>
+            <select id="misc_months" className="input" value={miscMonths} aria-describedby="misc_months-help" onChange={e => setMiscMonths(Number(e.target.value))}>
+              {MISC_MONTH_CHOICES.map(n => <option key={n} value={n}>{n === MISC_MONTHS_DEFAULT ? `${n} (default)` : n}</option>)}
+            </select>
+            <p id="misc_months-help" className="help">In the Annual table, an Incidentals item bought in this many of the 12 months or fewer is counted in the Misc row. Choose 0 to keep every item in its own row.</p>
+          </div>
+          <div className="field">
             <label className="check">
               <input type="checkbox" id="rewards" checked={rewards} onChange={e => setRewards(e.target.checked)} />
               Rewards when you save an amount
@@ -509,8 +512,8 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
 
         <section className="preview" aria-labelledby="preview-heading">
           <h3 id="preview-heading" className="section-title">Preview</h3>
-          <BudgetTable roots={previewRoots} items={items} range={range} showEstimates idBase="preview" headingLevel={4} preview
-            calendar={{ weekStart, monthBoundary: boundary, annualColumns }} />
+          <BudgetTable roots={previewRoots} items={items} range={range} showEstimates idBase="preview" headingLevel={4} preview pageHead
+            calendar={{ weekStart, monthBoundary: boundary, annualColumns, miscMonths }} />
         </section>
         </div>
 

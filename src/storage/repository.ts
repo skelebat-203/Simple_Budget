@@ -1,5 +1,5 @@
 import { db, markTx, UID_RE, type AnnualColumns, type BudgetItem, type Category, type Frequency, type DefaultRange, type MonthBoundary, type Settings } from './db'
-import { cleanDescription, cleanName, DESCRIPTION_MAX, MONEY_MAX, slug } from '../budget/validate'
+import { cleanDescription, cleanName, DESCRIPTION_MAX, MISC_MONTHS_DEFAULT, MISC_MONTHS_MAX, MONEY_MAX, slug } from '../budget/validate'
 import { toV7Structure } from './structure'
 import { ImportError } from '../import/grid'
 import type { ImportPlan } from '../import/plan'
@@ -12,6 +12,7 @@ const RANGES = new Set<DefaultRange>(['week', 'month'])
 const validWeekStart = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 6
 const validBoundary = (b: unknown): b is MonthBoundary => b === 'weeks' || b === 'calendar'
 const validAnnualColumns = (a: unknown): a is AnnualColumns => a === 'calendar' || a === 'rolling'
+const validMiscMonths = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MISC_MONTHS_MAX
 
 /** Stored settings with every value checked and defaults filled in (0007 §1). */
 export function cleanSettings(s: Partial<Settings>): Settings {
@@ -24,6 +25,7 @@ export function cleanSettings(s: Partial<Settings>): Settings {
     weekStart: validWeekStart(s.weekStart) ? s.weekStart : 0,
     monthBoundary: validBoundary(s.monthBoundary) ? s.monthBoundary : 'weeks',
     annualColumns: validAnnualColumns(s.annualColumns) ? s.annualColumns : 'calendar',
+    miscMonths: validMiscMonths(s.miscMonths) ? s.miscMonths : MISC_MONTHS_DEFAULT,
   }
 }
 

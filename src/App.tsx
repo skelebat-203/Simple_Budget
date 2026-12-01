@@ -16,6 +16,7 @@ import { Tabs } from './components/ui'
 import { budgetItemRepo, categoryRepo, settingsRepo, skipped } from './storage/repository'
 import { dbEvents, type BudgetItem, type Category, type DefaultRange, type Range } from './storage/db'
 import { buildTree, DEFAULT_CALENDAR, type Calendar } from './budget/tree'
+import { MISC_MONTHS_DEFAULT } from './budget/validate'
 
 const PERSIST_DISMISSED = 'simple-budget:persist-dismissed'
 const LOAD_ERROR = 'Reload the page to try again. If this keeps happening, your browser may be blocking storage for this app.'
@@ -68,7 +69,7 @@ function App() {
       setDefaultRange(r)
       setOnboarded(!!s.onboarded); setLoaded(l => ({ ...l, settings: true })); checkUpdate(!!s.onboarded)
       setRewardsEnabled(s.rewardsEnabled); setNotificationsEnabled(s.notificationsEnabled)
-      setCalendar({ weekStart: s.weekStart ?? 0, monthBoundary: s.monthBoundary ?? 'weeks', annualColumns: s.annualColumns ?? 'calendar' })
+      setCalendar({ weekStart: s.weekStart ?? 0, monthBoundary: s.monthBoundary ?? 'weeks', annualColumns: s.annualColumns ?? 'calendar', miscMonths: s.miscMonths ?? MISC_MONTHS_DEFAULT })
     })
     .catch(() => note({ loadError: LOAD_ERROR })), [note, checkUpdate])
 

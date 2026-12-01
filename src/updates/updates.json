@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.8.9",
+      "changes": [
+        "Budget setup has a new choice for the Misc row: pick 0 to 12 months. The default is 6.",
+        "Items bought in that many of the 12 months or fewer are added together in the Misc row.",
+        "Budget setup now scrolls as one page. Its tables no longer scroll inside it."
+      ]
+    },
+    {
       "version": "0.8.8",
       "changes": [
         "Budget setup has a new choice, Annual table columns: Calendar or Rolling.",

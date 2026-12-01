@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from './Button'
 import { useAnnounce } from './announcer'
 
@@ -43,7 +43,7 @@ export interface FormMode {
  * The footer is one of: `confirm` (a message with Cancel and Confirm), `form`
  * (the children are the fields; Cancel and a submit button), or `buttons` (caller-made).
  */
-export function Dialog({ id, title, children, buttons, confirm, form, onClose, className, describedBy, footerClassName, footerRef, suspended, closeButton }: {
+export function Dialog({ id, title, children, buttons, confirm, form, onClose, className, describedBy, footerClassName, suspended, closeButton }: {
   id: string
   title: ReactNode
   children: ReactNode
@@ -58,8 +58,6 @@ export function Dialog({ id, title, children, buttons, confirm, form, onClose, c
   describedBy?: string
   /** Extra class for the button row (for example the sticky review footer). */
   footerClassName?: string
-  /** Ref to the button row, for a caller that measures it. */
-  footerRef?: Ref<HTMLDivElement>
   /** Closed for a while but kept mounted (state kept), e.g. while the Google Picker is open: it can't take clicks under a modal dialog. */
   suspended?: boolean
   /** An X at the top right that calls `onClose`. A dialog with no footer (no `buttons`, `confirm` or `form`) shows none. */
@@ -128,7 +126,7 @@ export function Dialog({ id, title, children, buttons, confirm, form, onClose, c
             </form>
           )
           : children}
-        {footer && <div ref={footerRef} className={`actions dialog-actions ${footerClassName ?? ''}`.trim()}>{footer}</div>}
+        {footer && <div className={`actions dialog-actions ${footerClassName ?? ''}`.trim()}>{footer}</div>}
       </div>
     </dialog>
   )

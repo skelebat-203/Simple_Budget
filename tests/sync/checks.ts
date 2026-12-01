@@ -342,10 +342,20 @@ export async function run(check: Check) {
   await settingsRepo.update({ annualColumns: 'rolling' })
   await syncNow()
   check((await remoteRecord('Settings', 'settings')).data.annualColumns === 'rolling', 'the Annual table columns setting is pushed to the sheet')
-  const other = (await remoteRecord('Settings', 'settings')).data
-  await remoteWrite('Settings', 'settings', now(), false, { ...other, annualColumns: 'calendar' })
+  await tick()
+  await settingsRepo.update({ miscMonths: 3 })
   await syncNow()
-  check((await settingsRepo.get()).annualColumns === 'calendar', 'the Annual table columns setting changed on another device is pulled')
+  check((await remoteRecord('Settings', 'settings')).data.miscMonths === 3, 'the Misc. Breakdown months setting is pushed to the sheet')
+  const other = (await remoteRecord('Settings', 'settings')).data
+  await remoteWrite('Settings', 'settings', now(), false, { ...other, annualColumns: 'calendar', miscMonths: 9 })
+  await syncNow()
+  const pulled = await settingsRepo.get()
+  check(pulled.annualColumns === 'calendar', 'the Annual table columns setting changed on another device is pulled')
+  check(pulled.miscMonths === 9, 'the Misc. Breakdown months setting changed on another device is pulled')
+  await tick()
+  await remoteWrite('Settings', 'settings', now(), false, { ...other, miscMonths: 99 })
+  await syncNow()
+  check((await settingsRepo.get()).miscMonths === 6, 'a Misc. Breakdown months value outside 0 to 12 falls back to the default')
 
   await removedAndFormatChecks(check)
 

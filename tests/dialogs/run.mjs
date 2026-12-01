@@ -537,6 +537,25 @@ try {
   await columnsSetting('Calendar')
   check('Annual, Calendar: the setting changes back', /^\d{4}$/.test((await annualHead()).caption))
 
+  // Misc. Breakdown months (0014 M4): a select in Budget setup › Preferences, default 6.
+  const miscMonthsSetting = async value => {
+    await clickId('help-button'); await clickId('onboarding-advanced-options')
+    const info = await page.evaluate(() => { const s = document.getElementById('misc_months'); const d = document.getElementById('setup')
+      // The dialog is the one vertical scroll: no table scrolls inside it.
+      const scrollers = [d, ...d.querySelectorAll('*')].filter(e => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).map(e => e.id || e.className)
+      return s ? { value: s.value, label: document.querySelector('label[for="misc_months"]')?.textContent ?? '', bold: Number(getComputedStyle(document.querySelector('label[for="misc_months"]')).fontWeight) >= 600, scrollers, described: !!document.getElementById(s.getAttribute('aria-describedby') ?? '') } : null })
+    await page.select('#misc_months', String(value))
+    await page.evaluate(() => [...document.querySelectorAll('#setup .dialog-actions button')].find(b => b.textContent.trim() === 'Save')?.click()); await sleep(500)
+    return info
+  }
+  const first = await miscMonthsSetting(0)
+  check('Budget setup: the Misc. Breakdown months select is labelled in bold, described and starts at 6', first?.value === '6' && /Misc\. Breakdown/.test(first.label) && first.bold && first.described, JSON.stringify(first))
+  check('Budget setup: one vertical scroll (the dialog); the tables do not scroll inside it', first?.scrollers.join() === 'setup', JSON.stringify(first?.scrollers))
+  check('Misc. Breakdown, 0 months: no item is counted in Misc, only Miscellaneous is listed', (await miscNames()) === 'Miscellaneous' && (await annualRows()).some(t => /Coffee Shops/.test(t)), await miscNames())
+  const second = await miscMonthsSetting(6)
+  check('Budget setup: the Misc. Breakdown months setting is kept', second?.value === '0', JSON.stringify(second))
+  check('Misc. Breakdown, 6 months: Coffee Shops is counted in Misc again', (await miscNames()) === 'Coffee Shops,Miscellaneous', await miscNames())
+
   await range('Week')
   await tableRules('Week table')
   check('Week: no Up or Down buttons', await page.evaluate(() => ![...document.querySelectorAll('button')].some(b => /^Move .* (up|down)$/.test(b.getAttribute('aria-label') ?? ''))))

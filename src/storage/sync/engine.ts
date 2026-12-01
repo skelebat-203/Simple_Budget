@@ -73,13 +73,13 @@ function readItem(data: unknown): { item: Omit<BudgetItem, 'categoryId'>; catego
 }
 
 /** Synced settings: `onboarded` stays per device. */
-const settingsContent = (s: Settings) => ({ rewardsEnabled: s.rewardsEnabled, notificationsEnabled: s.notificationsEnabled, defaultRange: s.defaultRange, weekStart: s.weekStart, monthBoundary: s.monthBoundary, annualColumns: s.annualColumns })
+const settingsContent = (s: Settings) => ({ rewardsEnabled: s.rewardsEnabled, notificationsEnabled: s.notificationsEnabled, defaultRange: s.defaultRange, weekStart: s.weekStart, monthBoundary: s.monthBoundary, annualColumns: s.annualColumns, miscMonths: s.miscMonths })
 
 function readSettings(data: unknown): Partial<Settings> | null {
   const x = data as Record<string, unknown>
   if (!x || typeof x !== 'object' || typeof x.rewardsEnabled !== 'boolean' || typeof x.notificationsEnabled !== 'boolean') return null
-  const { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary, annualColumns } = cleanSettings(x as Partial<Settings>)
-  return { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary, annualColumns }
+  const { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary, annualColumns, miscMonths } = cleanSettings(x as Partial<Settings>)
+  return { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary, annualColumns, miscMonths }
 }
 
 // ---------- sheet setup ----------

@@ -98,6 +98,8 @@ export interface Settings {
   monthBoundary?: MonthBoundary
   /** 'calendar': the Annual table shows January to December of one year; 'rolling': the 12 months that end with the month shown (0019 §8). */
   annualColumns?: AnnualColumns
+  /** An Incidentals item bought in this many of the Annual table's 12 months or fewer is counted in Misc; 0 to 12 (0014 M4). */
+  miscMonths?: number
 }
 
 export type MonthBoundary = 'weeks' | 'calendar'
