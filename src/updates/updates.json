@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.8.6",
+      "changes": [
+        "Budget setup has a Delete items button to trim your item lists.",
+        "Deleted items leave every list, but your purchases stay.",
+        "Type a deleted item's name again to bring it back with its purchases.",
+        "A deleted item's estimate stops counting.",
+        "Sync and backup carry deleted items."
+      ]
+    },
+    {
       "version": "0.8.5",
       "changes": [
         "Week and Month rows have one Update button.",

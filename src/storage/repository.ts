@@ -193,7 +193,8 @@ export const categoryRepo = {
       const parentId = target ? target.id! : c.parentId
       const parent = target ?? await db.categories.get(c.parentId)
       const sibs = await db.categories.where('parentId').equals(parentId).toArray()
-      if (sibs.some(s => s.id !== id && slug(s.name) === slug(name))) throw new NameTakenError(`“${cleanName(name)}” already exists in ${parent?.name ?? 'this category'}`)
+      if (sibs.some(s => s.id !== id && !s.removed && slug(s.name) === slug(name))) throw new NameTakenError(`“${cleanName(name)}” already exists in ${parent?.name ?? 'this category'}`)
+      await absorbRemoved(id, sibs, name, parent?.name ?? 'this category')
       if (!target) { await db.categories.update(id, { name: cleanName(name) }); return 0 }
       // The destination must hold items already, or be empty of purchases and estimate, so nothing is stranded.
       if (sibs.length === 0 && target.parentId != null && (target.estimate != null || await db.budgetItems.where('categoryId').equals(target.id!).count()))
@@ -226,7 +227,8 @@ export const categoryRepo = {
         if (await db.categories.where('parentId').equals(id).count()) throw new RowInUseError('it has items, so it can’t go inside another subcategory. Move its items out first.')
       }
       const sibs = await db.categories.where('parentId').equals(target.id!).toArray()
-      if (sibs.some(s => s.id !== id && slug(s.name) === slug(c.name))) throw new NameTakenError(`“${c.name}” already exists in ${target.name}`)
+      if (sibs.some(s => s.id !== id && !s.removed && slug(s.name) === slug(c.name))) throw new NameTakenError(`“${c.name}” already exists in ${target.name}`)
+      await absorbRemoved(id, sibs, c.name, target.name)
       let order = sibs.reduce((m, s) => Math.max(m, (s.order ?? -1) + 1), 0)
       // A destination with no rows under it that holds its own amounts: they move to a new
       // Miscellaneous row under it first, as in Budget setup (0007 §2.1).
@@ -278,6 +280,22 @@ async function removedSibling(parentId: number, name: string, where: string): Pr
   const same = (await db.categories.where('parentId').equals(parentId).toArray()).find(c => slug(c.name) === slug(name))
   if (same && !same.removed) throw new NameTakenError(`“${cleanName(name)}” already exists in ${where}`)
   return same
+}
+
+/**
+ * Row `id` is taking `name` (a rename or a move) and a sibling deleted in Budget setup has it (D010): the deleted
+ * row's purchases join row `id` and the deleted row goes, so the name is used once. Refused when the deleted row
+ * has rows under it, or when it has purchases and row `id` has rows under it (a purchase can't sit on a total row).
+ */
+async function absorbRemoved(id: number, sibs: Category[], name: string, where: string) {
+  const gone = sibs.find(s => s.id !== id && s.removed && slug(s.name) === slug(name))
+  if (!gone) return
+  const bought = db.budgetItems.where('categoryId').equals(gone.id!)
+  const held = await bought.count()
+  if (await db.categories.where('parentId').equals(gone.id!).count() || (held && await db.categories.where('parentId').equals(id).count()))
+    throw new NameTakenError(`“${cleanName(name)}” is a deleted row in ${where} that still holds purchases. Bring it back from Add purchase first`)
+  await bought.modify({ categoryId: id })
+  await db.categories.delete(gone.id!)
 }
 
 /** A new subcategory under a top-level row, or the deleted one of that name brought back. Returns its id. */
@@ -415,6 +433,7 @@ export async function saveMiscForFuture(miscId: number, name: string, key: strin
     const same = sibs.find(s => s.id !== miscId && slug(s.name) === slug(name))
     if (same && await db.categories.where('parentId').equals(same.id!).count())
       throw new NameTakenError(`“${same.name}” in ${parent?.name ?? 'this category'} has items of its own, so purchases can’t move into it`)
+    if (same?.removed) await db.categories.update(same.id!, { removed: undefined, selected: true })
     const id = same ? same.id! : (await categoryRepo.add({ name, parentId: misc.parentId, color: misc.color, selected: true })).id
     const bought = await db.budgetItems.where('categoryId').equals(miscId).filter(i => miscKey(i.description) === key).toArray()
     for (const i of bought) await db.budgetItems.update(i.id!, { categoryId: id })
