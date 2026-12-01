@@ -4,14 +4,22 @@ Tracking file for current work status. Roadmap authority: `docs/design/0003-road
 Design: `0015-sync-design.md` (sync), `0004-table-design.md` (table), `0006-prototype.html` (v0.2 UI), `0007-v0.3-design-updates.md` (v0.3 changes), `0008-v0.5-design-updates.md` (v0.5 changes), `0009-v0.6-design-updates.md` (v0.6), `0012-design-standards.md` (standards), `0014` (Annual Misc breakdown), `0017-import-ux.md` (Import UX), `0019-v0.8-updates.md` (the 2026-12-01 updates). Higher-numbered doc wins on conflict.
 
 ## Current version
-v0.8.5 (v0.8.3 to v0.8.5 are on three stacked branches, `v0.8-small-updates`, `v0.8-day-view` and `v0.8-update-form`, and not yet on `main`: see "Merge plan" below; v0.7 complete 2026-11-27, v0.7.0 to v0.7.67 plus the review fixes in v0.8.0; reports: `docs/audits/a11y/a11y-v0.7.md`, `docs/audits/security/security-v0.7.md`). v0.8.1 added the human's v0.7 step 16 UI/UX review updates. v0.8.2 is v0.8 step 1, Import UX (`0017`, prototype `0018`), approved by the human 2026-11-29 after the UI/UX review at 1280, 375 and 320px; full run passed and Lighthouse accessibility 100 in 9 snapshots of the review (3 states at 1280, 375 and 320px). v0.8.3 is v0.8 step 12, small updates (`0019` §1, §2, §7; D007, D008), approved by the human 2026-12-01; full run passed and Lighthouse accessibility 100 in 18 snapshots (Backup, Backup with the restore confirmation, wizard with Import a file, Week, Month, Annual at 1280, 380 and 320px). Other steps need a design pass first (nothing is built before the human approves a mockup).
+v0.8.5, on `main` (merged and phone-tested by the human 2026-12-01; v0.7 complete 2026-11-27, v0.7.0 to v0.7.67 plus the review fixes in v0.8.0; reports: `docs/audits/a11y/a11y-v0.7.md`, `docs/audits/security/security-v0.7.md`). v0.8.1 added the human's v0.7 step 16 UI/UX review updates. v0.8.2 is v0.8 step 1, Import UX (`0017`, prototype `0018`), approved by the human 2026-11-29 after the UI/UX review at 1280, 375 and 320px; full run passed and Lighthouse accessibility 100 in 9 snapshots of the review (3 states at 1280, 375 and 320px). v0.8.3 is v0.8 step 12, small updates (`0019` §1, §2, §7; D007, D008), approved by the human 2026-12-01; full run passed and Lighthouse accessibility 100 in 18 snapshots (Backup, Backup with the restore confirmation, wizard with Import a file, Week, Month, Annual at 1280, 380 and 320px). v0.8.4 is v0.8 step 15, the Day view (four-option range Toggle, a drop-down below 380px, Details buttons in Week) and v0.8.5 is step 13, the one Update window in Week and Month (`0019` §4, §6); both approved by the human 2026-12-01, full run passed (390 import, 72 sync, 198 dialog checks) and Lighthouse accessibility 100 in 27 snapshots at 1280, 380 and 320px. Other steps need a design pass first (nothing is built before the human approves a mockup).
 
 ## Current work
-Step 1 is done (v0.8.2). Next: step 2, the Annual table (design pass and mockup first). Step 11, Estimate history, was added from the step 1 review and needs scoping. Steps 12 to 16 were added from the human's 2026-12-01 lists (`0019`). Steps 12 (v0.8.3), 15 (v0.8.4) and 13 (v0.8.5) are built. **The human stopped new features until these branches are merged into `dev/v0.8` and `dev/v0.8` into `main` (2026-12-01).** Then: step 14 (mockup approved, decisions in `0019` §5), step 16, and the rest.
+Done in v0.8: steps 1 (v0.8.2), 12 (v0.8.3), 15 (v0.8.4) and 13 (v0.8.5). **Next, human's choice: step 14 (Delete items; mockup and decisions approved, `0019` §5) or step 16 (frozen header row and Item column; decided, `0019` §3), then the rest.** Step 2 (Annual table), step 11 (Estimate history) and the design steps still need a design pass and mockup first. Before step 14 changes the synced records, read security v0.2 4.3 (add a format version row to the sheet first).
 
-**Merge plan (human, 2026-12-01).** The branches are stacked: each contains the one before. Make `dev/v0.8` from `main`, then for each branch in order set the tree to the branch's tip with `git read-tree -u --reset {branch}` and commit, so each feature is one commit. A plain squash merge of the second and third branch can keep stale lines. Check: `git diff v0.8-update-form` is empty. One phone test on `dev/v0.8`, then fast-forward `main` and push. Commit headers: `v0.8.3: [complete] small updates from the 2026-12-01 list` (`Plan-Step: v0.8/12`), `v0.8.4: [complete] Day view and Week's Details buttons` (`Plan-Step: v0.8/15`), `v0.8.5: [complete] one Update window in Week and Month` (`Plan-Step: v0.8/13`).
+**How the last features were merged (human, 2026-12-01).** Three branches were stacked (each contained the one before). They were put on `dev/v0.8` as one commit each with `git read-tree -u --reset {branch}` (a plain squash merge of a stacked branch can keep stale lines), checked with an empty `git diff {last branch}`, phone-tested, then `main` was fast-forwarded. Prefer one branch per feature from the latest `main`, merged before the next starts. Only the human runs merges and pushes (`.git` is read-only for the agent).
 
-**Lighthouse at phone widths:** set `disableFullPageScreenshot: true`. Without it the window was 800px wide after each snapshot, so the width that was audited is not certain.
+**Dev server:** `npm run dev -- --host` in the main checkout. The watcher ignores `tools/`, `.worktrees/`, `docs/` and `dist/` (`vite.config.ts`); without that the Android tools used up the system's file watchers (ENOSPC, thousands of errors).
+
+**Lighthouse at phone widths:** set `disableFullPageScreenshot: true`. Without it the window was 800px wide after each snapshot, so the width that was audited is not certain. The states audited in v0.8.3 to v0.8.5: Backup (with the restore confirmation), wizard with Import a file, Day, Week, Month, Annual, the Update window (with a new item typed). Defects fixed on the way: D007 (wizard overwrote synced selections), D008 (a sync reset the range), D009 (empty combobox list).
+
+**Decisions to keep in mind (human, 2026-12-01; details in `0019`)**
+- 380px is the width the app is optimized for and the fourth media query. The header row and Item column freeze from 380px in every table; names may wrap on phones; test the 250px minimum.
+- Update windows (Week and Month, and a Day purchase) do not save or close on Enter; a click outside, Escape and the buttons close them.
+- Update in Week and Month: Item Search replaces Name; with the box "Change ALL historic records" ticked and a new name typed, the row is renamed in place. Records outside the period shown never change unless the box is ticked.
+- Show estimates is off by default. Import also restores the app's `.json` export (one "Restore / import existing budget" section).
 
 **Notes from step 1 for later steps**
 - Not built from `0017` §5: checks 9 to 11 have no question UI; the human decided (2026-11-29) that close spellings and the plural or singular are chosen as the row's "Goes to" and the user changes it if wrong, and ALL CAPS names become Title Case.
@@ -82,11 +90,11 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
     - Files: `src/screens/Budget.tsx`, `src/screens/Onboarding.tsx`, `src/App.tsx`, `src/components/BudgetTable.tsx`, `src/components/Backup.tsx`, `src/components/RestoreConfirm.tsx`, `src/components/import/ImportSection.tsx`, `src/import/index.ts`, `src/storage/repository.ts`, `tests/`
     - Verify: build + lint; `test:import`, `test:sync`, `test:dialogs`; human approval
     - Deps: none
-13. ✅ (v0.8.5) **One purchase form everywhere** (v0.8/13) — the Add purchase form becomes the shared component for every place a purchase is added or updated; in Week and Month one Update window (Item Search, the ALL box, Amount, Date) replaces the Actions menu and New purchase. Built; the mockup was approved 2026-12-01 and the human asked for the merge (2026-12-01).
+13. ✅ (v0.8.5) **One purchase form everywhere** (v0.8/13) — the Add purchase form becomes the shared component for every place a purchase is added or updated; in Week and Month one Update window (Item Search, the ALL box, Amount, Date) replaces the Actions menu and New purchase. Approved by the human 2026-12-01.
     - Source: `0019` §4
     - Files: `src/components/PurchaseForm.tsx`, `src/components/PurchaseDialog.tsx`, `src/components/ui/EditDialogs.tsx`, `src/components/BudgetTable.tsx`, `src/storage/repository.ts` (create and move in one transaction)
     - Verify: build + lint; `test:dialogs`, `test:sync`, `test:import`; human approval
-    - Deps: none; needs human decision
+    - Deps: none
 14. **Budget setup: Delete items** (v0.8/14) — delete mode; removed rows are hidden and their purchases stay. Mockup and decisions approved 2026-12-01.
     - Source: `0019` §5; security v0.2 4.3 (the synced records change)
     - Files: `src/screens/BudgetSetup.tsx`, `src/budget/setupEdits.ts`, `src/storage/db.ts` and `repository.ts`, `src/storage/sync/engine.ts`, `src/components/ui/ItemSelector.tsx`, `src/screens/Onboarding.tsx`, `src/import/plan.ts`, `src/App.css`
@@ -94,7 +102,7 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
     - Deps: 13 (both change the item lists)
 15. ✅ (v0.8.4) **Day view and Week's Details buttons** (v0.8/15) — Day on the Budget screen; a four-option Toggle, a drop-down below 380px; Week's Details buttons open a day. Today's table stays under Add purchase.
     - Source: `0019` §6, §7; mockups in `docs/design/images/v0.8-day-view/`
-    - Files: `src/screens/Budget.tsx`, `src/storage/db.ts` (`BudgetRange`), `src/components/BudgetTable.tsx`, `src/components/ui/Toggle.tsx`, `src/App.css`, `tests/dialogs/run.mjs` (it checks that there is no Day view and no Week Details)
+    - Files: `src/screens/Budget.tsx`, `src/storage/db.ts` (`BudgetRange`), `src/components/BudgetTable.tsx`, `src/components/ui/Toggle.tsx`, `src/App.css`, `tests/dialogs/run.mjs` (the Day view and Details checks)
     - Verify: build + lint; `test:dialogs`; keyboard operable; 1280/640/380/320px; human approval
     - Deps: 12; approved by the human 2026-12-01 (the Range name is above the toggle at every width)
 16. **Frozen header row and Item column** (v0.8/16) — every table, from 380px; names may wrap on phones; test the 250px minimum. Focused controls are never hidden behind the frozen parts.
@@ -119,14 +127,14 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
 - **G — Charts** (step 10; new component folder): after steps 6 and 9.
 - **H — Estimate history** (step 11; storage, import, tables, sync): after step 1, once scoped.
 - **I — Small updates** (step 12): ✅ v0.8.3.
-- **J — Purchase form and Delete items** (steps 13, 14; forms, `BudgetSetup.tsx`, storage, sync): once their open points are answered.
-- **K — Day view and frozen tables** (steps 15, 16; `Budget.tsx`, `BudgetTable.tsx`, `App.css`): after I; step 15 is done (v0.8.4). Not at the same time as B, E or J (shared files).
+- **J — Purchase form and Delete items** (steps 13, 14; forms, `BudgetSetup.tsx`, storage, sync): step 13 ✅ v0.8.5; step 14 is ready (decisions in `0019` §5).
+- **K — Day view and frozen tables** (steps 15, 16; `Budget.tsx`, `BudgetTable.tsx`, `App.css`): step 15 ✅ v0.8.4; step 16 is ready. Not at the same time as B, E or J (shared files).
 - **Reviews** (steps 17–19): main session with the user.
 - Status: ✅ A · ☐ B · ☐ C · ☐ D · ☐ E · ☐ F · ☐ G · ☐ H · ✅ I · ⏳ J (step 13 ✅) · ⏳ K (step 15 ✅) · ☐ reviews
 
 ### Session process
 Run option 1: one session per group, fresh start at each group boundary. A session starts by reading this file and the roadmap, then:
-0. **Work in a worktree** (`dev-workflow.md`): create `.claude/worktrees/v0.8-group-<x>` from the latest `main` (or from `dev/v0.8` when a session builds several groups), build there, and at the end of the group or step stop and ask the human to approve the merge. Never merge to `main` without that approval.
+0. **Work in a worktree** (`dev-workflow.md`): create it with the git-broker `git_worktree_add` (it lands in `.worktrees/{name}`) from the latest `main`, build there, and at the end of the step stop and ask the human to approve the merge. Never merge to `main` without that approval. Do not stack branches on each other; if a second step needs the first, wait for the first to be merged.
 1. **Find the start:** the first group in the order above that is not ✅ and whose dependencies are met; within it, the first step not marked ✅. Stop and ask if the status line and the step marks disagree.
 2. **Check blockers** ("needs human decision", "blocked"). Do not build a blocked step: skip it, or stop and tell the user if it is the only one left.
 3. **Build one step at a time:** build and lint; commit checkpoints when a piece builds and passes its tests (no version bump). After the human approves the step, re-read the latest version on `main` and make the final commit with the next patch version, the `Plan-Step: v0.8/N` trailer and the step marked ✅ with its version. Check `git diff --cached --stat` before each commit.
