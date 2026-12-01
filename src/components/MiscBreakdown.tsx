@@ -7,7 +7,7 @@ import { isSyncBusy } from '../storage/sync/controller'
 import { useAnnounce } from './ui/announcer'
 import { Button } from './ui'
 import { SYNC_BUSY } from './BudgetTable'
-import { useStickyHead } from './ui/useStickyHead'
+import { useFrozenFocus, useStickyHead } from './ui/useStickyHead'
 
 /** A row bought in more than this many months is marked for review in December (0014 §3, M1, M4). */
 export const REVIEW_MONTHS = 6
@@ -39,6 +39,7 @@ export function MiscBreakdown({ roots, items, calendar, date, onChanged }: {
   useAnnounce(error)
   const tableRef = useRef<HTMLTableElement>(null)
   useStickyHead(tableRef, true)
+  useFrozenFocus(tableRef)
   const focusAfter = useRef<string | null>(null)
   useEffect(() => {
     if (!focusAfter.current) return

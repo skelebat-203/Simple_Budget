@@ -3,6 +3,7 @@ import { AmountField, Button, Dialog, ErrorSummary, focusFirstError, type FieldE
 import { Expander } from '../components/ui/Expander'
 import { BudgetTable } from '../components/BudgetTable'
 import { announce, useAnnounce } from '../components/ui/announcer'
+import { useFrozenFocus } from '../components/ui/useStickyHead'
 import { fireReward } from '../rewards/rewards'
 import { requestNotifications } from '../notifications'
 import { SETUP_CONFLICT_TEXT, SetupConflictError, saveSetup } from '../storage/repository'
@@ -36,6 +37,8 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   onSaved: (charityMoved: number) => void
 }) {
   const footerRef = useRef<HTMLDivElement>(null)
+  const tableRef = useRef<HTMLTableElement>(null)
+  useFrozenFocus(tableRef)
   // The setup table ends 24px above the sticky footer: expose the footer's height to CSS.
   useEffect(() => {
     const f = footerRef.current, d = f?.closest('dialog')
@@ -407,7 +410,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
         </div>
 
         <div className="table-box setup-table-box">
-          <table className="table setup-table" aria-labelledby="setup-title" role="treegrid" aria-describedby="setup-help">
+          <table ref={tableRef} className="table setup-table" aria-labelledby="setup-title" role="treegrid" aria-describedby="setup-help">
             <thead>
               <tr>
                 <th scope="col">Item</th>

@@ -181,7 +181,7 @@ tracked as a later-version item.
   - One purchase form in every place a purchase is added or updated, including adding new items and subcategories (v0.8 step 13; §4): in Week and Month, one Update button replaces the Actions menu and New purchase; Item Search replaces Name, and Move to stays. ✅ Built (v0.8.5)
   - Budget setup: Delete items, which trims the item lists and keeps every purchase (v0.8 step 14; §5). Mockup approved 2026-12-01. ✅ Built (v0.8.6)
   - Day view back on the Budget screen, with a four-option range Toggle (a drop-down below 380px), and Week's Details buttons (v0.8 step 15; §6, §7; replaces the v0.7 removal). Built and approved 2026-12-01 (v0.8.4)
-  - Header row and Item column frozen in every table from 380px (v0.8 step 16; §3; replaces the 2026-11-22 decision in v0.7)
+  - Header row and Item column frozen in every table from 380px (v0.8 step 16; §3; replaces the 2026-11-22 decision in v0.7). ✅ Built (v0.8.7)
 - Help, wizard and Backup UX (logged 2026-11-26; needs a design pass and mockup first):
   - Sync instructions in the Help dialog: how to use one budget sheet across several accounts or devices (for example share the Google sheet with the other account, or share the account password; the steps and which of the two is advised are open, with security in mind)
   - The onboarding wizard appears only on first launch, not when the Help dialog opens (the Help dialog may still offer a way to reopen it)

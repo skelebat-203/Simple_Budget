@@ -17,6 +17,8 @@ const SMALLEST = 320
 /** --space-control: the margin on every side of a control (components.md). */
 const CONTROL_MARGIN = 5
 const HEIGHT = 900
+/** A window just over the 481px where sticky headers turn off, so the page scrolls past the table. */
+const SHORT_ENOUGH = 500
 const SETTLE_MS = 150
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -440,6 +442,38 @@ try {
   await clickId('tab-budget')
   await range('Annual')
   check('Annual: no Update buttons, a pencil to rename', await page.evaluate(() => !document.querySelector('#tabpanel-budget .budget-table button[aria-label^="Update "]') && !!document.querySelector('#tabpanel-budget [id^=rename-]')))
+  // Frozen Item column (0019 §3): from 380px it stays at the box's left edge while the table scrolls; below that it scrolls away.
+  const frozen = async width => {
+    await page.setViewport({ width, height: HEIGHT }); await settle()
+    return page.evaluate(() => {
+      const box = document.querySelector('#tabpanel-budget .table-box'), th = box.querySelector('tbody th.name'), b = box.getBoundingClientRect()
+      box.scrollLeft = box.scrollWidth
+      return { scrolls: box.scrollWidth > box.clientWidth, left: Math.round(th.getBoundingClientRect().left - b.left) }
+    })
+  }
+  const frozen380 = await frozen(380)
+  check('380px: the Item column stays in view while the table scrolls', frozen380.scrolls && frozen380.left >= 0 && frozen380.left <= 2, JSON.stringify(frozen380))
+  // A control only partly under the column is scrolled clear of it when it takes focus.
+  const clear = await page.evaluate(async () => {
+    const box = document.querySelector('#tabpanel-budget .table-box'), col = box.querySelector('thead th:first-child')
+    box.scrollLeft = 40
+    const button = box.querySelector('[id^="details-"]'); button.focus()
+    await new Promise(r => setTimeout(r, 100))
+    return { button: Math.round(button.getBoundingClientRect().left), column: Math.round(col.getBoundingClientRect().right) }
+  })
+  check('380px: a focused control is not hidden behind the Item column', clear.button >= clear.column, JSON.stringify(clear))
+  const frozen320 = await frozen(SMALLEST)
+  check('320px: the Item column scrolls away with the table', frozen320.scrolls && frozen320.left < 0, JSON.stringify(frozen320))
+  // The header row is frozen from 380px too (a page table moves it with a transform, a boxed table with position: sticky).
+  const headStuck = async width => {
+    await page.setViewport({ width, height: SHORT_ENOUGH }); await settle() // tall enough that the header is not turned off for a short window
+    await page.evaluate(() => { const t = document.querySelector('#tabpanel-budget .budget-table'); window.scrollTo(0, t.getBoundingClientRect().top + scrollY + 60) }); await settle()
+    return page.evaluate(() => !!document.querySelector('#tabpanel-budget .budget-table thead.stuck'))
+  }
+  check('380px: the header row stays in view while the page scrolls', await headStuck(380))
+  check('320px: the header row scrolls with the page', !(await headStuck(SMALLEST)))
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.setViewport({ width: WIDTH, height: HEIGHT }); await settle()
   check('Misc. Breakdown: rows in alphabetical order', await page.evaluate(() => [...document.querySelectorAll('.misc-table tbody th')].map(t => t.textContent).join() === 'Car wash,coffee shops,Stamps'))
   await clickId('misc-save-car-wash'); await sleep(500)
   check('Misc. Breakdown: Save for future moves the row out', await page.evaluate(() => [...document.querySelectorAll('.misc-table tbody th')].map(t => t.textContent).join() === 'coffee shops,Stamps'))

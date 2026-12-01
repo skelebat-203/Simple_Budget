@@ -9,7 +9,7 @@ import { Banner, Button, Dialog, RenameDialog, type SaveResult } from './ui'
 import { UpdateDialog, type UpdateChoice } from './UpdateDialog'
 import { useCollapsed } from './ui/useCollapsed'
 import { useWide } from './ui/useWide'
-import { useStickyHead } from './ui/useStickyHead'
+import { useFrozenFocus, useStickyHead } from './ui/useStickyHead'
 import { fireReward } from '../rewards/rewards'
 import { useAnnounce } from './ui/announcer'
 import { isSyncBusy } from '../storage/sync/controller'
@@ -85,6 +85,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
   const [collapsed, toggle, openRows] = useCollapsed(wide ? [] : roots.map(r => r.cat.id))
   const gridRef = useRef<HTMLTableElement>(null)
   useStickyHead(gridRef, pageHead)
+  useFrozenFocus(gridRef)
   const [today] = useState(() => new Date())
   const { columns, total, title } = periodsFor(range, date ?? today, calendar)
   const periods = total ? [...columns, total] : columns

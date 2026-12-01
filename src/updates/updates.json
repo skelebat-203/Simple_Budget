@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.8.7",
+      "changes": [
+        "The header row stays in view in every table, on screens 380px wide or more.",
+        "The Item column stays in view while you scroll a table sideways.",
+        "On phones, item names wrap so more of the table fits."
+      ]
+    },
+    {
       "version": "0.8.6",
       "changes": [
         "Budget setup has a Delete items button to trim your item lists.",

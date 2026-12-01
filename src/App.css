@@ -140,7 +140,8 @@
 
 /* --- Tables (docs/design/0004-table-design.md) --- */
 .table-box { overflow-x: auto; display: flex; flex-direction: column; gap: var(--space-sm); }
-.table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+/* Separate borders: a frozen cell (0019 §3) keeps its own border while the other cells scroll under it. */
+.table { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; }
 .table th, .table td { padding: var(--space-sm); border-bottom: var(--border-thin) solid var(--color-border); text-align: right; white-space: nowrap; }
 .table thead th { font-size: var(--font-size-sm); background: color-mix(in srgb, var(--color-background-page), black var(--tint-header)); }
 .table .name { text-align: left; font-weight: var(--font-weight-normal); }
@@ -153,7 +154,7 @@
 .row.depth-1 .name { font-weight: var(--font-weight-bold); }
 .row.purchase.depth-1 .name { font-weight: var(--font-weight-normal); }
 .row.depth-2 .name { padding-left: calc(var(--space-md) * 3); }
-.row.net { background: color-mix(in srgb, var(--color-cat-highlight-blue), white var(--tint-net-row)); }
+.row.net { --row-bg: color-mix(in srgb, var(--color-cat-highlight-blue), white var(--tint-net-row)); background: var(--row-bg); }
 
 /* Category colors */
 .clr-blue { color: var(--color-cat-blue); }
@@ -284,12 +285,30 @@
 /* Tables never taller than the screen less 24px, so there is always room to scroll past them
    and their sideways scrollbar stays in view (0007 §10). */
 .table-box { max-height: calc(100dvh - var(--space-lg)); overflow: auto; }
-.table thead th { position: sticky; top: 0; z-index: 1; }
+/* The header row is frozen from 380px wide (0019 §3); below that it scrolls with the table. */
+@media (min-width: 380px) { .table thead th { position: sticky; top: 0; z-index: 2; } }
 /* Tables on the page (v0.7 step 6): no fixed height; the page scrolls and useStickyHead keeps the header row in view. */
 .table-box.page-head { max-height: none; }
 .page-head .table thead { position: relative; z-index: 2; }
 .page-head .table thead th { position: static; }
 .page-head .table thead.stuck th { box-shadow: 0 var(--border-medium) 0 var(--color-secondary-background); }
+/* Frozen Item column (0019 §3): from 380px wide, in every table; below that it scrolls. The header row's own
+   freezing is above. useFrozenFocus keeps a focused control clear of both. */
+@media (min-width: 380px) {
+  .table tbody th.name, .table tfoot th.name, .table thead th:first-child, .page-head .table thead th:first-child {
+    position: sticky; left: 0; border-right: var(--border-thin) solid var(--color-border);
+  }
+  .table tbody th.name, .table tfoot th.name { z-index: 1; background: var(--row-bg, var(--color-background-page)); }
+  .table thead th:first-child { z-index: 3; top: 0; }
+  .page-head .table thead th:first-child { top: auto; }
+  .table-box { scroll-padding-left: var(--frozen-col-w, 0px); scroll-padding-top: var(--frozen-head-h, 0px); }
+}
+/* A short window (zoomed in, or a phone on its side) does not freeze the header row; the Item column still scrolls with the table. */
+@media (min-width: 380px) and (max-height: 480px) {
+  .table thead th:not(:first-child) { position: static; }
+  .table thead th:first-child { top: auto; }
+  .table-box { scroll-padding-top: 0; }
+}
 @media (max-width: 639.98px) {
   /* Date navigation fills the width on phones; the title button takes the space between the chevrons (v0.7 step 15d). */
   .date-row > nav.toolbar { width: 100%; }
@@ -507,12 +526,17 @@ nav.toolbar .btn.icon { flex: none; }
 .wizard-count { font-weight: var(--font-weight-bold); }
 .wizard-layout h3.legend { padding: 0; margin: 0 0 var(--space-xs); } /* aligned with the text and list below (0012 G17) */
 
-/* Item column (v0.7 step 6): not sticky, at least 250px, grows so names never wrap; the table scrolls sideways in its box.
-   Descriptions still wrap under the name. Day table: at least 500px wide. */
+/* Item column (v0.7 step 6): at least 250px, grows so names do not wrap; the table scrolls sideways in its box.
+   Frozen from 380px wide (0019 §3). Descriptions still wrap under the name. Day table: at least 500px wide. */
 .budget-table th.name:first-child { min-width: var(--size-item-col-min); }
 .budget-table .name-line { flex-wrap: nowrap; }
 .day-table { min-width: var(--size-day-table-min); }
 @media (max-width: 639.98px) {
+  /* Phones (0019 §3): a frozen column must leave room for the amounts, so names may wrap. */
+  .budget-table th.name:first-child, .setup-table th:first-child { min-width: var(--size-item-col-min-phone); }
+  .table tbody th.name, .table tfoot th.name { white-space: normal; overflow-wrap: anywhere; }
+  .budget-table .name-line, .setup-table .name-line { flex-wrap: wrap; white-space: normal; }
+  .name-link, .expander { white-space: normal; }
   /* Phones (0019 §6): the Day tables fit the screen. Names wrap and the indents are smaller. */
   .day-table { min-width: 0; }
   .day-table th.name:first-child { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
@@ -526,7 +550,7 @@ nav.toolbar .btn.icon { flex: none; }
 .add-day-heading, .misc-heading { margin: var(--space-md) 0 0; font-size: var(--font-size-lg); }
 /* Misc. Breakdown (0014): a December review row uses the hover background, bold italic, and a Warning icon labelled Review. */
 .misc-breakdown { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
-.misc-table .row.review { background: var(--color-border); }
+.misc-table .row.review { --row-bg: var(--color-border); background: var(--row-bg); }
 .misc-table .row.review .name { font-weight: var(--font-weight-bold); font-style: italic; }
 .review-icon { flex: none; margin-right: var(--space-xs); color: var(--color-warn); }
 
