@@ -1,5 +1,5 @@
 import { db, markTx, type BudgetItem, type Category, type Settings, type SyncRecord, type SyncTab } from '../db'
-import { badTreeRows, cleanSettings, validCategory, validItem } from '../repository'
+import { badTreeRows, cleanPastEstimates, cleanSettings, validCategory, validItem } from '../repository'
 import { cleanDescription, cleanName, slug } from '../../budget/validate'
 import { RemoteError, type CellWrite, type StorageAdapter } from './adapter'
 import { aadOf, CHECK_TEXT, decrypt, encrypt } from './crypto'
@@ -35,7 +35,7 @@ interface Push { tab: SyncTab; uid: string; updatedAt: number; deleted: boolean;
 
 // ---------- record content (what the encrypted column holds) ----------
 
-const CAT_KEYS = ['computed', 'order', 'selected', 'rollup', 'removed', 'pinned', 'estimate', 'frequency', 'autopay', 'dueDate', 'dueWeekday', 'dueDay', 'dueDay2'] as const
+const CAT_KEYS = ['computed', 'order', 'selected', 'rollup', 'removed', 'pinned', 'estimate', 'frequency', 'estimateHistory', 'autopay', 'dueDate', 'dueWeekday', 'dueDay', 'dueDay2'] as const
 
 function catContent(c: Category, parentUid: string | null) {
   const out: Record<string, unknown> = { name: c.name, color: c.color, parentUid }
@@ -51,6 +51,7 @@ function readCat(data: unknown): { cat: Category; parentUid: string | null } | n
   const cat: Category = { name: cleanName(x.name), color: x.color, parentId: null }
   for (const k of CAT_KEYS) if (x[k] !== undefined) (cat as unknown as Record<string, unknown>)[k] = x[k]
   if (!cat.name || !validCategory(cat)) return null
+  if (cat.estimateHistory) cat.estimateHistory = cleanPastEstimates(cat.estimateHistory)
   return { cat, parentUid: x.parentUid as string | null }
 }
 

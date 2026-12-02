@@ -2,6 +2,7 @@
 // and lists the purchases, new rows and warnings. Pure: nothing is written here; the
 // confirmed plan is written by `applyImport` in one transaction.
 import type { Category } from '../storage/db'
+import { holdsEstimate } from '../budget/tree'
 import { cleanDescription, cleanName, dateBounds } from '../budget/validate'
 import { ImportError, type Workbook } from './grid'
 import { coveredInData, detect, ignoredColumns, sourceRows, type Layout, type SheetKind, type SourceRow } from './sheets'
@@ -150,6 +151,8 @@ export interface ImportPlan {
   purchases: PlannedPurchase[]
   /** Monthly (or weekly) estimate for rows that have none yet (Q3). */
   estimates: { categoryId: number; estimate: number; frequency: 'month' | 'week' }[]
+  /** Each sheet's estimates, kept as history for the sheet's own dates; they never change a row's current estimate (0017 rule 13). */
+  pastEstimates: { categoryId: number; from: string; to: string; estimate: number; frequency: 'month' | 'week' }[]
   /** Existing rows that become selected because they get amounts or an estimate. */
   select: number[]
   /** Existing rows that gain their first child: their purchases and estimate move to the new Miscellaneous child (0007 §2.1). */
@@ -219,7 +222,7 @@ class Tree {
     for (const c of sorted) {
       this.nodes.set(c.id!, {
         id: c.id!, name: c.name, parentId: c.parentId, color: c.color, computed: !!c.computed, children: [], existing: true,
-        holds: held.has(c.id!) || c.estimate != null, hasEstimate: c.estimate != null, rollup: !!c.rollup, selected: !!c.selected, removed: !!c.removed,
+        holds: held.has(c.id!) || holdsEstimate(c), hasEstimate: c.estimate != null, rollup: !!c.rollup, selected: !!c.selected, removed: !!c.removed,
       })
     }
     for (const n of this.nodes.values()) {
@@ -360,6 +363,32 @@ const cents = (n: number) => Math.round(n * 100)
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const monthEnd = (y: number, m: number) => isoOf(y, m, new Date(y, m, 0).getDate())!
 
+/** The dates a sheet's estimates cover (0017 rule 13): a month sheet's whole calendar month, a week sheet's week. */
+function estimateSpan(s: PlanSheet): DateRange | undefined {
+  if (!s.from || !s.to) return undefined
+  if (s.kind === 'week') return { from: s.from, to: s.to }
+  if (s.kind !== 'month' || !s.month) return undefined
+  // The sheet's first date can sit in the month before or after the sheet's month (a January sheet starting in late December).
+  const first = Number(s.from.slice(5, 7))
+  const year = Number(s.from.slice(0, 4)) + (first === 12 && s.month === 1 ? 1 : first === 1 && s.month === 12 ? -1 : 0)
+  return { from: isoOf(year, s.month, 1)!, to: monthEnd(year, s.month) }
+}
+
+/**
+ * One estimate per row and period: the same dates from two sheets keep the first, and a week's estimate is dropped when a
+ * month's estimate for the same row covers it (the month sheet wins, as for the current estimate, R5).
+ */
+function keepPastEstimates(list: ImportPlan['pastEstimates']): ImportPlan['pastEstimates'] {
+  const months = list.filter(e => e.frequency === 'month')
+  const seen = new Set<string>()
+  return list.filter(e => {
+    const key = `${e.categoryId}|${e.from}|${e.to}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return e.frequency === 'month' || !months.some(m => m.categoryId === e.categoryId && m.from <= e.to && m.to >= e.from)
+  })
+}
+
 export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}): ImportPlan {
   const layouts = wb.sheets.map(detect)
   if (!layouts.some(l => l.kind !== 'skipped')) throw new ImportError('File has no budget sheets. A budget sheet has week dates, days, a full date or the months Jan to Dec in row 1.')
@@ -418,6 +447,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
   const rows: PlanRow[] = []
   const purchases: PlannedPurchase[] = []
   const estimates = new Map<number, { estimate: number; frequency: 'month' | 'week'; rank: number }>()
+  const pastEstimates: ImportPlan['pastEstimates'] = []
   const ignored: ImportPlan['ignoredColumns'] = []
   const unplaced: string[] = []
 
@@ -594,6 +624,9 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
         const rank = (layout.kind === 'month' ? 1e6 : 0) + Number((s.from ?? '').replace(/-/g, ''))
         const prev = estimates.get(node.id)
         if (!prev || rank > prev.rank) estimates.set(node.id, { estimate: r.est.value, frequency: layout.kind === 'month' ? 'month' : 'week', rank })
+        // The same estimate, kept for the sheet's own dates (a month sheet: its whole calendar month).
+        const span = estimateSpan(s)
+        if (span) pastEstimates.push({ categoryId: node.id, ...span, estimate: r.est.value, frequency: layout.kind === 'month' ? 'month' : 'week' })
       }
     })
   }
@@ -609,6 +642,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
     const misc = tree.findOrAdd(n.id, MISC)
     for (const p of own) p.categoryId = misc.id
     if (est) { estimates.delete(n.id); if (!estimates.has(misc.id)) estimates.set(misc.id, est) }
+    for (const e of pastEstimates) if (e.categoryId === n.id) e.categoryId = misc.id
     for (const row of rows) if (row.target?.categoryId === n.id && row.role === 'item') {
       row.target = { ...row.target, categoryId: misc.id, path: tree.path(misc.id), isNew: !misc.existing }
       warn(row, 'toMisc', `${n.name} has items, so its amounts go to ${n.name} › ${MISC}.`)
@@ -649,7 +683,8 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
   }
 
   // ----- what gets created and selected -----
-  const used = new Set<number>([...finalPurchases.map(p => p.categoryId), ...estimates.keys(), ...moves.map(m => m.to)])
+  const past = keepPastEstimates(pastEstimates)
+  const used = new Set<number>([...finalPurchases.map(p => p.categoryId), ...estimates.keys(), ...past.map(e => e.categoryId), ...moves.map(m => m.to)])
   const needed = new Set<number>()
   for (const id of used) for (let n: PNode | undefined = tree.get(id); n; n = n.parentId == null ? undefined : tree.get(n.parentId)) needed.add(n.id)
   // Rows that only total others are created too, so the tree keeps the sheet's shape; an empty database also gets the five top-level rows.
@@ -668,7 +703,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
   const estimateList = [...estimates].filter(([id]) => id < 0 || !tree.get(id).hasEstimate).map(([categoryId, e]) => ({ categoryId, estimate: e.estimate, frequency: e.frequency }))
   for (const [id, e] of estimates) {
     if (id > 0 && tree.get(id).hasEstimate) {
-      for (const row of rows) if (row.target?.categoryId === id && row.estimate != null) warn(row, 'keepsEstimate', `${tree.get(id).name} keeps its estimate; the sheet’s ${money(e.estimate)} isn’t used.`)
+      for (const row of rows) if (row.target?.categoryId === id && row.estimate != null) warn(row, 'keepsEstimate', `${tree.get(id).name} keeps its estimate. The sheet’s ${money(e.estimate)} is saved for the sheet’s own dates only.`)
     }
   }
 
@@ -735,7 +770,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
   return {
     format: wb.format, sheets, year, defaultYear: defYear,
     needsYear: sheets.some(s => s.included && s.kind !== 'day'),
-    rows, newCategories, purchases: finalPurchases, estimates: estimateList, select, moves,
+    rows, newCategories, purchases: finalPurchases, estimates: estimateList, pastEstimates: past, select, moves,
     overwrite, items, notImported, checks, cleaned, ignoredColumns: ignored, unplaced, warnings,
     lostValues: { cells: lost.reduce((t, x) => t + x.n, 0), sheets: lost.map(x => x.name) },
     summary: { purchases: finalPurchases.length, total, newCategories: newCategories.length, undated: finalPurchases.filter(p => p.undated).length, byRoot },

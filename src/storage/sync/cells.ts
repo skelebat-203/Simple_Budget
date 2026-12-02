@@ -17,8 +17,9 @@ export const FORMAT_ID = '_format'
  * 2: categories carry `removed` (Budget setup, Delete items; 0019 §5).
  * 3: categories carry `pinned` and settings carry `annualColumns` (Annual table, 0019 §8).
  * 4: settings carry `miscMonths` (Misc. Breakdown setting, 0014 M4).
+ * 5: categories carry `estimateHistory` (estimates read from an import, each for its own period; v0.8 Estimate history).
  */
-export const SYNC_FORMAT = 4
+export const SYNC_FORMAT = 5
 /** Id of the one synced settings record. */
 export const SETTINGS_UID = 'settings'
 

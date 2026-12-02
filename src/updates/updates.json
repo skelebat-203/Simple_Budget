@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.8.10",
+      "changes": [
+        "Estimates from an imported file now show in the weeks and months they came from.",
+        "An import no longer changes the estimates you have now."
+      ]
+    },
+    {
       "version": "0.8.9",
       "changes": [
         "Budget setup has a new choice for the Misc row: pick 0 to 12 months. The default is 6.",

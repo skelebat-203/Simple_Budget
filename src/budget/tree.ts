@@ -1,6 +1,6 @@
 // Pure logic for the category tree, display periods and estimates.
 // Structure and rules: docs/design/0004-table-design.md, docs/human_scratch_files/stuff.md.
-import type { AnnualColumns, BudgetItem, Category, DueDay, Frequency, MonthBoundary, Range } from '../storage/db'
+import type { AnnualColumns, BudgetItem, Category, DueDay, Frequency, MonthBoundary, PastEstimate, Range } from '../storage/db'
 import { MISC_MONTHS_DEFAULT, slug } from './validate'
 
 export type Cat = Category & { id: number }
@@ -195,13 +195,31 @@ export function paymentDates(c: Category, from: string, to: string): string[] | 
   return null
 }
 
+/** The past estimate that covers `date`: the one with the shortest span when several do (a week inside a month). */
+export function pastEstimateOn(c: Category, date: string): PastEstimate | undefined {
+  let best: PastEstimate | undefined
+  for (const e of c.estimateHistory ?? []) {
+    if (e.from > date || e.to < date) continue
+    if (!best || spanDays(e) < spanDays(best)) best = e
+  }
+  return best
+}
+const spanDays = (e: PastEstimate) => Math.round((parseIso(e.to).getTime() - parseIso(e.from).getTime()) / 864e5)
+
+/** The row has an estimate of its own, now or for a past period (the estimate that moves with it to a new Miscellaneous row). */
+export const holdsEstimate = (c: Category) => c.estimate != null || !!c.estimateHistory?.length
+
 /**
  * Estimate for one node in a period. With a schedule, the full estimate lands on each
  * payment date in the period (0008 §3.1); without, it is spread by the period's share
  * of a month (no recurrence = monthly).
  */
 export function estimateFor(c: Category, p: EstimatePeriod): number {
-  if (!c.selected || c.removed || !c.estimate) return 0
+  if (!c.selected || c.removed) return 0
+  // A period an import gave an estimate for uses it, spread by the period's share of a month (no schedule).
+  const past = p.from ? pastEstimateOn(c, p.from) : undefined
+  if (past) return past.amount * PER_MONTH[past.frequency] * (p.months ?? 1)
+  if (!c.estimate) return 0
   const pays = p.from ? paymentDates(c, p.from, p.to) : null
   if (pays) return c.estimate * pays.length
   return c.estimate * PER_MONTH[c.frequency ?? 'month'] * (p.months ?? 1)

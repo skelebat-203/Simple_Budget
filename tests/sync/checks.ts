@@ -154,6 +154,17 @@ export async function run(check: Check) {
   check(!!taxMisc?.uid && (await remoteRecord('Categories', taxMisc.uid)).data.parentUid === taxes.uid && (await remoteRecord('Purchases', (await db.budgetItems.get(taxBuy))!.uid!)).data.categoryUid === taxMisc.uid,
     'sync pushes the new Miscellaneous row and the purchase on it')
 
+  // ----- estimate history (v0.8): past estimates travel with the row -----
+  await tick()
+  const pastOne = [{ from: '2023-09-01', to: '2023-09-30', amount: 300, frequency: 'month' }]
+  await categoryRepo.update(taxMisc!.id!, { estimateHistory: pastOne })
+  await syncNow()
+  check(JSON.stringify((await remoteRecord('Categories', taxMisc!.uid!)).data.estimateHistory) === JSON.stringify(pastOne), 'sync pushes a row’s past estimates')
+  const pastTwo = [...pastOne, { from: '2023-10-01', to: '2023-10-31', amount: 310, frequency: 'month' }]
+  await remoteWrite('Categories', taxMisc!.uid!, now(), false, { ...(await remoteRecord('Categories', taxMisc!.uid!)).data, estimateHistory: pastTwo })
+  await syncNow()
+  check(JSON.stringify((await db.categories.get(taxMisc!.id!))?.estimateHistory) === JSON.stringify(pastTwo), 'past estimates changed on another device are pulled')
+
   const local = (await catByName('Groceries'))!
   await remoteWrite('Categories', gUid, local.updatedAt!, false, { ...(await remoteRecord('Categories', gUid)).data, name: 'Tie Name' })
   await categoryRepo.update(local.id!, { estimate: 5 })
@@ -201,6 +212,7 @@ export async function run(check: Check) {
     ['bad-color', { name: 'Bad color', color: 'x" onclick="y', parentUid: exp.uid }],
     ['bad-estimate', { name: 'Bad estimate', color: 'orange', parentUid: exp.uid, estimate: 1e15 }],
     ['no-parent', { name: 'Orphan', color: 'orange', parentUid: 'missing-uid' }],
+    ['bad-history', { name: 'Bad history', color: 'orange', parentUid: exp.uid, estimate: 5, estimateHistory: [{ from: '2023-09-30', to: '2023-09-01', amount: 5, frequency: 'month' }] }],
   ]
   for (const [id, data] of badRows) await remoteWrite('Categories', id, now(), false, data)
   await remoteWrite('Purchases', 'bad-amount', now(), false, { categoryUid: gUid, amount: 'abc', date: '2026-11-01', createdAt: now() })
@@ -214,8 +226,8 @@ export async function run(check: Check) {
   r = await syncNow()
   check((await categoryRepo.list()).length === catsBefore && (await budgetItemRepo.list()).length === itemsBefore,
     `rows failing the import checks reach nothing (${r?.notes.length} notes)`)
-  check(!!charity && (r?.notes.length ?? 0) >= 7, 'each skipped row gets a note')
-  for (const id of ['bad-color', 'bad-estimate', 'no-parent', 'too-deep']) sheet().tabs.Categories[sheet().rowOf('Categories', id)] = []
+  check(!!charity && (r?.notes.length ?? 0) >= 8, 'each skipped row gets a note')
+  for (const id of ['bad-color', 'bad-estimate', 'no-parent', 'bad-history', 'too-deep']) sheet().tabs.Categories[sheet().rowOf('Categories', id)] = []
   for (const id of ['bad-amount', 'bad-date', 'future']) sheet().tabs.Purchases[sheet().rowOf('Purchases', id)] = []
 
   // A sheet with far too many rows is refused before any row is read; local data is untouched.

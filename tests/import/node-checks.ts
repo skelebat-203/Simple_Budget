@@ -395,6 +395,15 @@ export async function run(check: Check) {
     check(Math.abs(month - 100) < 1e-9 && Math.abs(week - 1200 / 52) < 1e-9 && Math.abs(year - 1200) < 1e-9,
       `${frequency} ${estimate} on Groceries: ${month.toFixed(2)} a month, ${week.toFixed(2)} a week, ${year.toFixed(2)} a year`)
   }
+  // Estimate history (v0.8): a period an import gave an estimate for uses it; every other period uses the row's current estimate.
+  const past: Category = { id: 1, name: 'Groceries', color: '', parentId: 2, selected: true, estimate: 100, frequency: 'month', estimateHistory: [
+    { from: '2023-09-01', to: '2023-09-30', amount: 300, frequency: 'month' }, { from: '2023-09-10', to: '2023-09-16', amount: 70, frequency: 'week' }] }
+  const inPast = estimateFor(past, { from: '2023-09-03', to: '2023-09-09', months: 7 / 30 })
+  check(Math.abs(inPast - 70) < 1e-9, `a week of the past month uses the month’s 300 (${inPast.toFixed(2)})`)
+  check(estimateFor(past, { from: '2023-09-01', to: '2023-09-30', months: 1 }) === 300, 'the whole past month is its estimate')
+  check(Math.abs(estimateFor(past, { from: '2023-09-10', to: '2023-09-16', months: WEEK_MONTHS }) - 70 * 52 / 12 * 12 / 52) < 1e-9, 'a past week inside a past month uses the week’s own estimate (the shortest span)')
+  check(estimateFor(past, { from: '2023-10-01', to: '2023-10-31', months: 1 }) === 100 && estimateFor(past, { from: '', to: '', months: 1 }) === 100, 'a period no past estimate covers, and a period with no dates, use the current estimate')
+  check(estimateFor({ ...past, estimate: undefined }, { from: '2023-10-01', to: '2023-10-31', months: 1 }) === 0 && estimateFor({ ...past, removed: true }, { from: '2023-09-01', to: '2023-09-30', months: 1 }) === 0, 'no current estimate means 0 outside the past periods; a removed row counts nothing')
   // Hostile and malformed files fail with a plain message.
   for (const [name, bytes] of Object.entries(badFiles())) {
     const t0 = performance.now()

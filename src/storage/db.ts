@@ -65,6 +65,12 @@ export interface Category {
   pinned?: boolean
   estimate?: number
   frequency?: Frequency
+  /**
+   * Estimates read from an import, each for its own period (0017 rule 13, v0.8 Estimate history). A period they cover
+   * uses them instead of `estimate`; they never change `estimate`. Kept on the row, so sync, backup and the moves of
+   * a row's estimate carry them with no table of their own.
+   */
+  estimateHistory?: PastEstimate[]
   autopay?: boolean
   /**
    * Schedule (0008 §3.2). Which fields apply depends on `frequency`; changing the
@@ -79,6 +85,9 @@ export interface Category {
   /** Bi-monthly: 2nd payment (16–27 or 'last'). */
   dueDay2?: DueDay
 }
+
+/** An estimate for the dates `from` to `to` (YYYY-MM-DD, both included): a month sheet's month, or a week sheet's week. */
+export interface PastEstimate { from: string; to: string; amount: number; frequency: Frequency }
 
 /** Day of the month a payment is due; 'last' is the month's last day. */
 export type DueDay = number | 'last'

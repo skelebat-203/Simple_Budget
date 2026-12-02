@@ -1,6 +1,6 @@
 // Budget setup edits on a working copy of the categories (0007 §5). Nothing is
 // stored until Save; Cancel drops the copy. Unsaved rows get negative ids.
-import { buildTree, childColor, flatten, subtree, type Cat } from './tree'
+import { buildTree, childColor, flatten, holdsEstimate, subtree, type Cat } from './tree'
 import { slug } from './validate'
 
 let nextTempId = -1
@@ -51,10 +51,10 @@ function attach(cats: Cat[], child: Cat, parentId: number): { cats: Cat[]; moved
   let rest = cats.filter(c => c.id !== child.id)
   let movedFrom: string | undefined
   // Subcategories, and top-level rows that hold their own estimate (Taxes).
-  if ((parent.parent || !parent.cat.computed) && others.length === 0 && parent.cat.estimate != null) {
+  if ((parent.parent || !parent.cat.computed) && others.length === 0 && holdsEstimate(parent.cat)) {
     const p = parent.cat
-    const held = { estimate: p.estimate, frequency: p.frequency, autopay: p.autopay, selected: p.selected }
-    rest = patch(rest, p.id, { estimate: undefined, frequency: undefined, autopay: undefined })
+    const held = { estimate: p.estimate, frequency: p.frequency, estimateHistory: p.estimateHistory, autopay: p.autopay, selected: p.selected }
+    rest = patch(rest, p.id, { estimate: undefined, frequency: undefined, estimateHistory: undefined, autopay: undefined })
     movedFrom = p.name
     if (child.name === 'Miscellaneous') child = { ...child, ...held }
     else {

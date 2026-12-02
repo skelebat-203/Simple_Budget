@@ -1,6 +1,7 @@
-import { db, markTx, UID_RE, type AnnualColumns, type BudgetItem, type Category, type Frequency, type DefaultRange, type MonthBoundary, type Settings } from './db'
-import { cleanDescription, cleanName, DESCRIPTION_MAX, MISC_MONTHS_DEFAULT, MISC_MONTHS_MAX, MONEY_MAX, slug } from '../budget/validate'
+import { db, markTx, UID_RE, type AnnualColumns, type BudgetItem, type Category, type Frequency, type DefaultRange, type MonthBoundary, type PastEstimate, type Settings } from './db'
+import { cleanDescription, cleanName, DESCRIPTION_MAX, MISC_MONTHS_DEFAULT, MISC_MONTHS_MAX, MONEY_MAX, PAST_ESTIMATES_MAX, slug } from '../budget/validate'
 import { toV7Structure } from './structure'
+import { holdsEstimate } from '../budget/tree'
 import { ImportError } from '../import/grid'
 import type { ImportPlan } from '../import/plan'
 
@@ -41,12 +42,23 @@ export function validItem(r: unknown): r is BudgetItem {
     && (x.undated === undefined || typeof x.undated === 'boolean')
 }
 
+/** A row's past estimates (v0.8 Estimate history): a short list of dated, positive amounts, each period ending on or after it starts. */
+function validPastEstimates(h: unknown): h is PastEstimate[] {
+  return Array.isArray(h) && h.length <= PAST_ESTIMATES_MAX && h.every((e: PastEstimate) => !!e && typeof e === 'object'
+    && typeof e.from === 'string' && DATE_RE.test(e.from) && typeof e.to === 'string' && DATE_RE.test(e.to) && e.from <= e.to
+    && isMoney(e.amount) && e.amount > 0 && FREQS.has(e.frequency))
+}
+
+/** The shape a past estimate is stored in: no fields beyond the four, so a synced or restored row can't carry extras. */
+export const cleanPastEstimates = (h: PastEstimate[]): PastEstimate[] => h.map(({ from, to, amount, frequency }) => ({ from, to, amount, frequency }))
+
 export function validCategory(r: unknown): r is Category {
   const x = r as Category
   return !!x && typeof x.name === 'string' && x.name.length > 0 && typeof x.color === 'string'
     && (x.parentId === null || Number.isInteger(x.parentId))
     && (x.estimate === undefined || isMoney(x.estimate))
     && (x.frequency === undefined || FREQS.has(x.frequency))
+    && (x.estimateHistory === undefined || validPastEstimates(x.estimateHistory))
     && (x.order === undefined || Number.isInteger(x.order))
     && (x.dueDate === undefined || (typeof x.dueDate === 'string' && DATE_RE.test(x.dueDate)))
     && (x.dueWeekday === undefined || (Number.isInteger(x.dueWeekday) && x.dueWeekday >= 0 && x.dueWeekday <= 6))
@@ -160,10 +172,10 @@ export const categoryRepo = {
       const order = siblings.reduce((m, c) => Math.max(m, (c.order ?? -1) + 1), 0)
       const name = cleanName(cat.name)
       const parent = cat.parentId == null ? undefined : await db.categories.get(cat.parentId)
-      const moves = !!parent && (parent.parentId != null || !parent.computed) && siblings.length === 0 && parent.estimate != null
+      const moves = !!parent && (parent.parentId != null || !parent.computed) && siblings.length === 0 && holdsEstimate(parent)
       if (!moves) return { id: await db.categories.add({ ...cat, name, order }) }
-      const held = { estimate: parent.estimate, frequency: parent.frequency, autopay: parent.autopay, selected: parent.selected || undefined }
-      await db.categories.update(parent.id!, { estimate: undefined, frequency: undefined, autopay: undefined })
+      const held = { estimate: parent.estimate, frequency: parent.frequency, estimateHistory: parent.estimateHistory, autopay: parent.autopay, selected: parent.selected || undefined }
+      await db.categories.update(parent.id!, { estimate: undefined, frequency: undefined, estimateHistory: undefined, autopay: undefined })
       if (name === 'Miscellaneous') return { id: await db.categories.add({ ...cat, ...held, name, order }), movedFrom: parent.name }
       await db.categories.add({ name: 'Miscellaneous', color: cat.color, parentId: parent.id!, order, ...held })
       return { id: await db.categories.add({ ...cat, name, order: order + 1 }), movedFrom: parent.name }
@@ -201,7 +213,7 @@ export const categoryRepo = {
       await absorbRemoved(id, sibs, name, parent?.name ?? 'this category')
       if (!target) { await db.categories.update(id, { name: cleanName(name) }); return 0 }
       // The destination must hold items already, or be empty of purchases and estimate, so nothing is stranded.
-      if (sibs.length === 0 && target.parentId != null && (target.estimate != null || await db.budgetItems.where('categoryId').equals(target.id!).count()))
+      if (sibs.length === 0 && target.parentId != null && (holdsEstimate(target) || await db.budgetItems.where('categoryId').equals(target.id!).count()))
         throw new RowInUseError(`${target.name} holds its own amounts, so nothing can be moved into it.`)
       const order = sibs.reduce((m, s) => Math.max(m, (s.order ?? -1) + 1), 0)
       await db.categories.update(id, { name: cleanName(name), parentId, order })
@@ -238,10 +250,10 @@ export const categoryRepo = {
       // Miscellaneous row under it first, as in Budget setup (0007 §2.1).
       const own = db.budgetItems.where('categoryId').equals(target.id!)
       let movedFrom: string | undefined
-      if (sibs.length === 0 && !target.computed && (target.estimate != null || await own.count())) {
+      if (sibs.length === 0 && !target.computed && (holdsEstimate(target) || await own.count())) {
         if (slug(c.name) === 'miscellaneous') throw new NameTakenError(`“${c.name}” is the name used for ${target.name}’s own amounts`)
-        const held = { estimate: target.estimate, frequency: target.frequency, autopay: target.autopay, selected: target.selected || undefined }
-        await db.categories.update(target.id!, { estimate: undefined, frequency: undefined, autopay: undefined })
+        const held = { estimate: target.estimate, frequency: target.frequency, estimateHistory: target.estimateHistory, autopay: target.autopay, selected: target.selected || undefined }
+        await db.categories.update(target.id!, { estimate: undefined, frequency: undefined, estimateHistory: undefined, autopay: undefined })
         const misc = await db.categories.add({ name: 'Miscellaneous', color: recolor[0]?.color ?? c.color, parentId: target.id!, order: order++, ...held })
         await own.modify({ categoryId: misc })
         movedFrom = target.name
@@ -556,7 +568,7 @@ export function checkBackup(data: unknown): Backup {
     ...b,
     // Descriptions get the same cleaning as names (control and format characters out), as when they are typed or imported.
     budgetItems: b.budgetItems.map(({ id, uid, categoryId, amount, date, description, undated, createdAt, updatedAt }) => ({ id, ...(goodUid(uid) ? { uid } : {}), categoryId, amount, date, ...(description && cleanDescription(description) ? { description: cleanDescription(description) } : {}), ...(undated ? { undated } : {}), createdAt, updatedAt })),
-    categories: cats.map(c => withUid({ ...c, name: cleanName(c.name) })),
+    categories: cats.map(c => withUid({ ...c, name: cleanName(c.name), ...(c.estimateHistory ? { estimateHistory: cleanPastEstimates(c.estimateHistory) } : {}) })),
     settings: b.settings.slice(0, 1).map(s => cleanSettings({ ...s, rewardsEnabled: !!s.rewardsEnabled })),
   }
 }
@@ -608,8 +620,8 @@ export async function applyImport(plan: ImportPlan): Promise<{ purchases: number
       const from = existing.get(idOf(m.from))!
       const to = idOf(m.to)
       await db.budgetItems.where('categoryId').equals(from.id!).modify({ categoryId: to })
-      const held = { estimate: from.estimate, frequency: from.frequency, autopay: from.autopay, dueDate: from.dueDate, dueWeekday: from.dueWeekday, dueDay: from.dueDay, dueDay2: from.dueDay2 }
-      await db.categories.update(from.id!, { estimate: undefined, frequency: undefined, autopay: undefined, dueDate: undefined, dueWeekday: undefined, dueDay: undefined, dueDay2: undefined })
+      const held = { estimate: from.estimate, frequency: from.frequency, estimateHistory: from.estimateHistory, autopay: from.autopay, dueDate: from.dueDate, dueWeekday: from.dueWeekday, dueDay: from.dueDay, dueDay2: from.dueDay2 }
+      await db.categories.update(from.id!, { estimate: undefined, frequency: undefined, estimateHistory: undefined, autopay: undefined, dueDate: undefined, dueWeekday: undefined, dueDay: undefined, dueDay2: undefined })
       await db.categories.update(to, held)
     }
     // A row the sheet uses that was deleted in Budget setup comes back with its purchases (0019 §5, X1).
@@ -619,6 +631,15 @@ export async function applyImport(plan: ImportPlan): Promise<{ purchases: number
       if (!isMoney(e.estimate) || e.estimate <= 0) throw new ImportError('File has an estimate that isn’t a valid amount.')
       const now = await db.categories.get(id)
       if (now?.estimate == null) await db.categories.update(id, { estimate: e.estimate, frequency: e.frequency })
+    }
+    // Each sheet's estimate is kept for the sheet's own dates; the row's current estimate stays as it is (0017 rule 13).
+    for (const e of plan.pastEstimates) {
+      const id = idOf(e.categoryId)
+      const past: PastEstimate = { from: e.from, to: e.to, amount: e.estimate, frequency: e.frequency }
+      if (!validPastEstimates([past])) throw new ImportError('File has an estimate that isn’t a valid amount or period.')
+      const kept = ((await db.categories.get(id))?.estimateHistory ?? []).filter(x => x.from !== past.from || x.to !== past.to)
+      const next = [...kept, past].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)).slice(-PAST_ESTIMATES_MAX)
+      await db.categories.update(id, { estimateHistory: next })
     }
     const stamp = Date.now()
     const rows: BudgetItem[] = plan.purchases.map((p, i) => {

@@ -76,7 +76,7 @@ Things in the files the importer must handle:
 
 **Cell notes. Decided 2026-11-11:** XLSX and ODS cell notes become the purchase description. CSV has none.
 
-**v0.8 (`0017` rule 13):** imported estimates never change an existing estimate; keeping them as history is the v0.8 "Estimate history" item. **Estimates (Est. columns).** **Proposed:** the Monthly Est. total becomes the item's estimate with frequency Monthly. The weekly Est. cells are not used to guess a schedule or due day (**open, Q3**).
+**v0.8 (`0017` rule 13):** imported estimates never change an existing estimate; they are kept as history for their own dates (`0019` §9). **Estimates (Est. columns).** **Proposed:** the Monthly Est. total becomes the item's estimate with frequency Monthly. The weekly Est. cells are not used to guess a schedule or due day (**open, Q3**).
 
 **Removed in v0.8 (`0017` rule 1):** the sum checks below give no warning; the import uses the values. **Checks.** The preview adds each row's week Act. cells and compares the sum with its Monthly Act. cell. A difference shows as a warning on that row; it does not block the import.
 

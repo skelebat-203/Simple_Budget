@@ -51,6 +51,7 @@ export async function run(check: Check) {
       check(backup.budgetItems.length === after.items && backup.budgetItems.filter(i => i.undated).length === undated, `${tag} backup check keeps every purchase and mark`)
       check(onTotal.length === 0, `${tag} no purchase stored on a total row`)
       check(cats.every(c => c.estimate == null || c.selected), `${tag} every row with an estimate is selected`)
+      check(cats.every(c => !c.estimateHistory || c.estimate != null) && backup.categories.filter(c => c.estimateHistory).length === cats.filter(c => c.estimateHistory).length, `${tag} past estimates sit on rows with a current estimate, and the backup keeps them`)
     }
   }
 
@@ -237,5 +238,34 @@ export async function run(check: Check) {
     const pinned = await db.categories.get(pin)
     check(pinned?.pinned === true && pinned.selected === true, 'Save for future pins an item so it keeps its own Annual row')
     check(await pinItem(999_999).then(() => false, () => true), 'Save for future on an item that no longer exists is refused')
+  }
+
+  {
+    // Estimate history (v0.8): a sheet's estimate is kept for the sheet's own month and never changes the row's current estimate (0017 rule 13).
+    await reset(true)
+    const estCsv = (est: string) => strToU8(`September,,,,09/03 - 09/09,,09/10 - 09/16,,Monthly,\n,,,,Est.,Act.,Est.,Act.,Est.,Act.\nExpenses,,,,,,,,,\n,Groceries,,,,10.00,,,${est},10.00\n`)
+    await applyImport(await preview('est.csv', estCsv('300.00')))
+    const grocer = async () => (await categoryRepo.list()).filter(c => c.name === 'Groceries').at(-1)!
+    const first = await grocer()
+    check(first.estimate === 300 && JSON.stringify(first.estimateHistory) === JSON.stringify([{ from: '2023-09-01', to: '2023-09-30', amount: 300, frequency: 'month' }]), `import: a row with no estimate gets it, and the sheet’s month is kept as history (${JSON.stringify(first.estimateHistory)})`)
+    await db.categories.update(first.id!, { estimate: 100 })
+    const again = await preview('est.csv', estCsv('350.00'), { existing: { 0: 'overwrite' } })
+    check(again.pastEstimates.length === 1 && again.pastEstimates[0].estimate === 350 && again.checks.some(c => c.kind === 'keepsEstimate'), 'import: the preview keeps the current estimate and holds the sheet’s for its own dates')
+    await applyImport(again)
+    const second = await grocer()
+    check(second.estimate === 100 && second.estimateHistory?.length === 1 && second.estimateHistory[0].amount === 350, 'import again: the current estimate is untouched and the same month’s history is replaced, not doubled')
+    const bk = checkBackup(JSON.parse(JSON.stringify(await exportBackup())))
+    check(JSON.stringify(bk.categories.find(c => c.id === second.id)?.estimateHistory) === JSON.stringify(second.estimateHistory), 'backup: a row’s past estimates come back unchanged')
+    const damaged = JSON.parse(JSON.stringify(await exportBackup()))
+    damaged.categories.find((c: { id: number }) => c.id === second.id).estimateHistory = [{ from: '2023-09-30', to: '2023-09-01', amount: 5, frequency: 'month' }]
+    check((() => { try { checkBackup(damaged); return false } catch { return true } })(), 'backup: a past estimate that ends before it starts is refused')
+    // The estimate moves, with its history, to the Miscellaneous row a subcategory gets when it gains its first item.
+    const exp = (await categoryRepo.list()).find(c => c.name === 'Expenses' && c.parentId == null)!
+    const holder = (await categoryRepo.add({ name: 'History Holder', parentId: exp.id!, color: 'lighter-orange', selected: true })).id
+    await categoryRepo.update(holder, { estimate: 20, frequency: 'month', estimateHistory: second.estimateHistory })
+    await categoryRepo.add({ name: 'History Kid', parentId: holder, color: 'even-lighter-orange', selected: true })
+    const kids = (await categoryRepo.list()).filter(c => c.parentId === holder)
+    const miscKid = kids.find(c => c.name === 'Miscellaneous')
+    check(!!miscKid && JSON.stringify(miscKid.estimateHistory) === JSON.stringify(second.estimateHistory) && !(await db.categories.get(holder))?.estimateHistory, 'a subcategory’s first item: the estimate history moves with the estimate to Miscellaneous')
   }
 }

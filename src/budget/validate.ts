@@ -6,6 +6,8 @@ export const MONEY_MAX = 999_999_999.99
 /** Misc. Breakdown setting (0014 M4): an Incidentals item bought in this many of the 12 months or fewer is counted in Misc. 0 groups nothing, 12 groups every item. */
 export const MISC_MONTHS_DEFAULT = 6
 export const MISC_MONTHS_MAX = 12
+/** Most past estimates one row keeps (10 years of months); the oldest go first. Keeps a synced record far under its size limit. */
+export const PAST_ESTIMATES_MAX = 120
 
 /**
  * Clean a user-typed name: Unicode NFC, drop control and format characters
