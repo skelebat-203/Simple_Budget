@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AmountField, Button, Dialog, ErrorSummary, focusFirstError, Toggle, type FieldError } from '../components/ui'
+import { Accordion } from '../components/ui/Accordion'
 import { Expander } from '../components/ui/Expander'
 import { BudgetTable } from '../components/BudgetTable'
 import { announce, useAnnounce } from '../components/ui/announcer'
@@ -25,10 +26,14 @@ const ANNUAL_COLUMNS: { value: AnnualColumns; label: string }[] = [
 const MISC_MONTH_CHOICES = Array.from({ length: MISC_MONTHS_MAX + 1 }, (_, n) => n)
 const DAYS = WEEKDAYS
 const BOUNDARIES: { value: MonthBoundary; label: string }[] = [
-  { value: 'weeks', label: 'Whole weeks (each month starts and ends on a full week)' },
-  { value: 'calendar', label: 'Calendar month (the 1st to the last day)' },
+  { value: 'weeks', label: 'Whole weeks' },
+  { value: 'calendar', label: 'Calendar month' },
 ]
 const MONTH = { label: '', from: '', to: '', days: 30.44 }
+/** The accordion sections (0019 §10). All start open except the budget table. */
+type Section = 'table' | 'dates' | 'annual' | 'extras' | 'preview'
+const SECTIONS_OPEN: Record<Section, boolean> = { table: false, dates: true, annual: true, extras: true, preview: true }
+const onOff = (on: boolean) => on ? 'on' : 'off'
 
 /** Budget setup overlay (0007 §5). Edits a working copy; Save stores it and closes, Cancel drops it. */
 export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnabled, notificationsEnabled, onClose, onSaved }: {
@@ -72,6 +77,8 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   /** Delete mode (0019 §5): the boxes mark rows to delete, and every other control waits. `marks` holds the marked row ids. */
   const [deleting, setDeleting] = useState(false)
   const [marks, setMarks] = useState<Set<number>>(new Set())
+  const [sections, setSections] = useState(SECTIONS_OPEN)
+  const toggleSection = (s: Section) => setSections(o => ({ ...o, [s]: !o[s] }))
   useAnnounce(status)
   useAnnounce(notifyMsg)
   useAnnounce(saveError)
@@ -104,6 +111,8 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   const roots = useMemo(() => buildTree(liveCats(work)), [work])
   const repeated = useMemo(() => repeatedNames(roots), [roots])
   const say = (n: CatNode) => spokenName(n, repeated)
+  /** Items the user has selected, for the closed table's summary line (the rows with a box, as in `setupRow`). */
+  const selectedCount = useMemo(() => flatten(roots).filter(n => !n.children.length && (n.parent || !n.cat.computed) && n.cat.selected).length, [roots])
   const estText = (c: Cat) => est[c.id] ?? (c.estimate != null ? String(c.estimate) : '')
 
   /** Store a row's typed estimate in the working copy (before it can move, §2.1). */
@@ -182,7 +191,12 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
     }
     setErrors(errs)
     const list: FieldError[] = Object.entries(errs).map(([fieldId, message]) => ({ fieldId, message }))
-    if (list.length) { requestAnimationFrame(() => focusFirstError(list, bannerRef.current)); return }
+    if (list.length) {
+      // The errors are in the table: open it first, so the field to focus can be seen.
+      setSections(o => ({ ...o, table: true }))
+      requestAnimationFrame(() => focusFirstError(list, bannerRef.current))
+      return
+    }
     setSaving(true)
     let moved = 0
     try {
@@ -399,10 +413,13 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
         <Button type="button" aria-disabled={deleting || undefined} onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
       </>}>
       <>
-        <ErrorSummary ref={bannerRef} errors={errorList} />
+        <ErrorSummary ref={bannerRef} errors={errorList} reveal={() => setSections(o => ({ ...o, table: true }))} />
         <p id="setup-help" className="help">If you’d like to skip ahead just select “Save” at the bottom of the screen. Income, Tax, Emergency fund, Charity, and a few other items have been preselected for you.</p>
         <p className="status">{status}</p>
 
+        {/* Five accordion sections (0019 §10); all start open except the budget table. In delete mode the table's header waits. */}
+        <Accordion id="setup-table" title="Budget table" summary={`${selectedCount} ${selectedCount === 1 ? 'item' : 'items'} selected`}
+          open={sections.table} onToggle={() => toggleSection('table')} waiting={deleting} flush>
         <div className="setup-delete">
           <Button type="button" className="secondary" id="delete-items" aria-disabled={deleting || undefined} aria-describedby={deleting ? 'delete-help' : undefined}
             onClick={startDelete}>Delete items</Button>
@@ -430,51 +447,25 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
             <Button type="button" className="danger" id="delete-confirm" aria-label="Delete the marked items" onClick={() => endDelete(true)}>Delete</Button>
           </div>
         )}
+        </Accordion>
 
         {/* Delete mode: everything below the table waits (inert: not focusable or clickable). */}
-        <div inert={deleting || undefined}>
-        {/* Settings sit side by side from 1280px, in DOM (reading and tab) order (0007 §10). */}
-        <div className="form-grid setup-settings">
-        <div className="field field-align">
-          <label className="label" htmlFor="week_start">Week starts on</label>
-          <select id="week_start" className="input" value={weekStart} onChange={e => setWeekStart(Number(e.target.value))}>
-            {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-          </select>
-        </div>
+        <div className="setup-sections" inert={deleting || undefined}>
+        <Accordion id="setup-dates" title="Dates and ranges" summary={`${DAYS[weekStart]} · ${BOUNDARIES.find(b => b.value === boundary)?.label} · ${RANGES.find(r => r.value === range)?.label}`}
+          open={sections.dates} onToggle={() => toggleSection('dates')}>
+          <div className="field">
+            <label className="label" htmlFor="week_start">Week starts on</label>
+            <select id="week_start" className="input" value={weekStart} onChange={e => setWeekStart(Number(e.target.value))}>
+              {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+            </select>
+          </div>
+          <Toggle above name="Month boundaries" options={BOUNDARIES} value={boundary} onChange={setBoundary}
+            hint="Whole weeks start and end on a full week. Calendar months run from the 1st to the last day." />
+          <Toggle above name="Default display range" options={RANGES} value={range} onChange={setRange} />
+        </Accordion>
 
-        <fieldset className="fieldset" role="radiogroup" aria-labelledby="month_boundary-legend">
-          <legend id="month_boundary-legend" className="legend">Month boundaries</legend>
-          <ul className="plain-list choice-cards">
-            {BOUNDARIES.map(b => (
-              <li key={b.value}>
-                <label className="choice-card">
-                  <input type="radio" className="sr-only" name="month_boundary" id={`month_boundary-${b.value}`} value={b.value}
-                    checked={boundary === b.value} onChange={() => setBoundary(b.value)} />
-                  <span>{b.label}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-
-        <fieldset className="fieldset" role="radiogroup" aria-labelledby="default_range-legend">
-          <legend id="default_range-legend" className="legend">Default display range</legend>
-          <ul className="plain-list choice-buttons">
-            {RANGES.map(r => (
-              <li key={r.value}>
-                <label className="choice-button">
-                  <input type="radio" className="sr-only" name="default_range" id={`default_range-${r.value}`} value={r.value}
-                    checked={range === r.value} onChange={() => setRange(r.value)} />
-                  {r.label}
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-        </div>
-
-        <fieldset className="fieldset prefs">
-          <legend className="legend">Preferences</legend>
+        <Accordion id="setup-annual" title="Annual table" summary={`${annualColumns === 'rolling' ? 'Rolling' : 'Calendar'} columns · Misc. Breakdown ${miscMonths} ${miscMonths === 1 ? 'month' : 'months'}`}
+          open={sections.annual} onToggle={() => toggleSection('annual')}>
           <Toggle above name="Annual table columns" options={ANNUAL_COLUMNS} value={annualColumns} onChange={setAnnualColumns}
             hint="Calendar shows January to December of one year. Rolling shows the 12 months that end with this month." />
           <div className="field">
@@ -484,6 +475,10 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
             </select>
             <p id="misc_months-help" className="help">In the Annual table, an Incidentals item bought in this many of the 12 months or fewer is counted in the Misc row. Choose 0 to keep every item in its own row.</p>
           </div>
+        </Accordion>
+
+        <Accordion id="setup-extras" title="Rewards and reminders" summary={`Rewards ${onOff(rewards)} · Daily reminder ${onOff(notify)}`}
+          open={sections.extras} onToggle={() => toggleSection('extras')}>
           <div className="field">
             <label className="check">
               <input type="checkbox" id="rewards" checked={rewards} onChange={e => setRewards(e.target.checked)} />
@@ -506,15 +501,14 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
               Daily reminder
             </label>
             <p id="notifications-help" className="help">Asks your browser for permission to show a reminder each evening. Reminders at a set time aren’t available yet; this saves your choice for when they are.</p>
-            <p className="status">{notifyMsg}</p>
+            {notifyMsg && <p className="status">{notifyMsg}</p>}
           </div>
-        </fieldset>
+        </Accordion>
 
-        <section className="preview" aria-labelledby="preview-heading">
-          <h3 id="preview-heading" className="section-title">Preview</h3>
+        <Accordion id="setup-preview" title="Preview" open={sections.preview} onToggle={() => toggleSection('preview')} flush>
           <BudgetTable roots={previewRoots} items={items} range={range} showEstimates idBase="preview" headingLevel={4} preview pageHead
             calendar={{ weekStart, monthBoundary: boundary, annualColumns, miscMonths }} />
-        </section>
+        </Accordion>
         </div>
 
         {saveError && <p className="error">{saveError}</p>}

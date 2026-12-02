@@ -84,8 +84,7 @@
   --tint-page: 90%; /* white mixed into the brown page background beside the app (shows only wider than --size-app-max) */
   --tint-header: 5%; /* black mixed into the table header row */
   --tint-net-row: 85%; /* white mixed into the Net Income row's blue */
-  --tint-selected: 92%; /* white mixed into a chosen card's brown */
-  --tint-selected-hover: 84%; /* the same card on hover */
+  --tint-selected: 92%; /* white mixed into a review section's brown on hover */
   --tint-create-row: 94%; /* white mixed into the Create row's grey */
 
   /* Motion */
@@ -109,7 +108,7 @@
   --size-menu-min: 14rem; /* Screens menu */
   --size-tooltip-max: 16rem;
   --space-tooltip-offset: 6px;
-  --size-column-min: 12rem; /* narrowest column in a settings grid, a choice card or a Create row name */
+  --size-column-min: 12rem; /* narrowest column of a Create row name */
   --size-create-name-max: 18rem;
   --size-create-input: 14rem;
   --size-select-min: 9rem;

@@ -104,7 +104,7 @@
    from collapsing, so the layouts above set no extra gap between controls. Exceptions: tabs sit on the
    tab line (no bottom margin); the wizard's group checkbox and name button keep their hairline gap (owner
    exception); menu items and listbox options are parts of one menu or list, not separate controls. */
-.btn, .input, .tab, .check, .hit, .toggle, .choice-button, .choice-card, .chevron, .name-link, .expander, .help-btn,
+.btn, .input, .tab, .check, .hit, .toggle, .choice-button, .acc-button, .chevron, .name-link, .expander, .help-btn,
 .details summary, .import-more summary, .sheet-block > summary, .wizard-list label, .wizard-group { margin: var(--space-control); }
 .tab { margin-bottom: calc(-1 * var(--border-medium)); }
 .wizard-group > .wizard-group-check, .wizard-group > .expander { margin: 0; }
@@ -210,7 +210,6 @@
 .btn.icon { padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .name-line { display: inline-flex; align-items: center; gap: 0; flex-wrap: wrap; }
 .btn.small { padding: var(--space-xs) var(--space-sm); }
-.preview { display: flex; flex-direction: column; gap: var(--space-sm); }
 
 .dialog.setup { display: flex; flex-direction: column; width: min(var(--size-dialog-setup), 100%); }
 .dialog.setup[open] { display: flex; }
@@ -247,17 +246,32 @@
 .expander { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: var(--size-touch); padding: 0 var(--space-xs); border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .expander:hover { text-decoration: underline; }
 
-/* Month boundaries: large selectable boxes, side by side. */
-.choice-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--size-column-min), 1fr)); gap: var(--space-sm); width: 100%; }
-.choice-card {
-  display: flex; gap: var(--space-sm); align-items: flex-start; height: var(--size-fill);
-  padding: var(--space-md); border: var(--border-medium) solid var(--color-border); border-radius: var(--radius-md); cursor: pointer;
+/* --- Accordion (0019 §10): a heading holding one full-width button, and the panel it shows. Budget setup's sections. --- */
+.setup-sections { display: flex; flex-direction: column; gap: var(--space-lg); }
+.acc { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); }
+.acc, .acc-panel, .acc-panel > * { min-width: 0; max-width: 100%; } /* a wide table scrolls in its own box, not the dialog */
+.acc-heading { margin: 0; font-size: inherit; font-weight: var(--font-weight-normal); } /* only the title is bold */
+.acc-button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); width: var(--size-fill); min-height: var(--size-touch); padding: var(--space-sm) var(--space-md);
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.acc-button:hover { background: var(--color-border); }
+.acc-button[aria-disabled="true"] { opacity: var(--opacity-disabled); cursor: not-allowed; }
+.acc-text { display: flex; flex-direction: column; }
+.acc-title { font-weight: var(--font-weight-bold); }
+.acc-sum { font-size: var(--font-size-sm); }
+.acc-panel { display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-md); border-top: var(--border-thin) solid var(--color-border); }
+.acc-panel[hidden] { display: none; }
+.acc-panel.flush { padding-inline: 0; }
+.acc-panel.flush > .setup-delete, .acc-panel.flush .table-heading { padding-inline: var(--space-md); }
+/* A Toggle in a section: options as wide as the longest label from 640px; the full width on phones, as the Budget range does. */
+.acc-panel .toggle-above .toggle { grid-auto-columns: 1fr; width: fit-content; max-width: 100%; }
+.acc-panel .toggle-above .toggle-option { white-space: nowrap; }
+@media (max-width: 639.98px) {
+  .acc-panel .toggle-field.toggle-above { width: 100%; align-items: stretch; }
+  .acc-panel .toggle-above .toggle { flex: 1; width: auto; }
+  .acc-panel .toggle-above .toggle-option { padding: 0 var(--space-sm); text-align: center; white-space: normal; }
 }
-.choice-card input { width: var(--size-checkbox); height: var(--size-checkbox); flex: none; accent-color: var(--color-primary-background); }
-.choice-card:has(:checked) { border-color: var(--color-primary-background); background: color-mix(in srgb, var(--color-primary-background), white var(--tint-selected)); }
-.choice-card:has(:focus-visible) { outline: var(--focus-width) solid var(--color-info); outline-offset: var(--focus-offset); }
 
-/* Default display range: radios shown as buttons. */
+/* Radios shown as buttons (the wizard's choices). */
 .choice-buttons { display: flex; gap: 0; flex-wrap: wrap; }
 .choice-button {
   display: inline-flex; align-items: center; justify-content: center; min-height: var(--size-touch); min-width: var(--size-touch);
@@ -369,19 +383,12 @@ body { background: color-mix(in srgb, var(--color-primary-background), white var
    (label row, control, error), so labels and controls line up across a row. Help text is in the
    info button on the label row (v0.7 step 15e). */
 .form-grid { display: flex; flex-direction: column; gap: var(--space-md); }
-.form-grid.setup-settings { gap: var(--space-lg); }
 @media (min-width: 640px) {
-  .form-grid:not(.setup-settings):not(.purchase-dialog *) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md) var(--space-lg); align-items: start; }
-  .form-grid:not(.setup-settings):not(.purchase-dialog *) > .field { grid-row: span 3; display: grid; grid-template-rows: subgrid; row-gap: var(--space-xs); }
-  .form-grid:not(.setup-settings):not(.purchase-dialog *) > .field > * { grid-row: 2; }
-  .form-grid:not(.setup-settings):not(.purchase-dialog *) > .field > .label-row { grid-row: 1; }
-  .form-grid:not(.setup-settings):not(.purchase-dialog *) > .field > .error { grid-row: 3; }
-}
-@media (min-width: 1280px) {
-  .form-grid.setup-settings { display: grid; grid-template-columns: minmax(var(--size-column-min), auto) minmax(0, 1fr) auto; gap: var(--space-md) var(--space-lg); align-items: start; }
-  /* Side by side, a fieldset's first control lines up with "Week starts on": the legend takes the label's
-     place, and the top padding stands in for the reserved help line and the two gaps (.field-align). */
-  .form-grid.setup-settings > .fieldset { padding-top: calc(var(--font-size-sm) * var(--line-height-help) + 2 * var(--space-xs)); }
+  .form-grid:not(.purchase-dialog *) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md) var(--space-lg); align-items: start; }
+  .form-grid:not(.purchase-dialog *) > .field { grid-row: span 3; display: grid; grid-template-rows: subgrid; row-gap: var(--space-xs); }
+  .form-grid:not(.purchase-dialog *) > .field > * { grid-row: 2; }
+  .form-grid:not(.purchase-dialog *) > .field > .label-row { grid-row: 1; }
+  .form-grid:not(.purchase-dialog *) > .field > .error { grid-row: 3; }
 }
 
 /* --- Small UI fixes (v0.4 step 2) --- */
@@ -570,8 +577,6 @@ nav.toolbar .btn.icon { flex: none; }
 .name-link:hover { text-decoration-thickness: var(--border-thick); }
 .name-link:hover, .expander:hover { color: var(--color-foreground-page); } /* same reason as .option:hover */
 .help-btn:not(:disabled):hover { border-color: var(--color-primary-hover); }
-.choice-card:hover { background: var(--color-border); border-color: var(--color-primary-background); }
-.choice-card:has(:checked):hover { background: color-mix(in srgb, var(--color-primary-background), white var(--tint-selected-hover)); }
 .choice-button:hover { background: var(--color-border); }
 .choice-button:has(:checked):hover { background: var(--color-primary-hover); }
 .details summary:hover { background: var(--color-border); }
@@ -742,11 +747,13 @@ nav.toolbar .btn.icon { flex: none; }
 .update-issues { border-inline-start: var(--border-accent) solid var(--color-warn); padding-inline-start: var(--space-sm); }
 .update-issues h3 { color: var(--color-warn); }
 
-/* --- Small screens (human, 2026-11-29): every dialog fills the screen, the page behind it doesn't scroll,
+/* The page behind an open dialog doesn't scroll at any width (human, 2026-12-01): the dialog is the one vertical scroll. */
+html:has(.dialog[open]) { overflow: hidden; }
+
+/* --- Small screens (human, 2026-11-29): every dialog fills the screen,
    and the review's top-level sections lose their side spacing so their content gets the width. Last in the file so it wins. --- */
 @media (max-width: 639.98px) {
   .dialog[open] { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; border-radius: 0; }
-  html:has(.dialog[open]) { overflow: hidden; }
   .review-sec:not(.review-sub) { border-inline: 0; border-radius: 0; }
   .review-sec:not(.review-sub) > summary { padding-inline: 0; }
   .review-sec:not(.review-sub) > .review-sec-body { padding-inline: 0; }

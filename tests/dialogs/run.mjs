@@ -48,6 +48,8 @@ const focusIn = id => page.evaluate(i => { const d = document.getElementById(i);
 const activeId = () => page.evaluate(() => document.activeElement?.id ?? '')
 const press = async (key, shift = false) => { if (shift) await page.keyboard.down('Shift'); await page.keyboard.press(key); if (shift) await page.keyboard.up('Shift'); await settle() }
 const clickId = async id => { await page.click(`[id="${id}"]`); await settle() }
+/** Budget setup's budget table starts closed (0019 §10): open it before a check reaches into the table. */
+const openSetupTable = async () => { if (await page.evaluate(() => document.getElementById('setup-table')?.getAttribute('aria-expanded') !== 'true')) await clickId('setup-table') }
 
 /** The checks every dialog gets: focus on open, Tab and Shift+Tab stay inside, Escape closes it and focus returns to the opener. */
 async function standard(name, id, openerId, { returns = true, selfFocus = true } = {}) {
@@ -330,9 +332,40 @@ try {
   const named = await page.evaluate(() => document.getElementById('setup')?.getAttribute('aria-labelledby') === 'setup-title' && !!document.getElementById('setup-title'))
   check('Budget setup: named by its heading', named)
   await standard('Budget setup', 'setup', '', { returns: false })
-  // Table controls, with each category's Create row open so its fields are checked too.
+  // Accordion sections (0019 §10): all open except the budget table, which says how many items are selected.
   await clickId('help-button')
   await clickId('onboarding-advanced-options')
+  const sectionState = await page.evaluate(() => Object.fromEntries(['table', 'dates', 'annual', 'extras', 'preview'].map(k => {
+    const b = document.getElementById(`setup-${k}`); const p = document.getElementById(`setup-${k}-panel`)
+    return [k, { expanded: b?.getAttribute('aria-expanded'), hidden: p?.hidden, named: p?.getAttribute('aria-labelledby') === `setup-${k}`, heading: b?.parentElement?.tagName }]
+  })))
+  check('Budget setup: every section is open except the budget table', Object.entries(sectionState).every(([k, s]) => s.expanded === String(k !== 'table') && s.hidden === (k === 'table') && s.named && s.heading === 'H3'), JSON.stringify(sectionState))
+  check('Budget setup: the page behind it does not scroll (the dialog is the one vertical scroll)', await page.evaluate(() => getComputedStyle(document.documentElement).overflowY === 'hidden'))
+  check('Budget setup: the closed budget table shows how many items are selected', /^\d+ items? selected$/.test(await page.evaluate(() => document.querySelector('#setup-table .acc-sum')?.textContent ?? '')))
+  // SETUP_SHOTS={folder} saves the dialog at 380, 320 and 1280px, as it opens (table closed) in a window tall enough to show all of it.
+  if (process.env.SETUP_SHOTS) {
+    for (const width of [380, 320, 1280]) { await page.setViewport({ width, height: 3000 }); await settle(); await page.screenshot({ path: join(process.env.SETUP_SHOTS, `setup-${width}.png`) }) }
+    await page.setViewport({ width: WIDTH, height: HEIGHT }); await settle()
+  }
+  await openSetupTable()
+  check('Budget setup: the budget table button opens the table',await page.evaluate(() => { const t = document.querySelector('#setup .setup-table')?.getBoundingClientRect(); return !!t && t.height > 0 }))
+  await clickId('setup-table')
+  check('Budget setup: the budget table button closes the table again', await page.evaluate(() => document.getElementById('setup-table-panel')?.hidden === true))
+  // An error in the table opens the closed table: Save focuses the field, and so does the banner link after the table was closed by hand.
+  await openSetupTable()
+  await page.click('#setup input[id^=estimate-]'); await page.keyboard.type('abc'); await settle()
+  await clickId('setup-table')
+  await page.evaluate(() => [...document.querySelectorAll('#setup .dialog-actions button')].find(b => b.textContent.trim() === 'Save')?.click()); await sleep(500)
+  const focusedField = () => page.evaluate(() => document.activeElement?.id ?? '')
+  check('Budget setup: Save with an error opens the closed table and focuses the field', (await page.evaluate(() => document.getElementById('setup-table')?.getAttribute('aria-expanded'))) === 'true' && (await focusedField()).startsWith('estimate-'), await focusedField())
+  await clickId('setup-table')
+  await page.evaluate(() => document.querySelector('#setup .banner a')?.click()); await sleep(300)
+  check('Budget setup: an error link opens a table closed by hand and focuses the field', (await page.evaluate(() => document.getElementById('setup-table')?.getAttribute('aria-expanded'))) === 'true' && (await focusedField()).startsWith('estimate-'), await focusedField())
+  await press('Escape')
+  await clickId('help-button')
+  await clickId('onboarding-advanced-options')
+  // Table controls, with each category's Create row open so its fields are checked too.
+  await openSetupTable()
   await page.evaluate(() => document.querySelectorAll('#setup button[id^=create-][id$=-add]').forEach(b => b.click())); await settle()
   await tableRules('Budget setup')
   await press('Escape')
@@ -742,6 +775,7 @@ try {
 
   // Delete items (0019 §5) on Pet care: delete mode clears the boxes and makes the rest wait; Cancel and Escape change nothing; Delete hides the row from the lists.
   await clickId('help-button'); await clickId('onboarding-advanced-options')
+  await openSetupTable()
   const box = (verb, name) => `#setup input[aria-label="${verb} ${name}"]`
   const marked = () => page.evaluate(() => document.querySelectorAll('#setup .setup-table input[id^=select-]:checked').length)
   const hasBtn = id => page.evaluate(i => !!document.getElementById(i), id)
@@ -751,10 +785,11 @@ try {
   const waits = await page.evaluate(() => ({
     est: document.querySelector('#setup input[id^=estimate-]')?.getAttribute('aria-disabled'),
     save: [...document.querySelectorAll('#setup .dialog-actions button')].find(b => b.textContent.trim() === 'Save')?.getAttribute('aria-disabled'),
-    below: !!document.querySelector('#setup .setup-settings')?.closest('[inert]'),
+    below: !!document.querySelector('#setup .setup-sections')?.hasAttribute('inert'),
     button: document.getElementById('delete-items')?.getAttribute('aria-disabled'),
+    section: document.getElementById('setup-table')?.getAttribute('aria-disabled'),
   }))
-  check('Delete items: delete mode clears the boxes and the other controls wait', (await marked()) === 0 && waits.est === 'true' && waits.save === 'true' && waits.below && waits.button === 'true', JSON.stringify(waits))
+  check('Delete items: delete mode clears the boxes and the other controls wait', (await marked()) === 0 && waits.est === 'true' && waits.save === 'true' && waits.below && waits.button === 'true' && waits.section === 'true', JSON.stringify(waits))
   check('Delete items: Cancel and Delete are under the table, with names of their own', await page.evaluate(() => {
     const t = document.querySelector('#setup .setup-table-box')?.getBoundingClientRect(); const c = document.getElementById('delete-cancel'), d = document.getElementById('delete-confirm')
     return !!t && !!c && !!d && c.getBoundingClientRect().top >= t.bottom && d.getBoundingClientRect().top >= t.bottom && c.getAttribute('aria-label') === 'Cancel deleting items' && d.textContent.trim() === 'Delete'

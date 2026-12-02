@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.8.11",
+      "changes": [
+        "Budget setup is now in sections that open and close.",
+        "The budget table starts closed. Its title shows how many items you chose.",
+        "Each section shows your choices under its title, even when it is closed.",
+        "Month boundaries and Default display range are now two-choice buttons.",
+        "If Save finds a mistake in the budget table, the table opens.",
+        "When a window is open, the page behind it no longer scrolls."
+      ]
+    },
+    {
       "version": "0.8.10",
       "changes": [
         "Estimates from an imported file now show in the weeks and months they came from.",

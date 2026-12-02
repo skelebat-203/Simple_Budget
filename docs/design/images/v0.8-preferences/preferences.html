@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Preferences UI mockups</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../src/index.css">
+<link rel="stylesheet" href="../../../../src/App.css">
+<style>
+  /* Mockup only, on the app's own styles. Sample data, 380px. Open with ?option=groups, ?option=list or ?option=accordion.
+     It shows the settings below the Budget setup table, as they sit today (Week starts on, Month boundaries, Default display range, Preferences). */
+  .main { min-height: 0; gap: var(--space-md); }
+  .mock-label { font-weight: var(--font-weight-bold); margin: 0; }
+  .opt { display: none; flex-direction: column; gap: var(--space-md); }
+  body.o-groups .opt-groups, body.o-list .opt-list, body.o-accordion .opt-accordion { display: flex; }
+  .opt .toggle-field { align-items: stretch; width: 100%; }
+  .opt .toggle { grid-auto-columns: 1fr; width: 100%; }
+  .opt .toggle-option { white-space: normal; text-align: center; padding: 0 var(--space-sm); }
+  .opt .fieldset { width: 100%; }
+
+  /* List: one list, hairline dividers, no boxes. */
+  .rows { list-style: none; margin: 0; padding: 0; border-top: var(--border-thin) solid var(--color-border); }
+  .rows > li { padding: var(--space-md) 0; border-bottom: var(--border-thin) solid var(--color-border); display: flex; flex-direction: column; gap: var(--space-xs); }
+  .rows .toggle-field .toggle-name, .rows .label { font-weight: var(--font-weight-bold); }
+  .rows .check { font-weight: var(--font-weight-bold); }
+  .rows .help { margin: 0 var(--space-control); }
+  .group-head { font-size: var(--font-size-lg); margin: 0; }
+
+  /* Accordion: three expanders, each with a one-line summary of the current choices. */
+  .acc { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); }
+  .acc + .acc { margin-top: 0; }
+  .acc > summary { list-style: none; display: flex; flex-direction: column; gap: 0; padding: var(--space-sm) var(--space-md); min-height: var(--size-touch); cursor: pointer; position: relative; padding-inline-end: calc(var(--space-md) + var(--size-touch)); margin: 0; }
+  .acc > summary::-webkit-details-marker { display: none; }
+  .acc > summary::after { content: '▴'; position: absolute; inset-inline-end: var(--space-md); top: var(--space-sm); }
+  .acc[open] > summary::after { content: '▾'; }
+  .acc[open] > summary { border-bottom: var(--border-thin) solid var(--color-border); }
+  .acc-title { font-weight: var(--font-weight-bold); }
+  .acc-sum { font-size: var(--font-size-sm); }
+  .acc-body { display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-md); }
+</style></head>
+<body><main class="main">
+  <p class="mock-label" id="mock-label"></p>
+
+  <!-- Option "Groups": three labelled cards -->
+  <div class="opt opt-groups">
+    <h2 class="section-title" style="margin:0">Settings</h2>
+    <fieldset class="fieldset">
+      <legend class="legend">Dates and ranges</legend>
+      <div class="field" style="width:100%">
+        <label class="label" for="g-ws">Week starts on</label>
+        <select id="g-ws" class="input"><option selected>Sunday</option><option>Monday</option></select>
+      </div>
+      <div class="toggle-field toggle-above"><span class="toggle-name" id="g-mb">Month boundaries</span>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="g-mb" aria-describedby="g-mb-h">
+          <label class="toggle-option"><input type="radio" name="g-mb" checked><span>Whole weeks</span></label>
+          <label class="toggle-option"><input type="radio" name="g-mb"><span>Calendar month</span></label></div></div>
+        <p id="g-mb-h" class="toggle-hint">Whole weeks: each month starts and ends on a full week. Calendar month: the 1st to the last day.</p>
+      </div>
+      <div class="toggle-field toggle-above"><span class="toggle-name" id="g-dr">Default display range</span>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="g-dr">
+          <label class="toggle-option"><input type="radio" name="g-dr"><span>Week</span></label>
+          <label class="toggle-option"><input type="radio" name="g-dr" checked><span>Month</span></label></div></div>
+      </div>
+    </fieldset>
+    <fieldset class="fieldset">
+      <legend class="legend">Annual table</legend>
+      <div class="toggle-field toggle-above"><span class="toggle-name" id="g-ac">Columns</span>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="g-ac" aria-describedby="g-ac-h">
+          <label class="toggle-option"><input type="radio" name="g-ac"><span>Calendar</span></label>
+          <label class="toggle-option"><input type="radio" name="g-ac" checked><span>Rolling</span></label></div></div>
+        <p id="g-ac-h" class="toggle-hint">Calendar: January to December. Rolling: the 12 months that end with this month.</p>
+      </div>
+      <div class="field" style="width:100%">
+        <label class="label" for="g-mm">Misc. Breakdown months</label>
+        <select id="g-mm" class="input" aria-describedby="g-mm-h"><option>6 (default)</option></select>
+        <p id="g-mm-h" class="help">An Incidentals item bought in this many of the 12 months or fewer goes in the Misc row. Choose 0 to keep every item in its own row.</p>
+      </div>
+    </fieldset>
+    <fieldset class="fieldset">
+      <legend class="legend">Rewards and reminders</legend>
+      <div class="field">
+        <label class="check"><input type="checkbox" checked> Rewards when you save an amount</label>
+        <button type="button" class="btn secondary small">Preview reward</button>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" aria-describedby="g-n-h"> Daily reminder</label>
+        <p id="g-n-h" class="help">Saves your choice for when reminders at a set time are ready. Your browser will ask for permission.</p>
+      </div>
+    </fieldset>
+  </div>
+
+  <!-- Option "List": one list of rows with dividers, short help under each -->
+  <div class="opt opt-list">
+    <h2 class="section-title" style="margin:0">Settings</h2>
+    <h3 class="group-head" style="font-size:var(--font-size-base)">Dates</h3>
+    <ul class="rows">
+      <li><label class="label" for="l-ws">Week starts on</label>
+        <select id="l-ws" class="input"><option selected>Sunday</option><option>Monday</option></select></li>
+      <li><div class="toggle-field toggle-above"><span class="toggle-name" id="l-mb">Month boundaries</span>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="l-mb" aria-describedby="l-mb-h">
+          <label class="toggle-option"><input type="radio" name="l-mb" checked><span>Whole weeks</span></label>
+          <label class="toggle-option"><input type="radio" name="l-mb"><span>Calendar month</span></label></div></div>
+        <p id="l-mb-h" class="toggle-hint">Whole weeks start and end on a full week. Calendar months run from the 1st to the last day.</p></div></li>
+      <li><div class="toggle-field toggle-above"><span class="toggle-name" id="l-dr">Default display range</span>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="l-dr">
+          <label class="toggle-option"><input type="radio" name="l-dr"><span>Week</span></label>
+          <label class="toggle-option"><input type="radio" name="l-dr" checked><span>Month</span></label></div></div></div></li>
+    </ul>
+    <h3 class="group-head" style="font-size:var(--font-size-base)">Annual table</h3>
+    <ul class="rows">
+      <li><div class="toggle-field toggle-above"><span class="toggle-name" id="l-ac">Annual table columns</span>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="l-ac" aria-describedby="l-ac-h">
+          <label class="toggle-option"><input type="radio" name="l-ac"><span>Calendar</span></label>
+          <label class="toggle-option"><input type="radio" name="l-ac" checked><span>Rolling</span></label></div></div>
+        <p id="l-ac-h" class="toggle-hint">Rolling shows the 12 months that end with this month.</p></div></li>
+      <li><label class="label" for="l-mm">Misc. Breakdown months</label>
+        <select id="l-mm" class="input" aria-describedby="l-mm-h"><option>6 (default)</option></select>
+        <p id="l-mm-h" class="help">Incidentals items bought in this many months or fewer go in the Misc row.</p></li>
+    </ul>
+    <h3 class="group-head" style="font-size:var(--font-size-base)">Extras</h3>
+    <ul class="rows">
+      <li><label class="check"><input type="checkbox" checked> Rewards when you save an amount</label>
+        <button type="button" class="btn secondary small">Preview reward</button></li>
+      <li><label class="check"><input type="checkbox" aria-describedby="l-n-h"> Daily reminder</label>
+        <p id="l-n-h" class="help">Your browser will ask for permission. Reminders at a set time are not ready yet.</p></li>
+    </ul>
+  </div>
+
+  <!-- Option "Accordion": three expanders with a summary line each; the first is open -->
+  <div class="opt opt-accordion">
+    <h2 class="section-title" style="margin:0">Settings</h2>
+    <details class="acc" open>
+      <summary><span class="acc-title">Dates and ranges</span><span class="acc-sum">Sunday · Whole weeks · Month</span></summary>
+      <div class="acc-body">
+        <div class="field">
+          <label class="label" for="a-ws">Week starts on</label>
+          <select id="a-ws" class="input"><option selected>Sunday</option><option>Monday</option></select>
+        </div>
+        <div class="toggle-field toggle-above"><span class="toggle-name" id="a-mb">Month boundaries</span>
+          <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="a-mb" aria-describedby="a-mb-h">
+            <label class="toggle-option"><input type="radio" name="a-mb" checked><span>Whole weeks</span></label>
+            <label class="toggle-option"><input type="radio" name="a-mb"><span>Calendar month</span></label></div></div>
+          <p id="a-mb-h" class="toggle-hint">Whole weeks start and end on a full week. Calendar months run from the 1st to the last day.</p>
+        </div>
+        <div class="toggle-field toggle-above"><span class="toggle-name" id="a-dr">Default display range</span>
+          <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="a-dr">
+            <label class="toggle-option"><input type="radio" name="a-dr"><span>Week</span></label>
+            <label class="toggle-option"><input type="radio" name="a-dr" checked><span>Month</span></label></div></div>
+        </div>
+      </div>
+    </details>
+    <details class="acc">
+      <summary><span class="acc-title">Annual table</span><span class="acc-sum">Rolling columns · Misc. Breakdown 6 months</span></summary>
+    </details>
+    <details class="acc">
+      <summary><span class="acc-title">Rewards and reminders</span><span class="acc-sum">Rewards on · Daily reminder off</span></summary>
+    </details>
+  </div>
+</main>
+<script>
+  const names = { groups: 'Option Groups: three labelled cards', list: 'Option List: one list, dividers, short help', accordion: 'Option Accordion: three expanders with a summary line' }
+  const o = new URLSearchParams(location.search).get('option')
+  const opt = names[o] ? o : 'groups'
+  document.body.classList.add('o-' + opt)
+  document.getElementById('mock-label').textContent = names[opt]
+</script>
+</body></html>
