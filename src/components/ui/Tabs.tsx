@@ -2,16 +2,13 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useWide } from './useWide'
 
 export interface Tab { id: string; label: string; panel: ReactNode }
-/** A command shown beside the tabs (wide) or as a menu item (narrow), e.g. opening a dialog. */
-export interface TabAction { id: string; label: string; onSelect: () => void }
-
 /**
  * Screen switcher (0007 §6, §10). From 640px: ARIA tabs (Left/Right with
  * wrap, Home/End) with actions as buttons on the tab row. Small screens:
  * a "Screens" menu button listing the screens and the actions.
  * Hidden panels stay mounted so a half-filled form keeps its values.
  */
-export function Tabs({ label, tabs, actions = [] }: { label: string; tabs: Tab[]; actions?: TabAction[] }) {
+export function Tabs({ label, tabs }: { label: string; tabs: Tab[] }) {
   const wide = useWide()
   const [current, setCurrent] = useState(tabs[0].id)
   const refs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -45,14 +42,11 @@ export function Tabs({ label, tabs, actions = [] }: { label: string; tabs: Tab[]
                 </button>
               ))}
             </div>
-            {actions.map(a => (
-              <button key={a.id} type="button" id={a.id} className="btn" onClick={a.onSelect}>{a.label}</button>
-            ))}
           </div>
         )
         : (
           <div className="menu-row">
-            <ScreensMenu tabs={tabs} actions={actions} current={current} onPick={id => {
+            <ScreensMenu tabs={tabs} current={current} onPick={id => {
               setCurrent(id)
               // New screen: focus its heading (SPA navigation rule).
               requestAnimationFrame(() => {
@@ -73,24 +67,21 @@ export function Tabs({ label, tabs, actions = [] }: { label: string; tabs: Tab[]
 }
 
 /** Menu button pattern: Enter/Space/Down opens; Up/Down/Home/End move; Enter picks; Escape/Tab close. */
-function ScreensMenu({ tabs, actions, current, onPick }: {
-  tabs: Tab[]; actions: TabAction[]; current: string; onPick: (id: string) => void
+function ScreensMenu({ tabs, current, onPick }: {
+  tabs: Tab[]; current: string; onPick: (id: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const button = useRef<HTMLButtonElement>(null)
   const items = useRef<(HTMLLIElement | null)[]>([])
-  const entries = [...tabs.map(t => ({ id: t.id, label: t.label, screen: true })), ...actions.map(a => ({ id: a.id, label: a.label, screen: false }))]
 
   useEffect(() => { if (open) items.current[active]?.focus() }, [open, active])
 
-  function show(at = Math.max(0, entries.findIndex(e => e.id === current))) { setActive(at); setOpen(true) }
+  function show(at = Math.max(0, tabs.findIndex(t => t.id === current))) { setActive(at); setOpen(true) }
   function close(focusButton = true) { setOpen(false); if (focusButton) button.current?.focus() }
   function pick(i: number) {
-    const e = entries[i]
     close()
-    if (e.screen) onPick(e.id)
-    else actions.find(a => a.id === e.id)?.onSelect()
+    onPick(tabs[i].id)
   }
 
   return (
@@ -100,24 +91,24 @@ function ScreensMenu({ tabs, actions, current, onPick }: {
         onClick={() => (open ? close() : show())}
         onKeyDown={e => {
           if (e.key === 'ArrowDown') { e.preventDefault(); show() }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); show(entries.length - 1) }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); show(tabs.length - 1) }
         }}>
         Screens <span className="menu-current">({tabs.find(t => t.id === current)?.label})</span> <span aria-hidden="true">▾</span>
       </button>
       {open && (
         <ul id="screens-menu" role="menu" aria-labelledby="screens-button" className="menu"
           onKeyDown={e => {
-            const to = { ArrowDown: active + 1, ArrowUp: active - 1, Home: 0, End: entries.length - 1 }[e.key]
-            if (to !== undefined) { e.preventDefault(); setActive((to + entries.length) % entries.length) }
+            const to = { ArrowDown: active + 1, ArrowUp: active - 1, Home: 0, End: tabs.length - 1 }[e.key]
+            if (to !== undefined) { e.preventDefault(); setActive((to + tabs.length) % tabs.length) }
             else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(active) }
             else if (e.key === 'Escape') { e.preventDefault(); close() }
             else if (e.key === 'Tab') close(false)
           }}>
-          {entries.map((e, i) => (
-            <li key={e.id} role={e.screen ? 'menuitemradio' : 'menuitem'} aria-checked={e.screen ? e.id === current : undefined}
+          {tabs.map((t, i) => (
+            <li key={t.id} role="menuitemradio" aria-checked={t.id === current}
               tabIndex={-1} ref={el => { items.current[i] = el }} className="menu-item"
               onClick={() => pick(i)} onMouseEnter={() => setActive(i)}>
-              {e.label}
+              {t.label}
             </li>
           ))}
         </ul>

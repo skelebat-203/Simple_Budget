@@ -50,6 +50,24 @@ const press = async (key, shift = false) => { if (shift) await page.keyboard.dow
 const clickId = async id => { await page.click(`[id="${id}"]`); await settle() }
 /** Budget setup's budget table starts closed (0019 §10): open it before a check reaches into the table. */
 const openSetupTable = async () => { if (await page.evaluate(() => document.getElementById('setup-table')?.getAttribute('aria-expanded') !== 'true')) await clickId('setup-table') }
+/** Backup and import, and Advanced options (Budget setup), are buttons in the Help dialog (0020). */
+const openBackup = async () => { await clickId('help-button'); await clickId('help-backup') }
+const openAdvanced = async () => { await clickId('help-button'); await clickId('help-advanced') }
+/** The wizard shows only on first launch (0020 §1): mark the stored settings "not set up" and reload (no purchases yet, so it opens). */
+const firstLaunch = async () => {
+  await page.evaluate(() => new Promise((res, rej) => {
+    const open = indexedDB.open('simple-budget')
+    open.onerror = () => rej(open.error)
+    open.onsuccess = () => {
+      const tx = open.result.transaction('settings', 'readwrite'); const store = tx.objectStore('settings')
+      const all = store.getAll()
+      all.onsuccess = () => { for (const s of all.result) store.put({ ...s, onboarded: false }) }
+      tx.oncomplete = () => { open.result.close(); res() }
+      tx.onerror = () => rej(tx.error)
+    }
+  }))
+  await page.reload({ waitUntil: 'networkidle0' }); await settle()
+}
 
 /** The checks every dialog gets: focus on open, Tab and Shift+Tab stay inside, Escape closes it and focus returns to the opener. */
 async function standard(name, id, openerId, { returns = true, selfFocus = true } = {}) {
@@ -70,11 +88,11 @@ async function standard(name, id, openerId, { returns = true, selfFocus = true }
 const REVIEW_CSV = ['Sep,,,,09/03 - 09/09,,09/10 - 09/16,,Monthly,', ',,,,Est.,Act.,Est.,Act.,Est,Act.',
   'Pet sitting,,,,,$30.00,,,,', 'Expenses,,,,,,,,,', ',Incidentals,,,,,,,,', ',,Apple pie,,,$5.00,,#REF!,,', ',,Cofee Shops,,,$3.00,,abc,,', ',,GEN. SELF CARE,,,$7.00,,,,'].join('\n')
 
-async function reviewChecks(backupId) {
+async function reviewChecks() {
   const dir = mkdtempSync(join(tmpdir(), 'review-'))
   const file = join(dir, 'review-test.csv')
   writeFileSync(file, REVIEW_CSV)
-  await clickId(backupId)
+  await openBackup()
   const input = await page.$('#import-file')
   await input.uploadFile(file)
   await sleep(SETTLE_MS * 4)
@@ -207,9 +225,9 @@ try {
   await clickId('onboarding-skip')
   check('first load: Skip closes it', (await openIds()).length === 0)
 
-  // Sync lives in the Backup dialog (2026-11-26): no Sync button on the screens; Backup is the last button in the tab row.
+  // Sync lives in the Backup dialog (2026-11-26), reached from Help (0020): no Sync or Backup button on the screens.
   check('Sync: no Sync button on the screens', await page.evaluate(() => !document.getElementById('sync')))
-  check('Sync: Backup is the last button in the tab row', await page.evaluate(() => document.querySelector('.tab-row > :last-child')?.textContent?.trim() === 'Backup'))
+  check('Tab row: only the Add purchase and Budget tabs, no Backup button', await page.evaluate(() => [...document.querySelectorAll('.tab-row > *')].length === 1 && document.querySelectorAll('.tab-row [role=tab]').length === 2 && ![...document.querySelectorAll('.tab-row button')].some(b => b.textContent.trim() === 'Backup')))
   // Range is a four-option toggle (radio group), not buttons (0019 §6).
   await clickId('tab-budget')
   check('Range: a radio group of Day, Week, Month, Annual', await page.evaluate(() => {
@@ -235,7 +253,7 @@ try {
 
   // Wizard steps (v0.7 step 3b): sync first, the count follows the path.
   const stepText = () => page.evaluate(() => document.getElementById('onboarding-step')?.textContent ?? '')
-  await clickId('help-button')
+  await firstLaunch()
   check('wizard: step 1 is the sync choice', await page.evaluate(() => !!document.getElementById('sync_mode-local')?.matches(':checked')))
   check('wizard: no pay frequency step', await page.evaluate(() => !document.querySelector('[name=pay_frequency]')))
   check('wizard: Step 1 of 2 (Local only)', (await stepText()) === 'Step 1 of 2', await stepText())
@@ -264,7 +282,7 @@ try {
   }))
   const rowsBefore = await catRows()
   const hsa = rowsBefore.find(c => c.name === 'HSA') // in Savings, a group that starts open
-  await clickId('help-button')
+  await firstLaunch()
   await clickId('onboarding-next')
   await page.evaluate(() => [...document.querySelectorAll('#onboarding .toggle-option')].find(l => l.textContent.trim() === 'Add categories')?.click()); await settle()
   await clickId('onboarding-next')
@@ -274,15 +292,51 @@ try {
   const rewritten = (await catRows()).filter(c => before.get(c.id) !== JSON.stringify(c))
   check('wizard: Done on step 3 writes only the changed category', !hsa.selected && rewritten.length === 1 && rewritten[0].name === 'HSA' && rewritten[0].selected === true, rewritten.map(c => c.name).join())
 
-  // Help button reopens the wizard.
-  await clickId('help-button')
-  await standard('wizard (help button)', 'onboarding', 'help-button', { selfFocus: false }) // the wizard moves focus to its first answer
+  // The wizard opens on first launch (and only then): Escape skips it. At 375px Skip and Next share the row.
+  await firstLaunch()
+  await page.setViewport({ width: NARROW, height: HEIGHT }); await settle()
+  const wizHalves = await page.evaluate(() => { const b = [...document.querySelectorAll('#onboarding .dialog-actions .actions .btn')].map(x => Math.round(x.getBoundingClientRect().width)); const a = document.querySelector('#onboarding .dialog-actions .actions')?.getBoundingClientRect().width ?? 0; return { b, a: Math.round(a) } })
+  check('375px: wizard, Skip and Next take half the row each', wizHalves.b.length === 2 && Math.abs(wizHalves.b[0] - wizHalves.b[1]) <= 1 && wizHalves.b[0] * 2 + 20 >= wizHalves.a - 2, JSON.stringify(wizHalves))
+  await page.setViewport({ width: WIDTH, height: HEIGHT }); await settle()
+  await standard('wizard (first launch)', 'onboarding', '', { selfFocus: false, returns: false }) // the wizard moves focus to its first answer
+  check('wizard: Escape skips the first-launch wizard', await page.evaluate(() => !document.getElementById('onboarding')))
+  await page.reload({ waitUntil: 'networkidle0' }); await settle()
+  check('wizard: it does not open again on the next launch', !(await openIds()).includes('onboarding'), JSON.stringify(await openIds()))
 
-  // Backup.
-  const backupId = await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Backup')?.id ?? '')
-  check('Backup button has an id', !!backupId)
-  await clickId(backupId)
-  await standard('Backup', 'backup-dialog', backupId)
+  // Help (0020): the "?" opens it, not the wizard. Backup and import and Advanced options are buttons in it; a Help topic Toggle; What's new.
+  await clickId('help-button')
+  await standard('Help', 'help-dialog', 'help-button')
+  await clickId('help-button')
+  const help = await page.evaluate(() => {
+    const d = document.getElementById('help-dialog'); const q = s => d?.querySelector(s)
+    const buttons = [...d?.querySelectorAll('.help-actions button') ?? []].map(b => b.textContent.trim())
+    const acc = q('#help-new')
+    return d ? {
+      onboarding: !!document.getElementById('onboarding'), title: q('h2')?.textContent, buttons: buttons.join('|'), x: q('.dialog-close')?.getAttribute('aria-label'),
+      topics: [...d.querySelectorAll('[role=radiogroup] input[type=radio]')].map(r => r.parentElement.textContent.trim()).join('|'),
+      steps: d.querySelectorAll('.help-steps li').length, accOpen: acc?.getAttribute('aria-expanded'), accSum: q('#help-new .acc-sum')?.textContent ?? '',
+    } : null
+  })
+  check('Help: the ? opens the Help dialog, not the wizard', !!help && !help.onboarding && help.title === 'Help' && help.x === 'Close', JSON.stringify(help))
+  check('Help: buttons Backup and import, then Advanced options, above the topic Toggle', !!help && help.buttons === 'Backup and import|Advanced options', JSON.stringify(help))
+  check('Help: a Help topic Toggle of How to use and Two devices; How to use shows five steps', !!help && help.topics === 'How to use|Two devices' && help.steps === 5, JSON.stringify(help))
+  check('Help: What’s new starts closed and says the latest release', !!help && help.accOpen === 'false' && /^Latest: \d+\.\d+\.\d+ · \d+ releases?$/.test(help.accSum), JSON.stringify(help))
+  await page.evaluate(() => [...document.querySelectorAll('#help-dialog .toggle-option')].find(l => l.textContent.trim() === 'Two devices')?.querySelector('input')?.click()); await settle()
+  check('Help: Two devices shows its steps and the password warning', await page.evaluate(() => document.querySelectorAll('#help-dialog .help-steps li').length === 3 && /Never share your Google password/.test(document.getElementById('help-dialog').textContent)))
+  await clickId('help-new')
+  check('Help: What’s new opens to the latest releases, newest first (at most 3)', await page.evaluate(() => {
+    const h = [...document.querySelectorAll('#help-new-panel h4')].map(x => x.textContent.replace('Changes in ', '')); const n = h.length
+    return document.getElementById('help-new')?.getAttribute('aria-expanded') === 'true' && n >= 1 && n <= 3 && h.every((v, i) => i === 0 || v.localeCompare(h[i - 1], undefined, { numeric: true }) < 0)
+  }))
+  await press('Escape')
+
+  // Backup (from Help). Focus returns to the "?" button, which opened Help.
+  await openBackup()
+  check('Help: Backup and import closes Help and opens the Backup dialog', (await openIds()).join() === 'backup-dialog', JSON.stringify(await openIds()))
+  await standard('Backup', 'backup-dialog', 'help-button')
+  await openAdvanced()
+  check('Help: Advanced options closes Help and opens Budget setup', (await openIds()).join() === 'setup', JSON.stringify(await openIds()))
+  await press('Escape')
 
   // Import takes the app's own .json export: it asks first, and Cancel changes nothing (0019 §1).
   const jsonDir = mkdtempSync(join(tmpdir(), 'restore-'))
@@ -296,7 +350,7 @@ try {
   // A reload of the settings (a restore, or each sync) keeps the range being viewed (D008).
   const pickRange = r => page.evaluate(r => [...document.querySelectorAll('#tabpanel-budget .toggle-option')].find(l => l.textContent.trim() === r)?.querySelector('input')?.click(), r)
   await clickId('tab-budget'); await pickRange('Month'); await settle()
-  await clickId(backupId)
+  await openBackup()
   check('Backup: one section restores and imports, with one file control', await page.evaluate(() => [...document.querySelectorAll('#backup-dialog h3')].some(h => h.textContent === 'Restore / import existing budget')
     && !document.getElementById('backup-file') && document.querySelectorAll('#backup-dialog input[type=file]').length === 1))
   await importJson(badJson)
@@ -313,7 +367,7 @@ try {
   await pickRange('Week'); await clickId('tab-add')
   // The same in the wizard, which then closes.
   writeFileSync(jsonFile, JSON.stringify({ format: 'simple-budget-backup', version: 1, exportedAt: new Date().toISOString(), categories: stored, budgetItems: [], settings: [] }))
-  await clickId('help-button')
+  await firstLaunch()
   await clickId('onboarding-next')
   await page.evaluate(() => [...document.querySelectorAll('#onboarding .toggle-option')].find(l => l.textContent.trim() === 'Import a file')?.click()); await settle()
   await importJson(jsonFile)
@@ -321,20 +375,18 @@ try {
   check('Wizard: a .json file is restored and the wizard closes', (await hasName('Gifts')) && (await openIds()).length === 0, JSON.stringify(await openIds()))
 
   // Import review (0017, prototype 0018): sections as expanders, a row that needs a place, rows typed in the review, the cells list.
-  await reviewChecks(backupId)
+  await reviewChecks()
 
-  // Budget setup, through the wizard's Advanced options.
-  await clickId('help-button')
-  await clickId('onboarding-advanced-options')
-  check('Budget setup: opens from the wizard', (await openIds()).at(-1) === 'setup', JSON.stringify(await openIds()))
+  // Budget setup, through Help's Advanced options.
+  await openAdvanced()
+  check('Budget setup: opens from Help', (await openIds()).at(-1) === 'setup', JSON.stringify(await openIds()))
   const footer = await page.evaluate(() => { const r = document.querySelector('#setup .dialog-actions')?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom } : null })
   check('Budget setup: footer visible in the viewport', !!footer && footer.top >= 0 && footer.bottom <= HEIGHT, JSON.stringify(footer))
   const named = await page.evaluate(() => document.getElementById('setup')?.getAttribute('aria-labelledby') === 'setup-title' && !!document.getElementById('setup-title'))
   check('Budget setup: named by its heading', named)
   await standard('Budget setup', 'setup', '', { returns: false })
   // Accordion sections (0019 §10): all open except the budget table, which says how many items are selected.
-  await clickId('help-button')
-  await clickId('onboarding-advanced-options')
+  await openAdvanced()
   const sectionState = await page.evaluate(() => Object.fromEntries(['table', 'dates', 'annual', 'extras', 'preview'].map(k => {
     const b = document.getElementById(`setup-${k}`); const p = document.getElementById(`setup-${k}-panel`)
     return [k, { expanded: b?.getAttribute('aria-expanded'), hidden: p?.hidden, named: p?.getAttribute('aria-labelledby') === `setup-${k}`, heading: b?.parentElement?.tagName }]
@@ -362,8 +414,7 @@ try {
   await page.evaluate(() => document.querySelector('#setup .banner a')?.click()); await sleep(300)
   check('Budget setup: an error link opens a table closed by hand and focuses the field', (await page.evaluate(() => document.getElementById('setup-table')?.getAttribute('aria-expanded'))) === 'true' && (await focusedField()).startsWith('estimate-'), await focusedField())
   await press('Escape')
-  await clickId('help-button')
-  await clickId('onboarding-advanced-options')
+  await openAdvanced()
   // Table controls, with each category's Create row open so its fields are checked too.
   await openSetupTable()
   await page.evaluate(() => document.querySelectorAll('#setup button[id^=create-][id$=-add]').forEach(b => b.click())); await settle()
@@ -555,7 +606,7 @@ try {
   const calendarHead = await annualHead()
   check('Annual, Calendar: the year, January first', /^\d{4}$/.test(calendarHead.caption) && calendarHead.caption === calendarHead.date && calendarHead.prev === 'Previous year' && /^Jan/.test(calendarHead.first), JSON.stringify(calendarHead))
   const columnsSetting = async value => {
-    await clickId('help-button'); await clickId('onboarding-advanced-options')
+    await openAdvanced()
     // The name is above the pill at every width (human, 2026-12-01).
     const layout = await page.evaluate(() => { const f = [...document.querySelectorAll('#setup .toggle-field')].find(x => x.querySelector('.toggle-name')?.textContent === 'Annual table columns'); const n = f?.querySelector('.toggle-name').getBoundingClientRect(), t = f?.querySelector('.toggle').getBoundingClientRect(); return n && t ? { name: Math.round(n.bottom), pill: Math.round(t.top) } : null })
     check('Budget setup: the Annual table columns name is above the control', !!layout && layout.name <= layout.pill, JSON.stringify(layout))
@@ -572,7 +623,7 @@ try {
 
   // Misc. Breakdown months (0014 M4): a select in Budget setup › Preferences, default 6.
   const miscMonthsSetting = async value => {
-    await clickId('help-button'); await clickId('onboarding-advanced-options')
+    await openAdvanced()
     const info = await page.evaluate(() => { const s = document.getElementById('misc_months'); const d = document.getElementById('setup')
       // The dialog is the one vertical scroll: no table scrolls inside it.
       const scrollers = [d, ...d.querySelectorAll('*')].filter(e => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).map(e => e.id || e.className)
@@ -774,7 +825,7 @@ try {
   check('Add purchase: a new row under a category is a subcategory', /depth-1/.test(petRow), `${await said()} | ${petRow}`)
 
   // Delete items (0019 §5) on Pet care: delete mode clears the boxes and makes the rest wait; Cancel and Escape change nothing; Delete hides the row from the lists.
-  await clickId('help-button'); await clickId('onboarding-advanced-options')
+  await openAdvanced()
   await openSetupTable()
   const box = (verb, name) => `#setup input[aria-label="${verb} ${name}"]`
   const marked = () => page.evaluate(() => document.querySelectorAll('#setup .setup-table input[id^=select-]:checked').length)
@@ -813,7 +864,7 @@ try {
   await page.click('#category'); await page.keyboard.type('Expenses'); await settle()
   await page.click('#amount'); await page.keyboard.type('1')
   await saveForm(); await sleep(500)
-  await clickId('help-button'); await clickId('onboarding-advanced-options')
+  await openAdvanced()
   check('Delete items: typing the name again brings the row back, once', (await page.$$(box('Select', 'Pet care'))).length === 1, await said())
   await press('Escape')
 
@@ -830,11 +881,15 @@ try {
     const upHalves = await halves('budget-update')
     check('375px: Update, Cancel and Save take half the row each', upHalves.b.length === 2 && Math.abs(upHalves.b[0] - upHalves.b[1]) <= 1 && upHalves.b[0] * 2 + 20 >= upHalves.a - 2, JSON.stringify(upHalves))
     await press('Escape')
-    await clickId('help-button'); await settle()
-    const wizHalves = await halves('onboarding')
-    check('375px: wizard, Cancel and Next take half the row each', wizHalves.b.length === 2 && Math.abs(wizHalves.b[0] - wizHalves.b[1]) <= 1 && wizHalves.b[0] * 2 + 20 >= wizHalves.a - 2, JSON.stringify(wizHalves))
-    await press('Escape'); await settle()
   }
+  // Help fills the screen on a phone, with no sideways scroll and the buttons inside it (0020).
+  await clickId('help-button')
+  const helpFit = await page.evaluate(() => {
+    const d = document.getElementById('help-dialog'); const r = d?.getBoundingClientRect()
+    return r ? { dialog: Math.round(r.width), screen: innerWidth, sideways: d.scrollWidth > d.clientWidth, outside: [...d.querySelectorAll('button, input')].filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.left < 0 || b.right > innerWidth) }).length } : null
+  })
+  check('375px: Help fills the screen with nothing outside it', !!helpFit && helpFit.dialog === helpFit.screen && !helpFit.sideways && helpFit.outside === 0, JSON.stringify(helpFit))
+  await press('Escape')
   check('375px: Show estimates wraps under the table heading', await page.evaluate(() => { const t = document.querySelector('#tabpanel-budget .table-title')?.getBoundingClientRect(); const c = document.querySelector('#tabpanel-budget .table-heading .check')?.getBoundingClientRect(); return !!t && !!c && c.top >= t.bottom - 1 }))
 
   // Update popup (2026-11-26): opens on the first open after an update, once per update (the version is kept per device).

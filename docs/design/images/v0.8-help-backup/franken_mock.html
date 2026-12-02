@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Help dialog franken_mock</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../src/index.css">
+<link rel="stylesheet" href="../../../../src/App.css">
+<style>
+  /* Mockup only, on the app's own styles. 380px, normal state. Mixes the three options in help.html:
+     the buttons of Guide, the Help topic Toggle of Cards, the What's new section of Accordion. Wording is a draft. */
+  body { margin: 0; background: var(--color-background-page); }
+  .mock-label { margin: 0; padding: var(--space-sm) var(--space-md); font-weight: var(--font-weight-bold); background: var(--color-border); }
+  .dialog { position: relative; display: block; width: 100%; max-width: 100%; max-height: none; border-radius: 0; }
+  .dialog-body h3 { font-size: var(--font-size-base); margin: 0; }
+  .steps { margin: 0; padding-inline-start: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); }
+  .stack { display: flex; flex-direction: column; gap: var(--space-md); }
+  .stack > .btn { width: 100%; }
+  .dialog-body .toggle-field { align-items: stretch; width: 100%; }
+  .dialog-body .toggle { grid-auto-columns: 1fr; width: 100%; }
+  .dialog-body .toggle-option { white-space: normal; text-align: center; padding: 0 var(--space-sm); }
+</style></head>
+<body>
+<p class="mock-label">franken_mock: Guide buttons, Cards Help topic, Accordion What’s new</p>
+<section class="dialog" aria-labelledby="f-title">
+  <button type="button" class="dialog-close" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4l12 12M16 4L4 16" /></svg></button>
+  <div class="dialog-body">
+    <h2 id="f-title" class="section-title has-close">Help</h2>
+    <div class="stack">
+      <button type="button" class="btn">Backup and import</button>
+      <button type="button" class="btn secondary">Advanced options</button>
+    </div>
+    <div class="toggle-field toggle-above"><span class="toggle-name" id="f-t">Help topic</span>
+      <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="f-t">
+        <label class="toggle-option"><input type="radio" name="f-t" checked><span>How to use</span></label>
+        <label class="toggle-option"><input type="radio" name="f-t"><span>Two devices</span></label></div></div>
+    </div>
+    <section class="stack" aria-labelledby="f-how">
+      <h3 id="f-how">How to use Simple Budget</h3>
+      <ol class="steps">
+        <li><strong>Set up.</strong> Answer the setup questions once, or open Advanced options to build your own list.</li>
+        <li><strong>Add purchase.</strong> Use this tab each time you spend money. Pick an item, type the amount and save.</li>
+        <li><strong>Budget.</strong> See your totals by Day, Week, Month or Annual, next to your estimates.</li>
+        <li><strong>Fix a record.</strong> Press Update on a row to change an amount or date, or to move it to another item.</li>
+        <li><strong>Save a copy.</strong> Your budget lives only in this browser. Back it up often, or sync it.</li>
+      </ol>
+    </section>
+    <div class="acc">
+      <h3 class="acc-heading"><button type="button" class="acc-button" aria-expanded="false"><span class="acc-text"><span class="acc-title">What’s new</span><span class="acc-sum">Latest: 0.8.11 · 3 releases</span></span><span class="twisty" aria-hidden="true">▴</span></button></h3>
+    </div>
+  </div>
+</section>
+</body></html>

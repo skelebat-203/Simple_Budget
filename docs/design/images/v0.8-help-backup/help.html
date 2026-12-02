@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Help dialog mockups</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../src/index.css">
+<link rel="stylesheet" href="../../../../src/App.css">
+<style>
+  /* Mockup only, on the app's own styles. 380px, normal state. Open with ?option=guide, ?option=accordion or ?option=cards.
+     Below 640px a dialog fills the screen, so each frame is the Help dialog at full size. Wording is a draft. */
+  body { margin: 0; background: var(--color-background-page); }
+  .mock-label { margin: 0; padding: var(--space-sm) var(--space-md); font-weight: var(--font-weight-bold); background: var(--color-border); }
+  .dialog { position: relative; display: block; width: 100%; max-width: 100%; max-height: none; border-radius: 0; }
+  .dialog-body h3 { font-size: var(--font-size-base); margin: 0; }
+  .dialog-body h4 { font-size: var(--font-size-base); margin: 0; }
+  .dialog-actions { justify-content: stretch; }
+  .opt { display: none; }
+  body.o-guide .opt-guide, body.o-accordion .opt-accordion, body.o-cards .opt-cards { display: block; }
+  .steps { margin: 0; padding-inline-start: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); }
+  .stack { display: flex; flex-direction: column; gap: var(--space-md); }
+  .stack > .btn { width: 100%; }
+  .rel { padding-top: var(--space-sm); border-top: var(--border-thin) solid var(--color-border); }
+  .rel:first-of-type { border-top: 0; padding-top: 0; }
+  .lead { margin: 0; }
+
+  /* Cards option: each tool is one full-width button with a title, one line and an arrow. */
+  .tool { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); width: calc(100% - 2 * var(--space-control)); min-height: var(--size-touch);
+    padding: var(--space-sm) var(--space-md); text-align: start; font: inherit; color: inherit; cursor: pointer;
+    background: var(--color-background-page); border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-sm); }
+  .tool:hover { background: var(--color-border); }
+  .tool-text { display: flex; flex-direction: column; }
+  .tool-title { font-weight: var(--font-weight-bold); }
+  .tool-sum { font-size: var(--font-size-sm); }
+  .tool-go { font-size: var(--font-size-lg); }
+  .tools { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
+  .opt .toggle-field { align-items: stretch; width: 100%; }
+  .opt .toggle { grid-auto-columns: 1fr; width: 100%; }
+  .opt .toggle-option { white-space: normal; text-align: center; padding: 0 var(--space-sm); }
+</style></head>
+<body>
+<p class="mock-label" id="mock-label"></p>
+
+<!-- Option "Guide": one scrolling page. Buttons first, then How to use, Sync and What's new, all open. -->
+<div class="opt opt-guide">
+  <section class="dialog" aria-labelledby="g-title">
+    <button type="button" class="dialog-close" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4l12 12M16 4L4 16" /></svg></button>
+    <div class="dialog-body">
+      <h2 id="g-title" class="section-title has-close">Help</h2>
+      <div class="stack">
+        <button type="button" class="btn">Backup and import</button>
+        <button type="button" class="btn secondary">Advanced options</button>
+      </div>
+      <section class="stack" aria-labelledby="g-how">
+        <h3 id="g-how">How to use Simple Budget</h3>
+        <ol class="steps">
+          <li><strong>Set up.</strong> Answer the setup questions once, or open Advanced options to build your own list.</li>
+          <li><strong>Add purchase.</strong> Use this tab each time you spend money. Pick an item, type the amount and save.</li>
+          <li><strong>Budget.</strong> See your totals by Day, Week, Month or Annual, next to your estimates.</li>
+          <li><strong>Fix a record.</strong> Press Update on a row to change an amount or date, or to move it to another item.</li>
+          <li><strong>Save a copy.</strong> Your budget lives only in this browser. Back it up often, or sync it.</li>
+        </ol>
+      </section>
+      <section class="stack" aria-labelledby="g-sync">
+        <h3 id="g-sync">Use one budget on two devices</h3>
+        <ol class="steps">
+          <li>On the first device, open Backup and import. Under Sync, sign in with Google and create a sheet. Write down its passcode.</li>
+          <li>In Google Drive, share that sheet with the other person’s Google account.</li>
+          <li>On the other device, sign in, choose Link a sheet, pick the shared sheet and type the passcode.</li>
+        </ol>
+        <p class="help">Never share your Google password.</p>
+      </section>
+      <section class="stack" aria-labelledby="g-new">
+        <h3 id="g-new">What’s new</h3>
+        <div class="rel"><h4>Changes in 0.8.11</h4>
+          <ul class="update-list"><li>Budget setup is now in sections that open and close.</li><li>The budget table starts closed. Its title shows how many items you chose.</li><li>Each section shows your choices under its title, even when it is closed.</li><li>Month boundaries and Default display range are now two-choice buttons.</li><li>If Save finds a mistake in the budget table, the table opens.</li><li>When a window is open, the page behind it no longer scrolls.</li></ul></div>
+        <div class="rel"><h4>Changes in 0.8.10</h4>
+          <ul class="update-list"><li>Estimates from an imported file now show in the weeks and months they came from.</li><li>An import no longer changes the estimates you have now.</li></ul></div>
+        <div class="rel"><h4>Changes in 0.8.9</h4>
+          <ul class="update-list"><li>Budget setup has a new choice for the Misc row: pick 0 to 12 months. The default is 6.</li><li>Items bought in that many of the 12 months or fewer are added together in the Misc row.</li><li>Budget setup now scrolls as one page. Its tables no longer scroll inside it.</li></ul></div>
+      </section>
+    </div>
+  </section>
+</div>
+
+<!-- Option "Accordion": the same sections as Budget setup (open and close, one summary line each); buttons at the end of the dialog. -->
+<div class="opt opt-accordion">
+  <section class="dialog" aria-labelledby="a-title">
+    <button type="button" class="dialog-close" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4l12 12M16 4L4 16" /></svg></button>
+    <div class="dialog-body">
+      <h2 id="a-title" class="section-title has-close">Help</h2>
+      <div class="setup-sections">
+        <div class="acc">
+          <h3 class="acc-heading"><button type="button" class="acc-button" aria-expanded="true"><span class="acc-text"><span class="acc-title">How to use</span><span class="acc-sum">Add purchases, read the Budget, fix a record</span></span><span class="twisty" aria-hidden="true">▾</span></button></h3>
+          <div class="acc-panel" role="region">
+            <ol class="steps">
+              <li><strong>Set up.</strong> Answer the setup questions once, or open Advanced options to build your own list.</li>
+              <li><strong>Add purchase.</strong> Use this tab each time you spend money. Pick an item, type the amount and save.</li>
+              <li><strong>Budget.</strong> See your totals by Day, Week, Month or Annual, next to your estimates.</li>
+              <li><strong>Fix a record.</strong> Press Update on a row to change an amount or date, or to move it to another item.</li>
+              <li><strong>Save a copy.</strong> Your budget lives only in this browser. Back it up often, or sync it.</li>
+            </ol>
+          </div>
+        </div>
+        <div class="acc">
+          <h3 class="acc-heading"><button type="button" class="acc-button" aria-expanded="false"><span class="acc-text"><span class="acc-title">Use one budget on two devices</span><span class="acc-sum">Share a Google sheet</span></span><span class="twisty" aria-hidden="true">▴</span></button></h3>
+        </div>
+        <div class="acc">
+          <h3 class="acc-heading"><button type="button" class="acc-button" aria-expanded="false"><span class="acc-text"><span class="acc-title">What’s new</span><span class="acc-sum">Latest: 0.8.11 · 3 releases</span></span><span class="twisty" aria-hidden="true">▴</span></button></h3>
+        </div>
+      </div>
+      <div class="stack">
+        <button type="button" class="btn">Backup and import</button>
+        <button type="button" class="btn secondary">Advanced options</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Option "Cards": two tool buttons with a description each, then a three-option Toggle that switches the help text. -->
+<div class="opt opt-cards">
+  <section class="dialog" aria-labelledby="c-title">
+    <button type="button" class="dialog-close" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4l12 12M16 4L4 16" /></svg></button>
+    <div class="dialog-body">
+      <h2 id="c-title" class="section-title has-close">Help</h2>
+      <ul class="tools">
+        <li><button type="button" class="tool"><span class="tool-text"><span class="tool-title">Backup and import</span><span class="tool-sum">Save or restore a backup, import a spreadsheet, sync</span></span><span class="tool-go" aria-hidden="true">›</span></button></li>
+        <li><button type="button" class="tool"><span class="tool-text"><span class="tool-title">Advanced options</span><span class="tool-sum">Items, week start, month boundaries, rewards</span></span><span class="tool-go" aria-hidden="true">›</span></button></li>
+        <li><button type="button" class="tool"><span class="tool-text"><span class="tool-title">Setup questions</span><span class="tool-sum">Go through the first-time questions again</span></span><span class="tool-go" aria-hidden="true">›</span></button></li>
+      </ul>
+      <div class="toggle-field toggle-above"><span class="toggle-name" id="c-t">Help topic</span>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="c-t">
+          <label class="toggle-option"><input type="radio" name="c-t" checked><span>How to use</span></label>
+          <label class="toggle-option"><input type="radio" name="c-t"><span>Two devices</span></label>
+          <label class="toggle-option"><input type="radio" name="c-t"><span>What’s new</span></label></div></div>
+      </div>
+      <section class="stack" aria-labelledby="c-how">
+        <h3 id="c-how">How to use Simple Budget</h3>
+        <ol class="steps">
+          <li><strong>Set up.</strong> Answer the setup questions once, or open Advanced options to build your own list.</li>
+          <li><strong>Add purchase.</strong> Use this tab each time you spend money. Pick an item, type the amount and save.</li>
+          <li><strong>Budget.</strong> See your totals by Day, Week, Month or Annual, next to your estimates.</li>
+          <li><strong>Fix a record.</strong> Press Update on a row to change an amount or date, or to move it to another item.</li>
+          <li><strong>Save a copy.</strong> Your budget lives only in this browser. Back it up often, or sync it.</li>
+        </ol>
+      </section>
+    </div>
+  </section>
+</div>
+<script>
+  const names = {
+    guide: 'Option Guide: one page, buttons first, every topic open',
+    accordion: 'Option Accordion: sections that open and close, buttons last',
+    cards: 'Option Cards: described tool buttons, then a topic Toggle',
+  }
+  const o = new URLSearchParams(location.search).get('option')
+  const opt = names[o] ? o : 'guide'
+  document.body.classList.add('o-' + opt)
+  document.getElementById('mock-label').textContent = names[opt]
+</script>
+</body></html>

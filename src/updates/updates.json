@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.8.12",
+      "changes": [
+        "The ? button now opens Help. It has steps for using the app, steps for Sync and a list of what’s new.",
+        "Backup and import and Advanced options are now buttons in Help.",
+        "The Backup button is gone from the tab row.",
+        "The setup questions open only the first time you start the app.",
+        "Skipping the setup questions counts as finishing them."
+      ]
+    },
+    {
       "version": "0.8.11",
       "changes": [
         "Budget setup is now in sections that open and close.",

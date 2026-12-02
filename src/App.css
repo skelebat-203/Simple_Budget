@@ -747,6 +747,20 @@ nav.toolbar .btn.icon { flex: none; }
 .update-issues { border-inline-start: var(--border-accent) solid var(--color-warn); padding-inline-start: var(--space-sm); }
 .update-issues h3 { color: var(--color-warn); }
 
+/* Help dialog (0020; mockup v0.8-help-backup/franken_mock): medium width, the body scrolls, and the "?" opens it. */
+.dialog.help-dialog { width: min(var(--size-dialog-medium), calc(100% - 2 * var(--space-md))); flex-direction: column; overflow: hidden; }
+.dialog.help-dialog[open] { display: flex; }
+.dialog.help-dialog:not([open]) { display: none; }
+.dialog.help-dialog .dialog-body { gap: var(--space-md); overflow-y: auto; min-height: 0; }
+.dialog.help-dialog h3, .dialog.help-dialog h4 { font-size: var(--font-size-base); margin: 0; }
+.help-actions { display: flex; flex-direction: column; gap: var(--space-md); }
+.help-topic { display: flex; flex-direction: column; gap: var(--space-md); }
+.help-steps { margin: 0; padding-inline-start: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); }
+.dialog.help-dialog .toggle-field { align-items: stretch; width: 100%; }
+.dialog.help-dialog .toggle { grid-auto-columns: 1fr; width: 100%; }
+.dialog.help-dialog .toggle-option { padding: 0 var(--space-sm); text-align: center; white-space: normal; }
+.dialog.help-dialog .acc-panel h4 + .update-list { margin-top: var(--space-sm); }
+
 /* The page behind an open dialog doesn't scroll at any width (human, 2026-12-01): the dialog is the one vertical scroll. */
 html:has(.dialog[open]) { overflow: hidden; }
 

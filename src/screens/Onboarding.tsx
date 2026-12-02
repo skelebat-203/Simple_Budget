@@ -37,13 +37,11 @@ interface Option { key: string; name: string; group: string; groupKey: string }
  * Onboarding wizard (0009 §1, prototype 0010; v0.7 step 3b): up to three steps with a progress bar.
  * 1 local only or sync with Google (new or existing budget); 2 presets or own categories;
  * 3 a grouped, collapsible checklist. An existing synced budget skips 2 and 3 (its categories come from the sheet).
- * Shown on first run (Skip remembers it was skipped) and reopened by the ? help button (Cancel).
+ * Shown on first launch only (0020 §1); Skip remembers it was skipped. The Help dialog does not reopen it.
  */
-export function Onboarding({ cats, firstRun, onClose, onSkip, onDone, onAdvanced }: {
+export function Onboarding({ cats, onSkip, onDone, onAdvanced }: {
   cats: Category[]
-  firstRun: boolean
-  onClose: () => void
-  /** First run only: remember the wizard was skipped. */
+  /** Remember the wizard was skipped. */
   onSkip: () => void
   onDone: () => void
   /** Advanced setup: the answers are saved first, then the caller closes the wizard and opens Budget setup. */
@@ -138,9 +136,8 @@ export function Onboarding({ cats, firstRun, onClose, onSkip, onDone, onAdvanced
     then()
   }
 
-  const cancel = firstRun ? onSkip : onClose
   const left = step === 1
-    ? <Button type="button" className="secondary" id="onboarding-skip" onClick={cancel}>{firstRun ? 'Skip' : 'Cancel'}</Button>
+    ? <Button type="button" className="secondary" id="onboarding-skip" onClick={onSkip}>Skip</Button>
     : <Button type="button" className="secondary" id="onboarding-back" onClick={() => go((step - 1) as Step)} disabled={saving}>Back</Button>
   const right = step === 1
     ? existing
@@ -153,7 +150,7 @@ export function Onboarding({ cats, firstRun, onClose, onSkip, onDone, onAdvanced
       : null
 
   return (
-    <Dialog id="onboarding" title="Let’s set up your budget" onClose={cancel} className="onboarding" suspended={suspended}
+    <Dialog id="onboarding" title="Let’s set up your budget" onClose={onSkip} className="onboarding" suspended={suspended}
       buttons={<>
         <div className="actions">{left}{right}</div>
         <Button type="button" className="secondary" id="onboarding-advanced-options" onClick={() => finish(step === 3, onAdvanced)} disabled={saving}>Advanced options</Button>

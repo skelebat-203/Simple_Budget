@@ -5,6 +5,7 @@ import { BudgetSetup } from './screens/BudgetSetup'
 import { RewardLayer } from './rewards/RewardLayer'
 import { Onboarding } from './screens/Onboarding'
 import { Backup } from './components/Backup'
+import { Help } from './components/Help'
 import { UpdatePopup } from './components/UpdatePopup'
 import { UPDATES, readLastSeen, whatsNew, writeLastSeen, type Updates } from './updates/updates'
 import { useSyncState } from './components/useSyncState'
@@ -30,10 +31,10 @@ function App() {
   const [rewardsEnabled, setRewardsEnabled] = useState(true)
   const [notificationsEnabled, setNotificationsEnabled] = useState(false)
   const [setupOpen, setSetupOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [backupOpen, setBackupOpen] = useState(() => redirectResult()?.returnTo === 'backup') // back from the redirect sign-in (D004)
   const [pickedId, setPickedId] = useState<string | null>(null)
   const syncState = useSyncState()
-  const [onboardOpen, setOnboardOpen] = useState(false)
   const [loaded, setLoaded] = useState({ settings: false, items: false })
   const [onboarded, setOnboarded] = useState(true)
   const [dismissed, setDismissed] = useState(false)
@@ -79,12 +80,11 @@ function App() {
     reloadSettings()
   }, [reloadCats, reloadItems, reloadSettings])
 
-  /** First run: no purchases and the questionnaire not yet finished or skipped (0008 §8). */
-  const autoOnboard = loaded.settings && loaded.items && !onboarded && items.length === 0 && !dismissed
-  const showOnboarding = onboardOpen || autoOnboard
+  /** First launch only (0020 §1): no purchases and the questionnaire not yet finished or skipped (0008 §8). The Help dialog does not reopen it. */
+  const showOnboarding = loaded.settings && loaded.items && !onboarded && items.length === 0 && !dismissed
 
   async function skipOnboarding() {
-    setOnboardOpen(false); setDismissed(true)
+    setDismissed(true)
     try { await settingsRepo.update({ onboarded: true }); setOnboarded(true) } catch { /* asked again next time */ }
   }
 
@@ -143,30 +143,33 @@ function App() {
     <main className="main">
       <div className="title-row">
         <h1 className="title">Simple Budget</h1>
-        <button type="button" className="help-btn" id="help-button" aria-label="Help: open the setup questions"
-          onClick={() => setOnboardOpen(true)}>
+        <button type="button" className="help-btn" id="help-button" aria-label="Help"
+          onClick={() => setHelpOpen(true)}>
           <span aria-hidden="true">?</span>
         </button>
         <span className="version" id="app-version">v{__APP_VERSION__}</span>
       </div>
       <RewardLayer enabled={rewardsEnabled} />
       <Notices state={notices} onDismissPersist={dismissPersist} onDismissInfo={() => note({ charityMoved: undefined })} />
-      <Tabs label="Sections" actions={[
-        { id: 'backup', label: 'Backup', onSelect: () => setBackupOpen(true) },
-      ]} tabs={[
+      <Tabs label="Sections" tabs={[
         { id: 'add', label: 'Add purchase', panel: <AddBudget roots={roots} items={items} calendar={calendar} onSaved={saved} /> },
         { id: 'budget', label: 'Budget', panel: <Budget roots={roots} items={items} range={range} onRangeChange={setRange} calendar={calendar} onChanged={saved} /> },
       ]} />
       {update && <UpdatePopup updates={update} version={__APP_VERSION__} onClose={() => setUpdate(null)} />}
+      {helpOpen && (
+        <Help onClose={() => setHelpOpen(false)}
+          onBackup={() => { setHelpOpen(false); setBackupOpen(true) }}
+          onAdvanced={() => { setHelpOpen(false); setSetupOpen(true) }} />
+      )}
       {backupOpen && (
         <Backup onClose={() => { setBackupOpen(false); setPickedId(null) }} onRestored={() => {
           reloadCats(); reloadItems(); reloadSettings()
         }} onImported={() => { reloadCats(); reloadItems() }} onboarded={onboarded} pickedId={pickedId} onPick={pick} />
       )}
       {showOnboarding && (
-        <Onboarding cats={cats} firstRun={autoOnboard && !onboardOpen} onClose={() => setOnboardOpen(false)} onSkip={skipOnboarding}
-          onDone={() => { setOnboardOpen(false); setDismissed(true); setOnboarded(true); reloadCats(); reloadItems(); reloadSettings(); void sync.requestSync() }}
-          onAdvanced={() => { setOnboardOpen(false); setDismissed(true); setOnboarded(true); void sync.requestSync(); reloadCats().then(() => setSetupOpen(true)) }} />
+        <Onboarding cats={cats} onSkip={skipOnboarding}
+          onDone={() => { setDismissed(true); setOnboarded(true); reloadCats(); reloadItems(); reloadSettings(); void sync.requestSync() }}
+          onAdvanced={() => { setDismissed(true); setOnboarded(true); void sync.requestSync(); reloadCats().then(() => setSetupOpen(true)) }} />
       )}
       {setupOpen && (
         <BudgetSetup

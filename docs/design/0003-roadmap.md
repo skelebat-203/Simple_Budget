@@ -182,7 +182,7 @@ tracked as a later-version item.
   - Budget setup: Delete items, which trims the item lists and keeps every purchase (v0.8 step 14; §5). Mockup approved 2026-12-01. ✅ Built (v0.8.6)
   - Day view back on the Budget screen, with a four-option range Toggle (a drop-down below 380px), and Week's Details buttons (v0.8 step 15; §6, §7; replaces the v0.7 removal). ✅ Built and approved 2026-12-01 (v0.8.4)
   - Header row and Item column frozen in every table from 380px (v0.8 step 16; §3; replaces the 2026-11-22 decision in v0.7). ✅ Built (v0.8.7)
-- Help, wizard and Backup UX (logged 2026-11-26; needs a design pass and mockup first):
+- Help, wizard and Backup UX (logged 2026-11-26). Design decided 2026-12-01, `0020` (mockups in `docs/design/images/v0.8-help-backup/`): the "?" opens a Help dialog (Backup and import and Advanced options buttons, a How to use / Two devices Toggle, a closed What's new section of the latest 3 releases); the wizard opens on first launch only; the Backup tab leaves the tab row. Built in v0.8 steps 3 and 4. Still open: the grouping and names inside the Backup dialog (the last item below). Original notes:
   - Sync instructions in the Help dialog: how to use one budget sheet across several accounts or devices (for example share the Google sheet with the other account, or share the account password; the steps and which of the two is advised are open, with security in mind)
   - The onboarding wizard appears only on first launch, not when the Help dialog opens (the Help dialog may still offer a way to reopen it)
   - Store the latest 2 or 3 "What's new" update lists (`0016`, `src/updates/updates.json`) where users can read them again; place to be chosen (for example in the Help dialog)
