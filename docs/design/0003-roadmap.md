@@ -203,6 +203,10 @@ tracked as a later-version item.
 
 ## v0.9 — Distribution + polish
 - Estimate changes apply from the date they are made, not to the past (decided 2026-11-29, human; placed here under the new-item rule). Needs a design pass first: estimates live on categories today (Dexie v5) with no history, so this touches the data model, backup restore, sync and the import's estimate handling (`0013` §5)
+- Updates from the human's 2026-12-04 feedback. Decisions and open points: `0021-v0.9-updates.md`. When v0.9 starts: after the plan of action is made, ask all of its open questions in one round; no mockups before v0.9 starts
+  - Day view purchase colors: a positive purchase takes its category's color (Income blue, Savings green, Expenses orange); a negative one gets a clearly different, complementary color (`0021` §1; shade chosen from a mockup)
+  - Sync reads less: skip the full read when the sheet has not changed (`0021` §2). Needs a design check first
+  - Archive years: an Archive option in Budget setup › Preferences with an "Archive years" checkbox group (past years, `yyyy`), an Archive button and a Restore function (`0021` §3). Needs a design pass first; keeps a long-running budget under the sheet's 50,000-row read limit
 - Per-OS install instructions (web, Android, GrapheneOS)
 - Android app (the PWA ships to Android as an APK; packaging approach to decide: Capacitor, TWA or other). Rules: global `android-release.md`
   - Signing: PKCS12 keystore in the git-ignored tools folder, generated password beside it; the human backs both up outside the machine (losing the key ends updates for the app ID)
