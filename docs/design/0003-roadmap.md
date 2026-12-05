@@ -9,7 +9,8 @@ with its formula).
 Deferred exploration: whether Savings should be computed as (income − spending)
 rather than summed from savings items. Difficult because the user can add custom
 items and categories. Worth revisiting once basic functionality is built —
-tracked as a later-version item.
+tracked as a later-version item. Not part of `0022-balances.md`: Left Over is
+shown, not swept into savings (a sweep is in `0023-complicated-budget.md`).
 
 ## v0.1 — Web PWA foundation (complete)
 - ✅ Scaffold project (React + TS, Vite, PWA plugin)
@@ -172,17 +173,15 @@ tracked as a later-version item.
 - ✅ Accessibility pass (`docs/audits/a11y/a11y-v0.7.md`, v0.8.0): Lighthouse 100 in 24 states at 1280, 375 and 320px; one finding fixed (A1: Misc. Breakdown "Save for future" button names); scripted focus, reflow and text spacing checks pass; screen reader test of the new flows not recorded (version closed by the human 2026-11-27)
 - ✅ Security review (`docs/audits/security/security-v0.7.md`, approved 2026-11-27): four Low findings fixed (3.1 restored record ids, 3.2 sheet size and notes cap, v0.5 3.2 stale Budget setup saves, 8.1 error text); v0.2 5.4 re-rated Low and closed; the sync items held since v0.2 and v0.3 closed; CSP loosening for Google (4.1, Low) approved by the human; local encryption (v0.2 6.6) will not be part of the app; no open finding of Medium or higher in v0.7 code → transition to v0.8.0. Carried: v0.2 5.1, 5.2, 4.4 held till v0.9 (host headers, `frame-ancestors`); v0.2 2.5, 4.5 for the v0.8 charts; v0.2 4.3 (add a format version row to the sheet before its first format change); Sheets API quota reviewed before a wider release
 
-## v0.8 — Graphs and charts
-- Charts moved from v0.7 (decided 2026-11-22). Sync moved to v0.7 earlier (decided 2026-11-18).
-- Mobile-first layout: optimize the UI for 360 to 430px wide screens while keeping WCAG AA at 320px; desktop is secondary (human, 2026-11-26: "v0.8 or later"). Needs a design pass first: it touches the width breakpoints and the media query limit in `0012`
-  - 380px is the width to optimize for (human, 2026-12-01; `0012` §2)
+## v0.8 — Import, help, balances and offline (re-planned 2026-12-05)
+- Re-plan (human, 2026-12-05): v0.8 closes with Balances and Offline robustness. The layout and UI updates moved to v0.9, the charts to v0.10, Android and the stores to v0.11. Every version has its own UI/UX review, accessibility pass and security review. (This version was "Graphs and charts": charts moved from v0.7, decided 2026-11-22; sync moved to v0.7 earlier, decided 2026-11-18.)
 - Updates from the human's 2026-12-01 lists. Decisions and open points: `0019-v0.8-updates.md`
   - ✅ (v0.8.3) Small updates (v0.8 step 12): Show estimates off by default (`0019` §2); one "Restore / import existing budget" section for spreadsheets and the app's `.json` export, in the wizard too (§1); Details buttons in the Month and Annual tables (§7); defects D007 and D008 (`docs/defects/`)
   - One purchase form in every place a purchase is added or updated, including adding new items and subcategories (v0.8 step 13; §4): in Week and Month, one Update button replaces the Actions menu and New purchase; Item Search replaces Name, and Move to stays. ✅ Built (v0.8.5)
   - Budget setup: Delete items, which trims the item lists and keeps every purchase (v0.8 step 14; §5). Mockup approved 2026-12-01. ✅ Built (v0.8.6)
   - Day view back on the Budget screen, with a four-option range Toggle (a drop-down below 380px), and Week's Details buttons (v0.8 step 15; §6, §7; replaces the v0.7 removal). ✅ Built and approved 2026-12-01 (v0.8.4)
   - Header row and Item column frozen in every table from 380px (v0.8 step 16; §3; replaces the 2026-11-22 decision in v0.7). ✅ Built (v0.8.7)
-- Help, wizard and Backup UX (logged 2026-11-26). Design decided 2026-12-01, `0020` (mockups in `docs/design/images/v0.8-help-backup/`): the "?" opens a Help dialog (Backup and import and Advanced options buttons, a How to use / Two devices Toggle, a closed What's new section of the latest 3 releases); the wizard opens on first launch only; the Backup tab leaves the tab row. Built in v0.8 steps 3 and 4. Still open: the grouping and names inside the Backup dialog (the last item below). Original notes:
+- Help, wizard and Backup UX (logged 2026-11-26). Design decided 2026-12-01, `0020` (mockups in `docs/design/images/v0.8-help-backup/`): the "?" opens a Help dialog (Backup and import and Advanced options buttons, a How to use / Two devices Toggle, a closed What's new section of the latest 3 releases); the wizard opens on first launch only; the Backup tab leaves the tab row. Built in v0.8 steps 3 and 4. The grouping and names inside the Backup dialog (the last item below) moved to v0.9 (2026-12-05). Original notes:
   - Sync instructions in the Help dialog: how to use one budget sheet across several accounts or devices (for example share the Google sheet with the other account, or share the account password; the steps and which of the two is advised are open, with security in mind)
   - The onboarding wizard appears only on first launch, not when the Help dialog opens (the Help dialog may still offer a way to reopen it)
   - Store the latest 2 or 3 "What's new" update lists (`0016`, `src/updates/updates.json`) where users can read them again; place to be chosen (for example in the Help dialog)
@@ -191,22 +190,44 @@ tracked as a later-version item.
 - ✅ (v0.8.2) Import UX for large or messy budgets (decided 2026-11-29; v0.8 step 1): the review can show hundreds of warnings, which can make a person quit budgeting. Spec and the human's rules: `0017-import-ux.md`; prototype `0018`. Built: name clean-up and close matches, sum warnings dropped, unknown Incidentals rows as items, sheet months, Annual fills only months without a month sheet, Do not import / Overwrite / Merge, items once for all sheets with a By sheet view, rows typed in the review, one list of cells not imported, grouped checks, amounts per top-level row in the summary (Lighthouse 100 at 1280, 375 and 320px)
 - ✅ (v0.8.8) Annual table: a [Calendar | Rolling] setting, in Budget setup › Preferences (human, 2026-12-01, `0019` §8) (Rolling: 12 months ending at the current month) and automatic Misc grouping (an Incidentals item with purchases in 6 or fewer of the 12 months is counted in the Misc row; the Misc. Breakdown rows are items; decided 2026-11-29; v0.8 step 2; `0017` rule 10; changes `0014`). Built: Lighthouse 100 in 12 snapshots at 1280, 380 and 320px
 - ✅ (v0.8.10) Estimate history (decided 2026-11-29, from the v0.8 step 1 review; v0.8 step 11): estimates read from an import are historic data and are kept for their own periods; they never change the current estimates. Spec: `0019` §9 (a list of dated estimates on each row, carried by sync, backup and restore; sync format 5). Built and approved by the human 2026-12-01
-- Chart view (Table/Chart switch)
-- Compact rows: an option that makes table rows smaller (decided 2026-11-22)
-- Zoom in and out (+/−) for the budget tables (decided 2026-11-22)
+- Balances and where the money came from (human, 2026-12-05; spec `0022-balances.md`, mockups `docs/design/images/v0.8-balances/`; v0.8 steps 21 to 23). Opt-in ("Track balances", off by default) and derived from the records:
+  - A "Paid from" Toggle on each expense purchase: Income by default, or a savings account (HSA and FSA only for Medical items; an account with no balance set is disabled)
+  - A purchase paid from an account, and a month's shortfall, are drawn from savings and shown as computed records on the savings items (nothing extra is stored). The shortfall is taken in a draw order the user can change (default General Maintenance, then Emergency; Brokerage off; retirement, HSA and FSA never automatic)
+  - Starting savings balances and amounts owed on debts, in a Balances dialog
+  - A single Left Over row at the bottom of the Month and Annual tables (the current state; future months empty), and a Balances button beside each table's title (decided 2026-12-05)
+  - Brokerage added to the Savings items
+  - Design decided 2026-12-05, no open choices (`0022` §9; prototype `docs/design/0024-paid-from-prototype.html`); anything beyond this goes in `0023-complicated-budget.md`
+- Offline robustness + cache eviction handling (moved from v0.9, human, 2026-12-05; v0.8 step 24)
 - ✅ (v0.8.9) Misc. Breakdown review threshold as a setting (default 6; fixed at 6 in v0.7, `0014` M4; decided 2026-11-22): a select of 0 to 12 months in Budget setup › Preferences (v0.8 step 8). Built: Lighthouse 100 in 9 snapshots at 1280, 380 and 320px; Budget setup is now one vertical scroll
 - ✅ (v0.8.11) Budget setup › Preferences UI update (human, 2026-12-01; v0.8 step 20): the section was getting cluttered and hard to read. The human chose the "Accordion" design from three 380px mockups (`0019` §10): five sections (Budget table, Dates and ranges, Annual table, Rewards and reminders, Preview), all open except the budget table. Built: Lighthouse 100 in 18 snapshots at 1280, 380 and 320px
-- Chart types for Budget screen (chart types and the library to decide; a new dependency needs the human's go-ahead; security v0.2 4.5, 2.5: Trusted Types, escaped item names in chart labels)
 - UI/UX review (human approval)
-- Accessibility pass for charts (alt text, keyboard nav, screen reader)
-- Security review
+- Accessibility pass
+- Security review (covers the import changes, the hidden rows, the `.json` restore, estimate history and the balances data: `paidFrom`, the starting balances and the draw order, which arrive through sync and restore); carried items in `security-v0.7.md` that are not about charts. On approval bump to v0.9.0
 
-## v0.9 — Distribution + polish
+## v0.9 — Layout, UI polish and storage (re-planned 2026-12-05: the UI updates that were in v0.8 and v0.9; Android and the stores moved to v0.11)
+- Mobile-first layout (moved from v0.8, v0.8 steps 5 and 6): optimize the UI for 360 to 430px wide screens while keeping WCAG AA at 320px; desktop is secondary (human, 2026-11-26: "v0.8 or later"). Needs a design pass first: it touches the width breakpoints and the media query limit in `0012`
+  - 380px is the width to optimize for (human, 2026-12-01; `0012` §2)
+- Compact rows: an option that makes table rows smaller (decided 2026-11-22; moved from v0.8, step 7)
+- Zoom in and out (+/−) for the budget tables (decided 2026-11-22; moved from v0.8, step 7)
+- Backup dialog: the grouping and names for Export, Restore / import and Sync (moved from v0.8; from "Help, wizard and Backup UX")
 - Estimate changes apply from the date they are made, not to the past (decided 2026-11-29, human; placed here under the new-item rule). Needs a design pass first: estimates live on categories today (Dexie v5) with no history, so this touches the data model, backup restore, sync and the import's estimate handling (`0013` §5)
 - Updates from the human's 2026-12-04 feedback. Decisions and open points: `0021-v0.9-updates.md`. When v0.9 starts: after the plan of action is made, ask all of its open questions in one round; no mockups before v0.9 starts
   - Day view purchase colors: a positive purchase takes its category's color (Income blue, Savings green, Expenses orange); a negative one gets a clearly different, complementary color (`0021` §1; shade chosen from a mockup)
   - Sync reads less: skip the full read when the sheet has not changed (`0021` §2). Needs a design check first
   - Archive years: an Archive option in Budget setup › Preferences with an "Archive years" checkbox group (past years, `yyyy`), an Archive button and a Restore function (`0021` §3). Needs a design pass first; keeps a long-running budget under the sheet's 50,000-row read limit
+- Placed here, not moved by the human (assumed 2026-12-05, `docs/review-questions/2026-12-05-balances-and-replan.md`): the estimate-dates and sync-read items above are not UI work but belong with the storage and Archive work
+- UI/UX review (human approval)
+- Accessibility pass
+- Security review (the storage changes: estimate dates, Archive years, the sync read check). On approval bump to v0.10.0
+
+## v0.10 — Charts (moved from v0.8, 2026-12-05)
+- Chart types for Budget screen (chart types and the library to decide; a new dependency needs the human's go-ahead; security v0.2 4.5, 2.5: Trusted Types, escaped item names in chart labels)
+- Chart view (Table/Chart switch)
+- UI/UX review (human approval)
+- Accessibility pass for charts (alt text, keyboard nav, screen reader)
+- Security review (the chart library, Trusted Types, escaped item names). On approval bump to v0.11.0
+
+## v0.11 — Distribution (Android and the stores; split from v0.9, 2026-12-05)
 - Per-OS install instructions (web, Android, GrapheneOS)
 - Android app (the PWA ships to Android as an APK; packaging approach to decide: Capacitor, TWA or other). Rules: global `android-release.md`
   - Signing: PKCS12 keystore in the git-ignored tools folder, generated password beside it; the human backs both up outside the machine (losing the key ends updates for the app ID)
@@ -215,7 +236,6 @@ tracked as a later-version item.
 - F-Droid submission: earliest 2027-01-25 (the project must be maintained for at least 3 months from its first commit, 2026-10-25; re-check the live policy before submitting). Decide before the first submission whether to use reproducible builds with developer signing (a one-way choice; recommended when the build is reproducible). Recipe in fdroiddata, `fdroid lint` and `fdroid rewritemeta` locally, categories from the live list, merge request titled "New app: Simple Budget", signed APK uploaded to the GitHub release first
 - Google Play (optional): a new personal developer account must run a closed test with a minimum number of testers for a minimum number of days before production; check the current numbers on Play Console help and schedule the test period first
 - Store listing text for the public at reading grade 10 or lower (`digital_accessibility.md`)
-- Offline robustness + cache eviction handling
 - UI/UX review (human approval)
 - Final accessibility audit
 - Security review
@@ -231,3 +251,4 @@ tracked as a later-version item.
 - Search purchases by name, date or amount (logged 2026-11-11, from the import review)
 - Undo: up to 50 steps; the list of changes lasts until the app is closed (logged 2026-11-21, from the sync design)
 - Popup listing all purchases of an item, to find a specific purchase in the Week and Month tables (a design question, logged 2026-11-11; see the highlight dialog in `0009` §3)
+- Complicated budget: features judged too much for the Simple Budget, kept as a source for a possible larger app (pay-period tables, interest, transfers, investments, a ledger and more): `0023-complicated-budget.md` (human, 2026-12-05)

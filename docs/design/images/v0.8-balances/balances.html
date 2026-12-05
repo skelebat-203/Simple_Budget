@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Balances and Paid from mockups</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../src/index.css">
+<link rel="stylesheet" href="../../../../src/App.css">
+<style>
+  /* Mockup only, on the app's own styles. Sample data; "today" is June 20, 2026. 380px, normal state only.
+     Open with ?key={form-toggle | day | month | annual | preferences | balances}.
+     Decided 2026-12-05: Paid from is a Toggle (the drop-down option was dropped), the Month table has a single Left Over row, and a draw from savings shows as a record on the savings item (computed, not stored).
+     Left Over reads 0.00 when savings cover the shortfall; Savings drops by the draw.
+     Month and Annual show only some of their columns (the weeks before Jun 14, and the months before May, are left out). */
+  .main { min-height: 0; gap: var(--space-md); }
+  .mock-label { font-weight: var(--font-weight-bold); margin: 0; }
+  /* Narrower columns than the app's own minimums, so the Total column shows in a still image (the real tables scroll sideways). */
+  .annual-table, .month-table { min-width: 0; }
+  .budget-table th.name:first-child { min-width: 7.5rem; }
+  .budget-table:not(.day-table) th.num, .budget-table:not(.day-table) td.num { min-width: 3.5rem; padding-inline: var(--space-sm); }
+  .budget-table th.name { font-size: var(--font-size-base); }
+  .annual-table th.name:first-child { min-width: 4.5rem; }
+  .annual-table th.name, .annual-table td.name { padding-inline: var(--space-xs); }
+  .annual-table .row th.name, .annual-table .row td.num, .annual-table thead th { font-size: var(--font-size-sm); }
+  .annual-table th.num, .annual-table td.num { min-width: 3.25rem; padding-inline: var(--space-xs); }
+  .budget-table .btn.small { min-width: 0; padding-inline: var(--space-sm); }
+  dialog.dialog { position: static; margin: 0 auto; max-height: none; }
+  .reconcile th, .reconcile td { border-top: var(--border-thin) solid var(--color-text); font-weight: var(--font-weight-bold); }
+  .panel-actions { display: flex; flex-wrap: wrap; gap: var(--space-md); }
+  .order-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: var(--border-thin) solid var(--color-border); }
+  .order-list > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); border-bottom: var(--border-thin) solid var(--color-border); }
+  .order-list .btns { display: flex; }
+  .mock-dialog-note { margin: 0; }
+</style></head>
+<body><main class="main">
+  <p class="mock-label" id="mock-label"></p>
+
+  <!-- Add purchase: "Paid from" as a Toggle (chosen by the human, 2026-12-05; the drop-down option was dropped) -->
+  <section class="panel" data-k="form-toggle" aria-labelledby="f2-h">
+    <h2 id="f2-h" class="section-title">Add purchase</h2>
+    <form class="form-grid">
+      <div class="field"><div class="label-row"><label class="label" for="f2-item">Item Search <span aria-hidden="true">*</span></label></div>
+        <input id="f2-item" class="input" value="Medical › Miscellaneous"></div>
+      <div class="field"><div class="label-row"><label class="label" for="f2-amount">Amount <span aria-hidden="true">*</span></label></div>
+        <input id="f2-amount" class="input amount" value="85.00"></div>
+      <div class="toggle-field toggle-above"><span class="toggle-name" id="f2-pf">Paid from</span>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="f2-pf">
+          <label class="toggle-option"><input type="radio" name="f2-pf"><span>Income</span></label>
+          <label class="toggle-option"><input type="radio" name="f2-pf" checked><span>Savings account</span></label></div></div></div>
+      <div class="field"><div class="label-row"><label class="label" for="f2-acct">Account</label></div>
+        <select id="f2-acct" class="input"><option>General Maintenance (560.00)</option><option>Emergency (1,200.00)</option><option>Brokerage (5,300.00)</option><option selected>HSA (2,100.00)</option><option>FSA (450.00)</option></select></div>
+      <div class="field"><div class="label-row"><label class="label" for="f2-date">Date <span aria-hidden="true">*</span></label></div>
+        <input id="f2-date" type="date" class="input" value="2026-06-20"></div>
+      <div class="actions"><button type="button" class="btn">Save</button></div>
+    </form>
+  </section>
+
+  <!-- Month: one Left Over row at the bottom (human, 2026-12-05), and a Balances button in the table heading line -->
+  <section class="panel wide" data-k="month" aria-labelledby="m-h">
+    <h2 id="m-h" class="sr-only">Budget</h2>
+    <div class="table-wrap">
+      <div class="table-heading"><h3 id="m-cap" class="table-title">June 2026</h3><button type="button" class="btn secondary small">Balances</button></div>
+      <div class="table-box page-head"><table class="table budget-table month-table" aria-labelledby="m-h m-cap">
+        <thead><tr><th scope="col" class="name">Item</th><th scope="col" class="num">Jun 14</th><th scope="col" class="num">Jun 21</th><th scope="col" class="num">Total</th></tr></thead>
+        <tbody>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-highlight-blue">Net Income</th><td class="num">1,500.00</td><td class="num"></td><td class="num">3,000.00</td></tr>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-green">Savings</th><td class="num">200.00</td><td class="num"></td><td class="num">320.00</td></tr>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-orange">Expenses</th><td class="num">1,240.00</td><td class="num"></td><td class="num">2,680.00</td></tr>
+          <tr class="row reconcile"><th scope="row" class="name">Left Over</th><td class="num"></td><td class="num"></td><td class="num">0.00</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- Day: draw records. A purchase paid from an account, and the automatic draw for a shortfall, each show as a record on the savings item (computed, not stored) -->
+  <section class="panel wide" data-k="day" aria-labelledby="d-h">
+    <h2 id="d-h" class="sr-only">Budget</h2>
+    <div class="table-wrap">
+      <div class="table-heading"><h3 id="d-cap" class="table-title">Saturday, June 20</h3></div>
+      <div class="table-box page-head"><table class="table budget-table day-table" aria-labelledby="d-h d-cap">
+        <thead><tr><th scope="col" class="name">Item</th><th scope="col" class="num"><span aria-hidden="true">Act.</span><span class="sr-only">Actual</span></th><th scope="col" class="name">Actions</th></tr></thead>
+        <tbody>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-green">Savings</th><td class="num neg">(-85.00)</td><td></td></tr>
+          <tr class="row depth-1"><th scope="row" class="name clr-lighter-green">HSA</th><td class="num neg">(-85.00)</td><td></td></tr>
+          <tr class="row purchase depth-2"><th scope="row" class="name"><span class="name-line">Drawn from HSA, 10:15 AM</span><span class="row-description">Paid: Medical › Miscellaneous</span></th><td class="num neg">(-85.00)</td><td class="row-actions"></td></tr>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-orange">Expenses</th><td class="num">85.00</td><td></td></tr>
+          <tr class="row depth-1"><th scope="row" class="name clr-lighter-orange">Medical</th><td class="num">85.00</td><td></td></tr>
+          <tr class="row purchase depth-2"><th scope="row" class="name"><span class="name-line">Purchase, 10:15 AM</span><span class="row-description">Dental cleaning</span></th><td class="num">85.00</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Update Medical purchase of 85.00">Update</button></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- Annual: new bottom row (Calendar columns; July has not happened yet, so its cell is empty) -->
+  <section class="panel wide" data-k="annual" aria-labelledby="a-h">
+    <h2 id="a-h" class="sr-only">Budget</h2>
+    <div class="table-wrap">
+      <div class="table-heading"><h3 id="a-cap" class="table-title">2026</h3><button type="button" class="btn secondary small">Balances</button></div>
+      <div class="table-box page-head"><table class="table budget-table annual-table" aria-labelledby="a-h a-cap">
+        <thead><tr><th scope="col" class="name">Item</th><th scope="col" class="num">May</th><th scope="col" class="num">Jun</th><th scope="col" class="num">Jul</th><th scope="col" class="num">Total</th></tr></thead>
+        <tbody>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-highlight-blue">Net Income</th><td class="num">3,000.00</td><td class="num">3,000.00</td><td class="num"></td><td class="num">18,000.00</td></tr>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-green">Savings</th><td class="num">400.00</td><td class="num">320.00</td><td class="num"></td><td class="num">2,320.00</td></tr>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-orange">Expenses</th><td class="num">2,480.00</td><td class="num">2,680.00</td><td class="num"></td><td class="num">15,230.00</td></tr>
+          <tr class="row reconcile"><th scope="row" class="name">Left Over</th><td class="num">120.00</td><td class="num">0.00</td><td class="num"></td><td class="num">450.00</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- Budget setup › Preferences: a new Balances section (the other sections are closed here) -->
+  <div class="setup-sections" data-k="preferences">
+    <h2 class="section-title" style="margin:0">Budget setup</h2>
+    <div class="acc"><h3 class="acc-heading"><button type="button" class="acc-button" aria-expanded="false"><span class="acc-text"><span class="acc-title">Dates and ranges</span><span class="acc-sum">Sunday · Whole weeks · Month</span></span><span class="twisty" aria-hidden="true">▴</span></button></h3></div>
+    <div class="acc"><h3 class="acc-heading"><button type="button" class="acc-button" aria-expanded="false"><span class="acc-text"><span class="acc-title">Annual table</span><span class="acc-sum">Rolling columns · Misc. Breakdown 6 months</span></span><span class="twisty" aria-hidden="true">▴</span></button></h3></div>
+    <div class="acc"><h3 class="acc-heading"><button type="button" id="p-bal" class="acc-button" aria-expanded="true" aria-controls="p-bal-panel"><span class="acc-text"><span class="acc-title">Balances</span><span class="acc-sum">On · Draw order: General Maintenance, Emergency</span></span><span class="twisty" aria-hidden="true">▾</span></button></h3>
+      <div id="p-bal-panel" class="acc-panel" role="region" aria-labelledby="p-bal">
+        <div class="field">
+          <label class="check"><input type="checkbox" id="p-track" checked aria-describedby="p-track-h"> Track balances</label>
+          <p id="p-track-h" class="help">Shows what is left over each month, and the balance of each savings account and debt.</p>
+        </div>
+        <fieldset class="fieldset">
+          <legend class="legend">Savings draw order</legend>
+          <p id="p-order-h" class="help">When a month’s spending is more than its income, the shortfall comes out of the accounts ticked here, from the top. Retirement, HSA and FSA accounts are never drawn automatically; choose them in Paid from.</p>
+          <ul class="order-list" aria-describedby="p-order-h">
+            <li><label class="check"><input type="checkbox" checked> General Maintenance</label>
+              <span class="btns"><button type="button" class="btn secondary icon" aria-label="Move General Maintenance up" aria-disabled="true"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg></button><button type="button" class="btn secondary icon" aria-label="Move General Maintenance down"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 9l7 7 7-7"/></svg></button></span></li>
+            <li><label class="check"><input type="checkbox" checked> Emergency</label>
+              <span class="btns"><button type="button" class="btn secondary icon" aria-label="Move Emergency up"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg></button><button type="button" class="btn secondary icon" aria-label="Move Emergency down"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 9l7 7 7-7"/></svg></button></span></li>
+            <li><label class="check"><input type="checkbox"> Brokerage</label>
+              <span class="btns"><button type="button" class="btn secondary icon" aria-label="Move Brokerage up"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg></button><button type="button" class="btn secondary icon" aria-label="Move Brokerage down" aria-disabled="true"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 9l7 7 7-7"/></svg></button></span></li>
+          </ul>
+        </fieldset>
+        <div class="panel-actions"><button type="button" class="btn secondary">Balances</button></div>
+      </div></div>
+    <div class="acc"><h3 class="acc-heading"><button type="button" class="acc-button" aria-expanded="false"><span class="acc-text"><span class="acc-title">Rewards and reminders</span><span class="acc-sum">Rewards on · Daily reminder off</span></span><span class="twisty" aria-hidden="true">▴</span></button></h3></div>
+  </div>
+
+  <!-- Balances dialog, with the Emergency balance being updated -->
+  <dialog open class="dialog form-dialog" data-k="balances" aria-labelledby="b-h"><div class="dialog-body">
+    <h2 id="b-h" class="section-title">Balances</h2>
+    <p class="help mock-dialog-note">Each balance starts from the amount you enter. Records after its date change it. Update a balance when your statement shows a different amount.</p>
+    <div class="table-wrap">
+      <div class="table-heading"><h3 id="b-sav" class="table-title">Savings</h3></div>
+      <div class="table-box"><table class="table budget-table" aria-labelledby="b-sav">
+        <thead><tr><th scope="col" class="name">Account</th><th scope="col" class="num">Balance</th><th scope="col" class="name">Update</th></tr></thead>
+        <tbody>
+          <tr class="row"><th scope="row" class="name clr-lighter-green">General Maintenance</th><td class="num">560.00</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Update balance: General Maintenance">Update</button></td></tr>
+          <tr class="row"><th scope="row" class="name clr-lighter-green">Emergency</th><td class="num">1,200.00</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Update balance: Emergency" aria-expanded="true">Update</button></td></tr>
+          <tr class="row"><th scope="row" class="name clr-lighter-green">Brokerage</th><td class="num">5,300.00</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Update balance: Brokerage">Update</button></td></tr>
+          <tr class="row"><th scope="row" class="name clr-lighter-green">Roth IRA</th><td class="num">14,250.00</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Update balance: Roth IRA">Update</button></td></tr>
+          <tr class="row"><th scope="row" class="name clr-lighter-green">HSA</th><td class="num">2,100.00</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Update balance: HSA">Update</button></td></tr>
+          <tr class="row"><th scope="row" class="name clr-lighter-green">Roth 401k</th><td class="num">Not set</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Update balance: Roth 401k">Update</button></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="table-wrap">
+      <div class="table-heading"><h3 id="b-debt" class="table-title">Debts</h3></div>
+      <div class="table-box"><table class="table budget-table" aria-labelledby="b-debt">
+        <thead><tr><th scope="col" class="name">Debt</th><th scope="col" class="num">Owed</th><th scope="col" class="name">Update</th></tr></thead>
+        <tbody>
+          <tr class="row"><th scope="row" class="name clr-even-lighter-orange">Mortgage</th><td class="num">182,400.00</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Update amount owed: Mortgage">Update</button></td></tr>
+          <tr class="row"><th scope="row" class="name clr-even-lighter-orange">Credit Card</th><td class="num">1,340.00</td><td class="row-actions"><button type="button" class="btn secondary small" aria-label="Update amount owed: Credit Card">Update</button></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <form class="dialog-form" aria-labelledby="b-upd">
+      <h3 id="b-upd" class="table-title">Update Emergency</h3>
+      <div class="field"><div class="label-row"><label class="label" for="b-amt">Balance <span aria-hidden="true">*</span></label></div>
+        <input id="b-amt" class="input amount" value="1,150.00"></div>
+      <div class="field"><div class="label-row"><label class="label" for="b-date">As of <span aria-hidden="true">*</span></label></div>
+        <input id="b-date" type="date" class="input" value="2026-06-20"></div>
+      <div class="actions"><button type="button" class="btn secondary">Cancel</button><button type="button" class="btn">Save</button></div>
+    </form>
+    <div class="actions dialog-actions"><button type="button" class="btn secondary">Close</button></div>
+  </div></dialog>
+</main>
+<script>
+  // Mockup only: the address ends in ?key={name}; parts marked for other keys are removed.
+  const labels = {
+    'form-toggle': 'Add purchase: Paid from as a Toggle (Income or Savings account), then an Account drop-down',
+    'day': 'Day: a purchase paid from HSA shows a draw record on the HSA savings item (computed). The automatic draw is dated the last day of the month, so it is not on this day',
+    'month': 'Month: one Left Over row at the bottom, and a Balances button in the table heading line',
+    'annual': 'Annual (Calendar): a Left Over row at the bottom; July is empty',
+    'preferences': 'Budget setup: a new Balances section with Track balances and the draw order',
+    'balances': 'Balances dialog: savings and debts, with the Emergency balance being updated'
+  }
+  const key = new URLSearchParams(location.search).get('key') in labels ? new URLSearchParams(location.search).get('key') : 'form-toggle'
+  document.querySelectorAll('[data-k]').forEach(e => { if (!e.dataset.k.split(' ').includes(key)) e.remove() })
+  document.getElementById('mock-label').textContent = labels[key]
+</script>
+</body></html>

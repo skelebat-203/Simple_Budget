@@ -82,17 +82,19 @@ Top-level categories, with computed rows marked `*` (calculated, not user-addabl
 - Incidental Income
 - Taxes
 - Net Income `*` (Pay + Incidental Income − Taxes)
-- Savings `*` (sum of savings items)
+- Savings `*` (sum of savings items; with Track balances on, a purchase paid from a savings account and the automatic draw for a shortfall are negative records on that savings item, so a month's Savings can be negative; `0022` §4)
   - Deferred exploration: whether Savings should be computed as (income −
     spending) rather than summed from savings items. Difficult because the user
     can add custom items and categories. Revisit once basic functionality is
     built.
 - Expenses `*` (sum of expense subcategories)
+- Left Over `*` (Month and Annual tables only, the bottom row, shown only while Track balances is on: Net Income − Savings − Expenses, using the rows as shown; Savings is after draw records, `0022` §4; 0.00 when savings cover a shortfall; empty for future months and months with no records; `0022` §6)
 
 ### Savings items
 
 - General Maintenance
 - Emergency
+- Brokerage (added 2026-12-05, `0022` §2)
 - Roth 401k
 - Traditional 401k
 - Roth IRA

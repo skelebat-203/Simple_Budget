@@ -1,13 +1,15 @@
 # RESUME-HERE
 
 Tracking file for current work status. Roadmap authority: `docs/design/0003-roadmap.md`.
-Design: `0015-sync-design.md` (sync), `0004-table-design.md` (table), `0006-prototype.html` (v0.2 UI), `0007-v0.3-design-updates.md` (v0.3 changes), `0008-v0.5-design-updates.md` (v0.5 changes), `0009-v0.6-design-updates.md` (v0.6), `0012-design-standards.md` (standards), `0014` (Annual Misc breakdown), `0017-import-ux.md` (Import UX), `0019-v0.8-updates.md` (the 2026-12-01 updates). Higher-numbered doc wins on conflict.
+Design: `0015-sync-design.md` (sync), `0004-table-design.md` (table), `0006-prototype.html` (v0.2 UI), `0007-v0.3-design-updates.md` (v0.3 changes), `0008-v0.5-design-updates.md` (v0.5 changes), `0009-v0.6-design-updates.md` (v0.6), `0012-design-standards.md` (standards), `0014` (Annual Misc breakdown), `0017-import-ux.md` (Import UX), `0019-v0.8-updates.md` (the 2026-12-01 updates), `0021` (v0.9 updates), `0022-balances.md` (balances and Left Over, v0.8), `0024-paid-from-prototype.html` (the chosen Paid from form and the draw records), `0023-complicated-budget.md` (features too much for the Simple Budget; not scheduled). Higher-numbered doc wins on conflict.
 
 ## Current version
 v0.8.12, steps 3 and 4 (Help dialog, first-launch wizard, Backup tab removed; design `0020`) approved by the human 2026-12-01 on branch `v0.8-help-dialog` (worktree `.worktrees/v0.8-help-dialog`), waiting for the human's squash merge; full run passed (442 import, 88 sync, 248 dialog checks) and Lighthouse accessibility 100 in 12 snapshots (the first-launch wizard, the main view without the Backup tab, Help, and Help with Two devices and What's new open; at 1280, 380 and 320px), no console errors. Before it, `main` was at v0.8.11 (step 20, Budget setup accordion sections, `0019` §10, `95b1164`; full run 442 import, 88 sync, 233 dialog checks and Lighthouse accessibility 100 in 18 snapshots). Before that, `main` was at v0.8.10 (step 11, Estimate history, `0019` §9, `d6bf043`; no screen changed, full run 442 import, 88 sync, 226 dialog checks). Before that, `main` was at v0.8.9 (step 8, `961a84b`), and before that at v0.8.8 (`da6375b`, step 2, Annual table columns and Misc grouping, `0019` §8). The update popup's newest release is 0.8.12 and its `knownIssues` list is empty. Steps 1, 2, 3, 4, 8, 11, 12, 13, 14, 15, 16 and 20 are done; every other step is not started (v0.7 complete 2026-11-27, v0.7.0 to v0.7.67 plus the review fixes in v0.8.0; reports: `docs/audits/a11y/a11y-v0.7.md`, `docs/audits/security/security-v0.7.md`). v0.8.1 added the human's v0.7 step 16 UI/UX review updates. v0.8.2 is v0.8 step 1, Import UX (`0017`, prototype `0018`), approved by the human 2026-11-29 after the UI/UX review at 1280, 375 and 320px; full run passed and Lighthouse accessibility 100 in 9 snapshots of the review (3 states at 1280, 375 and 320px). v0.8.3 is v0.8 step 12, small updates (`0019` §1, §2, §7; D007, D008), approved by the human 2026-12-01; full run passed and Lighthouse accessibility 100 in 18 snapshots (Backup, Backup with the restore confirmation, wizard with Import a file, Week, Month, Annual at 1280, 380 and 320px). v0.8.4 is v0.8 step 15, the Day view (four-option range Toggle, a drop-down below 380px, Details buttons in Week) and v0.8.5 is step 13, the one Update window in Week and Month (`0019` §4, §6); both approved by the human 2026-12-01, full run passed (390 import, 72 sync, 198 dialog checks) and Lighthouse accessibility 100 in 27 snapshots at 1280, 380 and 320px. v0.8.6 is step 14 (Delete items; D010). v0.8.7 is step 16: full run passed (398 import, 79 sync, 213 dialog checks) and Lighthouse accessibility 100 in 36 snapshots (Add purchase, Day, Week, Month and Annual with the page scrolled or not, highlight dialog, Budget setup with its table scrolled, at 1280, 380 and 320px). v0.8.8 is step 2: full run passed (412 import, 83 sync, 221 dialog checks) and Lighthouse accessibility 100 in 12 snapshots (Annual with Calendar and with Rolling, each with the Misc. Breakdown; Budget setup Preferences before and after Rolling is chosen; at 1280, 380 and 320px), no console errors. v0.8.9 is step 8: full run passed (415 import, 86 sync, 226 dialog checks) and Lighthouse accessibility 100 in 9 snapshots (Budget setup at the top and with Preferences in view, Annual with the Misc. Breakdown; at 1280, 380 and 320px), no console errors. It also made Budget setup one vertical scroll (the dialog; its tables no longer scroll inside it; `useStickyHead` follows the dialog) and added step 20. Other steps need a design pass first (nothing is built before the human approves a mockup).
 
 ## Current work
-Done in v0.8: steps 1 (v0.8.2), 12 (v0.8.3), 15 (v0.8.4), 13 (v0.8.5), 14 (v0.8.6), 16 (v0.8.7), 2 (v0.8.8), 8 (v0.8.9), 11 (v0.8.10), 20 (v0.8.11), and 3 and 4 (v0.8.12). **Next: the steps that need a design pass first (below), then the reviews (17 to 19).** The design steps (5, 9) need a design pass and mockup first. Steps 3 and 4 (v0.8.12): the "?" button opens Help (Backup and import, Advanced options, a How to use / Two devices Toggle, What's new); the wizard opens on first launch only and Skip or Escape count as finished; the Backup tab is gone. Still open from 3: a better grouping and names for the Backup dialog (Export, Restore / import, Sync). The Sync gate "Finish the setup questions first" (`Sync.tsx`) can almost never show now; remove it if the human agrees. Step 20 also made every dialog lock the page behind it at all widths (it was below 640px only), and added `SETUP_SHOTS={folder}` to `tests/dialogs/run.mjs` (Budget setup screenshots at 380, 320 and 1280px). Budget setup's budget table starts closed, so a test that reaches into it calls `openSetupTable()` first. Not built in step 2: there is no way to unpin an item saved for the future. D010 (rename onto a deleted item's name) was fixed in v0.8.6. The sync sheet now has a `_format` row (version 3, `src/storage/sync/cells.ts`); raise `SYNC_FORMAT` on any later change to the synced record content.
+**Re-plan (human, 2026-12-05).** v0.8 now ends with Balances (steps 21 to 23; spec `0022`, mockups `docs/design/images/v0.8-balances/`) and Offline robustness (step 24), then its reviews (17 to 19). Steps 5, 6, 7 (layout, compact rows, zoom) moved to **v0.9** (all the UI updates), steps 9 and 10 (charts) to **v0.10**; Android, F-Droid, Google Play, install instructions and store text are **v0.11**. Each version gets its own reviews. The v0.9, v0.10 and v0.11 plans of action are made when each starts; the roadmap holds their scope. **Next: step 22 (Balances data and Paid from), then 23; the design is final (`0022`, no open choices). Step 24 (Offline robustness) can start without a design pass.** A step's UI still needs the human's approval before it is marked ✅. Work in a worktree from the latest `main`, as always. The docs, the mockups and the question log from this re-plan were written on `main` (docs only) and committed by the human.
+
+Done in v0.8: steps 1 (v0.8.2), 12 (v0.8.3), 15 (v0.8.4), 13 (v0.8.5), 14 (v0.8.6), 16 (v0.8.7), 2 (v0.8.8), 8 (v0.8.9), 11 (v0.8.10), 20 (v0.8.11), and 3 and 4 (v0.8.12). **Next: see the re-plan above (steps 21 to 24, then the reviews 17 to 19).** Steps 3 and 4 (v0.8.12): the "?" button opens Help (Backup and import, Advanced options, a How to use / Two devices Toggle, What's new); the wizard opens on first launch only and Skip or Escape count as finished; the Backup tab is gone. Still open from 3: a better grouping and names for the Backup dialog (Export, Restore / import, Sync). The Sync gate "Finish the setup questions first" (`Sync.tsx`) can almost never show now; remove it if the human agrees. Step 20 also made every dialog lock the page behind it at all widths (it was below 640px only), and added `SETUP_SHOTS={folder}` to `tests/dialogs/run.mjs` (Budget setup screenshots at 380, 320 and 1280px). Budget setup's budget table starts closed, so a test that reaches into it calls `openSetupTable()` first. Not built in step 2: there is no way to unpin an item saved for the future. D010 (rename onto a deleted item's name) was fixed in v0.8.6. The sync sheet now has a `_format` row (version 3, `src/storage/sync/cells.ts`); raise `SYNC_FORMAT` on any later change to the synced record content.
 
 **How the last features were merged (human, 2026-12-01).** Three branches were stacked (each contained the one before). They were put on `dev/v0.8` as one commit each with `git read-tree -u --reset {branch}` (a plain squash merge of a stacked branch can keep stale lines), checked with an empty `git diff {last branch}`, phone-tested, then `main` was fast-forwarded. Prefer one branch per feature from the latest `main`, merged before the next starts. Only the human runs merges and pushes (`.git` is read-only for the agent).
 
@@ -56,16 +58,16 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
    - Files: `src/components/Backup.tsx`, `src/screens/Onboarding.tsx`, `src/App.tsx`, `src/components/ui/`, `src/App.css`, `src/updates/`
    - Verify: build + lint; `test:dialogs`; 1280/640/375/320px
    - Deps: 3
-5. **Mobile-first layout design** (v0.8/5) — 360 to 430px first, WCAG AA kept at 320px; settles the breakpoints and the media query limit in `0012`. 380px is the width to optimize for (human, 2026-12-01; `0012` §2).
+5. **Mobile-first layout design** (v0.8/5) — **moved to v0.9 (2026-12-05)** — 360 to 430px first, WCAG AA kept at 320px; settles the breakpoints and the media query limit in `0012`. 380px is the width to optimize for (human, 2026-12-01; `0012` §2).
    - Source: roadmap v0.8; `0012` §2
    - Files: `docs/design/0012-design-standards.md`, mockups
    - Verify: the human approves
    - Deps: none; needs human decision
-6. **Mobile-first layout build** (v0.8/6)
+6. **Mobile-first layout build** (v0.8/6) — **moved to v0.9 (2026-12-05)**
    - Files: `src/App.css`, `src/styles/tokens.css`, `src/components/BudgetTable.tsx`, screens
    - Verify: build + lint; `test:dialogs`; 1280/640/375/320px; no page-level sideways scroll
    - Deps: 5
-7. **Compact rows and zoom** (v0.8/7) — a compact-rows option and zoom in and out (+/−) for the budget tables (decided 2026-11-22). Where the controls live needs a mockup.
+7. **Compact rows and zoom** (v0.8/7) — **moved to v0.9 (2026-12-05)** — a compact-rows option and zoom in and out (+/−) for the budget tables (decided 2026-11-22). Where the controls live needs a mockup.
    - Files: `src/components/BudgetTable.tsx`, `src/App.css`, settings in Budget setup
    - Verify: build + lint; `test:dialogs`; keyboard operable
    - Deps: 6
@@ -73,12 +75,12 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
    - Files: `src/storage/db.ts` (settings, Dexie version if indexed), `src/storage/repository.ts` (`cleanSettings`, restore), `src/screens/BudgetSetup.tsx`, `src/components/MiscBreakdown.tsx`; sync carries the setting (`engine.ts` settings content)
    - Verify: build + lint; `test:import`, `test:sync`, `test:dialogs`
    - Deps: none
-9. **Chart design** (v0.8/9) — chart types, the library and the Table/Chart switch; mockups first.
+9. **Chart design** (v0.8/9) — **moved to v0.10 (2026-12-05)** — chart types, the library and the Table/Chart switch; mockups first.
    - Source: roadmap v0.8; security v0.2 4.5, 2.5 (Trusted Types, escaped item names in labels)
    - Files: `docs/design/` (new doc), roadmap update
    - Verify: the human approves the design and the dependency
    - Deps: none; needs human decision
-10. **Chart view** (v0.8/10) — Table/Chart switch and the chart types.
+10. **Chart view** (v0.8/10) — **moved to v0.10 (2026-12-05)** — Table/Chart switch and the chart types.
     - Files: new `src/components/charts/`, `src/screens/Budget.tsx`, `src/App.css`, `package.json` (approved library)
     - Verify: build + lint; `test:dialogs`; alt text, keyboard navigation; CSP unchanged or reviewed
     - Deps: 9, 6
@@ -118,27 +120,49 @@ Versions follow "Version numbering" in `.claude/CLAUDE.md` (patch +1 per approve
     - Verify: build + lint; `test:dialogs`; keyboard operable; 1280/640/380/320px; human approval of the mockup and then the build
     - Deps: 2 and 8 (their controls are in Preferences); needs human decision (the choice of design)
 17. **UI/UX review** (v0.8/17) — human approval, `0005` checklist, all widths.
-    - Deps: 1–16 and 20
-18. **Accessibility pass** (v0.8/18) — including chart alt text, keyboard navigation and screen reader (the v0.7 screen reader test is not recorded: include the v0.7 flows listed in `a11y-v0.7.md`).
+    - Deps: the v0.8 steps that stay (1 to 4, 8, 11 to 16, 20) and 21 to 24 (5, 6, 7, 9 and 10 moved to v0.9 and v0.10)
+18. **Accessibility pass** (v0.8/18) — keyboard navigation and screen reader for the v0.8 screens, including Paid from, the Left Over rows, the draw order list and the Balances dialog (the v0.7 screen reader test is not recorded: include the v0.7 flows listed in `a11y-v0.7.md`). Chart alt text moved to v0.10.
     - Deps: 17
-19. **Security review** (v0.8/19) — covers charts, the import changes (file parsing, the new "Overwrite" choice, the `.json` restore) and the hidden rows (sync, backup); carried items in `security-v0.7.md` (v0.2 2.5, 4.5, 4.3). On approval bump to v0.9.0.
+19. **Security review** (v0.8/19) — covers the import changes (file parsing, the new "Overwrite" choice, the `.json` restore), the hidden rows (sync, backup), estimate history and the balances data (`paidFrom`, starting balances and the draw order, read from sync and restore); carried items in `security-v0.7.md` that are not about charts (v0.2 4.3; 2.5 and 4.5 moved to v0.10). On approval bump to v0.9.0.
     - Deps: 18
+21. ✅ (design decided 2026-12-05; docs only, no version bump) **Balances design** (v0.8/21) — added 2026-12-05 (human). Spec `0022` (final); mockups (`docs/design/images/v0.8-balances/`: `form-toggle`, `day`, `month`, `annual`, `preferences`, `balances`, all 380px) and a working prototype (`docs/design/0024-paid-from-prototype.html`). Decided 2026-12-05: Paid from is a Toggle; a Not set account is disabled; a draw (a purchase paid from an account, or the automatic shortfall draw) is a computed record on the savings item, not stored; a single Left Over row in Month and Annual, part of Track balances; a Balances button beside the table title; the never-automatic accounts matched by seed id. No open choices. Assumed (the human did not say): the automatic draw is dated the last day of the month.
+    - Source: roadmap v0.8 "Balances and where the money came from"; `0022`
+    - Files: `docs/design/0022-balances.md`, mockups, `0004` (Brokerage, Left Over: already edited)
+    - Verify: the human approves the design
+    - Deps: none; needs human decision
+22. **Balances data and Paid from** (v0.8/22) — Dexie version (`paidFrom`, `openingBalance`, `balanceAsOf`, `trackBalances`, `drawOrder`), repository and restore checks, sync content (raise `SYNC_FORMAT`), the seed item Brokerage and the wizard list, the Paid from Toggle (Income | Savings account, then an Account drop-down; Not set accounts disabled) in the shared purchase form (Add purchase and the Day table's Update).
+    - Source: `0022` §3, §5
+    - Files: `src/storage/db.ts` and `repository.ts`, `src/storage/sync/` (`cells.ts`, `engine.ts`), `src/budget/` (seed, validate), `src/components/PurchaseForm.tsx`, `src/screens/Onboarding.tsx`, `src/App.css`, tests (`test:sync`, `test:import`, `test:dialogs`; a row in `tests/changed.mjs` and `tests/README.md` for any new suite)
+    - Verify: build + lint; `test:sync`, `test:import`, `test:dialogs`; 1280/640/380/320px; human approval
+    - Deps: 21; UI step
+23. **Reconcile, Balances dialog and draw order** (v0.8/23) — the calculation module (`src/budget/reconcile.ts`, with unit tests) including the computed draw records on the savings items (Day, Week, Month and Annual; `0022` §4), the Left Over rows in Month and Annual, the Balances button beside each table title, the Balances dialog, the Preferences › Balances section.
+    - Source: `0022` §4, §6, §7, §8
+    - Files: `src/budget/reconcile.ts`, `src/components/BudgetTable.tsx`, `src/components/Balances.tsx` (new), `src/screens/BudgetSetup.tsx`, `src/App.css`, `tests/`
+    - Verify: build + lint; the new unit suite, `test:dialogs`; keyboard operable; 1280/640/380/320px; human approval
+    - Deps: 22; UI step
+24. **Offline robustness and cache eviction handling** (v0.8/24) — moved here from v0.9 (human, 2026-12-05). What it covers is not yet written down: start by listing the cases (service worker cache, storage eviction, the app opened with no network, a sync that fails offline) and what the app does in each; add the list to the roadmap before building.
+    - Source: roadmap v0.8 "Offline robustness"
+    - Files: `src/` service worker and storage persistence code, `vite.config.ts` (PWA plugin), tests
+    - Verify: build + lint; the tests the change needs; offline checks in the browser
+    - Deps: none
 
 ### Execution
 - **A — Import UX** (step 1; `src/import/`, `src/components/import/`): ✅ v0.8.2.
 - **B — Annual table** (step 2; `MiscBreakdown.tsx`, the Annual table, settings): ✅ v0.8.8.
-- **C — Design** (steps 3, 5, 9; docs only): with the human. Step 3 ✅ v0.8.12.
+- **C — Design** (steps 3, 21; docs only): with the human. Step 3 ✅ v0.8.12. Step 21 ✅ (decided 2026-12-05). (Steps 5 and 9 moved to v0.9 and v0.10.)
 - **D — Help and Backup** (step 4; `Help.tsx`, `Onboarding.tsx`, `App.tsx`): ✅ v0.8.12.
-- **E — Layout** (steps 6, 7; `App.css`, `BudgetTable.tsx`): after step 5.
+- **E — Layout** (steps 6, 7; `App.css`, `BudgetTable.tsx`): moved to v0.9.
 - **F — Setting** (step 8; storage, `BudgetSetup.tsx`, `MiscBreakdown.tsx`): ✅ v0.8.9.
-- **G — Charts** (step 10; new component folder): after steps 6 and 9.
+- **G — Charts** (step 10; new component folder): moved to v0.10.
 - **H — Estimate history** (step 11; storage, import, tables, sync): ✅ v0.8.10.
 - **I — Small updates** (step 12): ✅ v0.8.3.
 - **J — Purchase form and Delete items** (steps 13, 14; forms, `BudgetSetup.tsx`, storage, sync): steps 13 ✅ v0.8.5 and 14 ✅ v0.8.6.
 - **K — Day view and frozen tables** (steps 15, 16; `Budget.tsx`, `BudgetTable.tsx`, `App.css`): steps 15 ✅ v0.8.4 and 16 ✅ v0.8.7. Not at the same time as B, E or J (shared files).
 - **L — Preferences UI** (step 20; `BudgetSetup.tsx`, `App.css`): ✅ v0.8.11.
+- **M — Balances** (steps 22, 23; storage, sync, `PurchaseForm.tsx`, `BudgetTable.tsx`, `BudgetSetup.tsx`, `App.css`): after step 21 is approved. Step 22 first (the data), then 23. They share files, so not at the same time.
+- **N — Offline robustness** (step 24; the service worker and storage persistence): can run now, but not at the same time as M if both touch `repository.ts`.
 - **Reviews** (steps 17–19): main session with the user.
-- Status: ✅ A · ✅ B · ⏳ C (3 ✅; 5, 9 open) · ✅ D · ☐ E · ✅ F · ☐ G · ✅ H · ✅ I · ✅ J · ✅ K · ✅ L · ☐ reviews
+- Status: ✅ A · ✅ B · ✅ C (3 ✅, 21 ✅) · ✅ D · ➜ E (v0.9) · ✅ F · ➜ G (v0.10) · ✅ H · ✅ I · ✅ J · ✅ K · ✅ L · ☐ M · ☐ N · ☐ reviews
 
 ### Session process
 Run option 1: one session per group, fresh start at each group boundary. A session starts by reading this file and the roadmap, then:

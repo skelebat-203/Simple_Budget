@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Paid from prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/index.css">
+<link rel="stylesheet" href="../../src/App.css">
+<style>
+  /* Prototype only (docs/design/0022-balances.md §5 and §4), on the app's own styles. Sample data; "today" is June 20, 2026.
+     Decided 2026-12-05: Paid from is a Toggle, an account with no balance set is disabled, and a draw from savings (a purchase paid
+     from an account, or the automatic draw for a shortfall) shows as a computed record on the savings item.
+     Nothing is saved: reloading the page starts again. */
+  .main { min-height: 0; gap: var(--space-lg); max-width: 28rem; margin-inline: auto; }
+  .form-grid { display: flex; flex-direction: column; gap: var(--space-md); }
+  .toggle-field { align-items: stretch; width: 100%; }
+  .toggle { grid-auto-columns: 1fr; width: 100%; }
+  .toggle-option { padding: 0 var(--space-sm); text-align: center; white-space: normal; }
+  .reconcile th, .reconcile td { border-top: var(--border-thin) solid var(--color-text); font-weight: var(--font-weight-bold); }
+  .records { margin: 0; padding-inline-start: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-xs); }
+</style></head>
+<body><main class="main">
+  <header>
+    <h1 class="section-title">Paid from, with draw records</h1>
+    <p class="help">The Add purchase form with Paid from as a Toggle, and what it does to the June 2026 Month table. Sample budget: Net Income 3,000.00, Savings 400.00 and Expenses 2,680.00 so far. That is 80.00 more spent than income, so the automatic draw already takes 80.00 from General Maintenance (the first account in the draw order) and shows it as a record on that savings item. Try a Medical item (HSA and FSA appear), a purchase paid from an account with too little, a large purchase paid from Income, and Roth 401k (its balance is Not set, so it is disabled).</p>
+  </header>
+
+  <section class="panel" aria-labelledby="f-h">
+    <h2 id="f-h" class="section-title">Add purchase</h2>
+    <form class="form-grid" id="form" novalidate>
+      <div class="field"><div class="label-row"><label class="label" for="item">Item</label></div>
+        <select id="item" class="input"></select></div>
+      <div class="field"><div class="label-row"><label class="label" for="amount">Amount <span aria-hidden="true">*</span></label></div>
+        <input id="amount" class="input amount" inputmode="decimal" autocomplete="off"></div>
+      <div id="paid-slot"></div>
+      <div class="actions"><button type="submit" class="btn">Save</button><button type="button" class="btn secondary" id="reset">Start again</button></div>
+      <p class="status" id="msg" role="status"></p>
+    </form>
+  </section>
+
+  <section aria-labelledby="res-h">
+    <h2 id="res-h" class="section-title">What the app would show</h2>
+    <div id="result"></div>
+  </section>
+</main>
+<script>
+  // ---- Sample data -------------------------------------------------------------------------------------------------
+  const BASE = { income: 3000, saved: 400, spent: 2680 }
+  const ACCOUNTS = [
+    { id: 'gm', name: 'General Maintenance', start: 640 },
+    { id: 'em', name: 'Emergency', start: 1200 },
+    { id: 'br', name: 'Brokerage', start: 5300 },
+    { id: 'ri', name: 'Roth IRA', start: 14250 },
+    { id: 'r4', name: 'Roth 401k', start: null },
+    { id: 'hsa', name: 'HSA', start: 2100, medical: true },
+    { id: 'fsa', name: 'FSA', start: 450, medical: true },
+  ]
+  const DRAW_ORDER = ['gm', 'em']
+  const ITEMS = [
+    { label: 'Expenses › Groceries', kind: 'expense' },
+    { label: 'Expenses › Gas', kind: 'expense' },
+    { label: 'Expenses › Incidentals › Coffee Shops', kind: 'expense' },
+    { label: 'Expenses › Medical › Miscellaneous', kind: 'expense', medical: true },
+    { label: 'Expenses › Insurance › Dental', kind: 'expense' },
+    { label: 'Expenses › Debt › Credit Card', kind: 'expense' },
+    { label: 'Pay (an Income item: no Paid from)', kind: 'income' },
+    { label: 'Savings › Emergency (a Savings item: no Paid from)', kind: 'savings' },
+  ]
+
+  // ---- State -------------------------------------------------------------------------------------------------------
+  let records = []
+  let from = null // the account chosen in Paid from (null: Income)
+  const acct = id => ACCOUNTS.find(a => a.id === id)
+  const itemIndex = () => Number(document.getElementById('item').value)
+  const fmt = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const money = n => n < 0 ? `(-${fmt(-n)})` : fmt(n)
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  const short = s => s.replace(/ \(.*\)$/, '')
+
+  // The calculation of 0022 §4 for the one month shown. A draw is a computed record on the savings item.
+  function compute() {
+    let income = BASE.income, saved = BASE.saved, spent = BASE.spent
+    const explicit = {}
+    const draws = [] // the computed records: { id, amount, note, auto }
+    for (const r of records) {
+      if (r.kind === 'income') income += r.amount
+      else if (r.kind === 'savings') saved += r.amount
+      else {
+        spent += r.amount
+        if (r.from) { explicit[r.from] = (explicit[r.from] || 0) + r.amount; draws.push({ id: r.from, amount: r.amount, note: `Paid: ${short(r.item)}`, auto: false }) }
+      }
+    }
+    const explicitTotal = Object.values(explicit).reduce((a, b) => a + b, 0)
+    let shortfall = Math.max(0, -(income - (saved - explicitTotal) - spent))
+    for (const id of DRAW_ORDER) {
+      const a = acct(id)
+      if (a.start == null || shortfall <= 0) continue
+      const take = Math.min(Math.max(0, a.start - (explicit[id] || 0)), shortfall)
+      if (take > 0) { draws.push({ id, amount: take, note: 'Spent more than income in June 2026', auto: true }); shortfall -= take }
+    }
+    const drawn = {}
+    for (const d of draws) drawn[d.id] = (drawn[d.id] || 0) + d.amount
+    const drawnTotal = Object.values(drawn).reduce((a, b) => a + b, 0)
+    const savingsNet = saved - drawnTotal
+    const balance = {}
+    for (const a of ACCOUNTS) balance[a.id] = a.start == null ? null : a.start - (drawn[a.id] || 0)
+    return { income, spent, savingsNet, left: income - savingsNet - spent, draws, balance }
+  }
+
+  // ---- The form ----------------------------------------------------------------------------------------------------
+  function choices(item, c) {
+    const list = ACCOUNTS.filter(a => !a.medical || item.medical)
+    if (item.medical) list.sort((a, b) => (b.medical ? 1 : 0) - (a.medical ? 1 : 0))
+    return list.map(a => ({ id: a.id, disabled: a.start == null,
+      label: a.start == null ? `${a.name} (Not set)` : `${a.name} (${fmt(c.balance[a.id])})` }))
+  }
+
+  function renderPaid() {
+    const item = ITEMS[itemIndex()]
+    const slot = document.getElementById('paid-slot')
+    if (item.kind !== 'expense') { slot.innerHTML = ''; return }
+    const list = choices(item, compute())
+    const chosen = from && list.some(o => o.id === from && !o.disabled) ? from : (from = null)
+    const account = chosen || (list.find(o => !o.disabled) || {}).id
+    slot.innerHTML = `<div class="toggle-field toggle-above"><span class="toggle-name" id="pf">Paid from</span>
+        <div class="toggle-row"><div class="toggle" role="radiogroup" aria-labelledby="pf">
+          <label class="toggle-option"><input type="radio" name="pf" value="income"${chosen ? '' : ' checked'}><span>Income</span></label>
+          <label class="toggle-option"><input type="radio" name="pf" value="savings"${chosen ? ' checked' : ''}><span>Savings account</span></label>
+        </div></div></div>
+      ${chosen ? `<div class="field"><div class="label-row"><label class="label" for="acct">Account</label></div>
+        <select id="acct" class="input">${list.map(o => `<option value="${o.id}"${o.disabled ? ' disabled' : ''}${account === o.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>` : ''}`
+  }
+
+  function renderResult() {
+    const c = compute()
+    const rows = ACCOUNTS.map(a => `<tr class="row"><th scope="row" class="name clr-lighter-green">${esc(a.name)}</th><td class="num">${a.start == null ? 'Not set' : fmt(c.balance[a.id])}</td></tr>`).join('')
+    const drawList = c.draws.length
+      ? `<ul class="records">${c.draws.map(d => `<li>Drawn from ${esc(acct(d.id).name)}: ${money(-d.amount)}. ${esc(d.note)}${d.auto ? ' (automatic)' : ''}</li>`).join('')}</ul>`
+      : '<p class="help">No draws.</p>'
+    const recs = records.length
+      ? `<ul class="records">${records.map(r => `<li>${esc(short(r.item))}: ${fmt(r.amount)}${r.kind === 'expense' ? `, paid from ${r.from ? esc(acct(r.from).name) : 'Income'}` : ''}</li>`).join('')}</ul>`
+      : '<p class="help">None yet.</p>'
+    document.getElementById('result').innerHTML = `
+      <div class="table-wrap"><div class="table-heading"><h3 id="res-t" class="table-title">June 2026, the Month table</h3></div>
+        <div class="table-box"><table class="table budget-table" aria-labelledby="res-t"><tbody>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-highlight-blue">Net Income</th><td class="num">${fmt(c.income)}</td></tr>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-green">Savings</th><td class="num">${money(c.savingsNet)}</td></tr>
+          <tr class="row depth-0 group"><th scope="row" class="name clr-orange">Expenses</th><td class="num">${fmt(c.spent)}</td></tr>
+          <tr class="row reconcile"><th scope="row" class="name">Left Over</th><td class="num${c.left < 0 ? ' neg' : ''}">${money(c.left)}</td></tr>
+        </tbody></table></div></div>
+      <h3 class="table-title">Draw records on the savings items (computed)</h3>${drawList}
+      <div class="table-wrap"><div class="table-heading"><h3 id="bal-t" class="table-title">The Balances dialog, savings</h3></div>
+        <div class="table-box"><table class="table budget-table" aria-labelledby="bal-t"><thead><tr><th scope="col" class="name">Account</th><th scope="col" class="num">Balance</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+      <h3 class="table-title">Purchases added here</h3>${recs}`
+  }
+
+  function renderAll() { renderPaid(); renderResult() }
+
+  // ---- Events ------------------------------------------------------------------------------------------------------
+  document.getElementById('item').innerHTML = ITEMS.map((it, i) => `<option value="${i}">${esc(it.label)}</option>`).join('')
+  document.addEventListener('change', e => {
+    const t = e.target
+    if (t.id === 'item') { from = null; renderPaid() }
+    else if (t.name === 'pf') { from = t.value === 'income' ? null : (choices(ITEMS[itemIndex()], compute()).find(o => !o.disabled) || {}).id || null; renderPaid() }
+    else if (t.id === 'acct') { from = t.value; renderPaid() }
+  })
+  document.getElementById('form').addEventListener('submit', e => {
+    e.preventDefault()
+    const msg = document.getElementById('msg')
+    const item = ITEMS[itemIndex()]
+    const amount = Number(document.getElementById('amount').value.replace(/,/g, '').trim())
+    if (!(amount > 0)) { msg.textContent = 'Error: Amount must be more than 0.'; return }
+    const source = item.kind === 'expense' ? from : null
+    if (source) {
+      const have = compute().balance[source]
+      if (amount > have) { msg.textContent = `Error: ${acct(source).name} has ${fmt(have)}. This purchase is ${fmt(amount)}. Choose Income or another account.`; return }
+    }
+    records.push({ item: item.label, kind: item.kind, amount, from: source })
+    document.getElementById('amount').value = ''
+    renderAll()
+    msg.textContent = `Saved ${fmt(amount)} to ${short(item.label)}${source ? `, paid from ${acct(source).name}` : ''}.`
+  })
+  document.getElementById('reset').addEventListener('click', () => { records = []; from = null; document.getElementById('msg').textContent = ''; renderAll() })
+  renderAll()
+</script>
+</body></html>
