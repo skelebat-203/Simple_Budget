@@ -14,7 +14,7 @@
 .title { font-size: var(--font-size-title); color: var(--color-primary-background); }
 .section-title { font-size: var(--font-size-lg); }
 
-.panel { display: flex; flex-direction: column; gap: var(--space-md); width: 100%; }
+.panel { display: flex; flex-direction: column; gap: var(--space-stack); width: 100%; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; }
 .field { display: flex; flex-direction: column; } /* no gap: the control margin already parts the label from its box */
 .actions { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
@@ -24,7 +24,7 @@
 .toolbar { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
 
 /* --- Tabs (0007 §6) --- */
-.tabs { display: flex; flex-direction: column; gap: var(--space-md); }
+.tabs { display: flex; flex-direction: column; gap: var(--space-stack); }
 .tab-row { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; border-bottom: var(--border-medium) solid var(--color-secondary-background); }
 .tablist { display: flex; gap: 0; flex-wrap: wrap; }
 .tab {
@@ -260,7 +260,7 @@
 .acc-text { display: flex; flex-direction: column; }
 .acc-title { font-weight: var(--font-weight-bold); }
 .acc-sum { font-size: var(--font-size-sm); }
-.acc-panel { display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-md); border-top: var(--border-thin) solid var(--color-border); }
+.acc-panel { display: flex; flex-direction: column; gap: var(--space-stack); padding: var(--space-md); border-top: var(--border-thin) solid var(--color-border); }
 .acc-panel[hidden] { display: none; }
 .acc-panel.flush { padding-inline: 0; }
 .acc-panel.flush > .setup-delete, .acc-panel.flush .table-heading { padding-inline: var(--space-md); }
@@ -384,9 +384,9 @@ body { background: color-mix(in srgb, var(--color-primary-background), var(--col
    Add purchase: two columns from 640px (human, 2026-11-22). Each field is a subgrid of three rows
    (label row, control, error), so labels and controls line up across a row. Help text is in the
    info button on the label row (v0.7 step 15e). */
-.form-grid { display: flex; flex-direction: column; gap: var(--space-md); }
+.form-grid { display: flex; flex-direction: column; gap: var(--no-gap); }
 @media (min-width: 640px) {
-  .form-grid:not(.purchase-dialog *) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md) var(--space-lg); align-items: start; }
+  .form-grid:not(.purchase-dialog *) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--no-gap) var(--space-lg); align-items: start; }
   .form-grid:not(.purchase-dialog *) > .field { grid-row: span 3; display: grid; grid-template-rows: subgrid; row-gap: var(--space-xs); }
   .form-grid:not(.purchase-dialog *) > .field > * { grid-row: 2; }
   .form-grid:not(.purchase-dialog *) > .field > .label-row { grid-row: 1; }
@@ -492,17 +492,20 @@ nav.toolbar .btn.icon { flex: none; }
 .title-row { display: flex; align-items: center; gap: var(--space-md); }
 .title-row .title { margin: 0; }
 .title-row .version { margin-inline-start: auto; font-size: var(--font-size-sm); color: var(--color-text-description); }
-.help-btn { width: var(--size-touch); height: var(--size-touch); border-radius: var(--radius-pill); border: var(--border-medium) solid var(--color-primary-background); background: var(--color-background-page);
-  color: var(--color-primary-background); font: inherit; font-weight: var(--font-weight-bold); font-size: var(--font-size-lg); cursor: pointer; }
-.help-btn:hover { background: var(--color-border); }
+/* The help and info buttons keep their size for tapping; the drawn circle is only as tall as the text beside it. */
+.help-btn, .info-button { position: relative; isolation: isolate; padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-primary-background); line-height: 1; cursor: pointer; }
+.help-btn::before, .info-button::before { content: ''; position: absolute; z-index: -1; top: 50%; left: 50%; translate: -50% -50%; width: var(--size-circle); height: var(--size-circle);
+  border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-pill); }
+.help-btn:hover::before, .info-button:hover::before { background: var(--color-border); }
+.help-btn { --size-circle: var(--font-size-title); width: var(--size-touch); height: var(--size-touch); margin-inline: calc((var(--size-circle) - var(--size-touch)) / 2);
+  font: inherit; font-weight: var(--font-weight-bold); font-size: calc(var(--size-circle) * var(--ratio-circle-text)); }
 /* Info button beside a field label and its floating note (v0.7 step 15e; mockup v0.7-info-buttons Option B). */
 /* Every label row is as tall as one with an info button, so labels and controls line up across a row. */
 .label-row { display: flex; align-items: center; position: relative; min-height: calc(var(--size-target-min) + 2 * var(--space-control)); }
-.info-button { flex: none; margin: var(--space-control); width: var(--size-target-min); height: var(--size-target-min); padding: 0; border-radius: var(--radius-pill);
-  border: var(--border-medium) solid var(--color-primary-background); background: var(--color-background-page); color: var(--color-primary-background);
-  font: italic var(--font-weight-bold) var(--font-size-sm) var(--font-family-serif); line-height: 1; cursor: pointer; }
-.info-button:hover { background: var(--color-border); }
-.info-button[aria-expanded="true"] { background: var(--color-primary-background); color: var(--color-primary-foreground); }
+.info-button { --size-circle: var(--font-size-base); flex: none; margin: var(--space-control); width: var(--size-target-min); height: var(--size-target-min);
+  font: italic var(--font-weight-bold) calc(var(--size-circle) * var(--ratio-circle-text)) var(--font-family-serif); line-height: 1; }
+.info-button[aria-expanded="true"] { color: var(--color-primary-foreground); }
+.info-button[aria-expanded="true"]::before { background: var(--color-primary-background); }
 .info-note { position: absolute; z-index: 2; inset-inline: var(--space-control); top: calc(100% - var(--space-xs)); margin: 0; padding: var(--space-sm);
   background: var(--color-background-page); border: var(--border-thin) solid var(--color-secondary-background); border-radius: var(--radius-md);
   box-shadow: var(--shadow-popup); font-size: var(--font-size-sm); line-height: var(--line-height-help); font-weight: var(--font-weight-normal); }
@@ -557,7 +560,7 @@ nav.toolbar .btn.icon { flex: none; }
 .misc-breakdown { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
 
 /* --- Edit-menu dialogs (0009 §4) --- */
-.dialog-form { display: flex; flex-direction: column; gap: var(--space-md); }
+.dialog-form { display: flex; flex-direction: column; gap: var(--no-gap); }
 
 /* --- Highlight (0009 §3): the chevron toggles; the name opens a dialog. A 2px dotted underline marks the name as clickable. --- */
 .chevron, .name-link { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
@@ -578,7 +581,7 @@ nav.toolbar .btn.icon { flex: none; }
 .chevron:hover, .name-link:hover, .expander:hover { background: var(--color-border); }
 .name-link:hover { text-decoration-thickness: var(--border-thick); }
 .name-link:hover, .expander:hover { color: var(--color-foreground-page); } /* same reason as .option:hover */
-.help-btn:not(:disabled):hover { border-color: var(--color-primary-hover); }
+.help-btn:not(:disabled):hover::before { border-color: var(--color-primary-hover); }
 .choice-button:hover { background: var(--color-border); }
 .choice-button:has(:checked):hover { background: var(--color-primary-hover); }
 .details summary:hover { background: var(--color-border); }
@@ -594,7 +597,7 @@ nav.toolbar .btn.icon { flex: none; }
 
 /* Day purchase dialog (0009 §3, §4): the Add purchase fields in one column. */
 .dialog.purchase-dialog { width: min(var(--size-dialog-medium), calc(100% - 2 * var(--space-md))); }
-.purchase-dialog .form-grid { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-md); }
+.purchase-dialog .form-grid { display: flex; flex-direction: column; align-items: stretch; gap: var(--no-gap); }
 
 /* --- Banner icons (0012 §7): decorative, the shape carries the kind --- */
 .banner-title { display: flex; align-items: center; gap: var(--space-sm); }

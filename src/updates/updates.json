@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.8.15",
+      "changes": [
+        "Advanced options has a new Appearance section. Mode picks light, dark or your device’s setting.",
+        "Theme picks Default or the new Glow look.",
+        "Dark mode in the Default look is now a neutral charcoal.",
+        "Forms are more compact, and the ? and i circles are smaller."
+      ]
+    },
+    {
       "version": "0.8.14",
       "changes": [
         "There is now an Android app, with an optional reminder each evening to add your purchases.",

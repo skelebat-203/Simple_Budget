@@ -6,13 +6,16 @@ import '@fontsource/fraunces/latin-ext-600-italic.css'
 import './styles/tokens.css'
 import './index.css'
 import './App.css'
+import './styles/glow.css'
 import App from './App.tsx'
 import { AppSignIn } from './components/AppSignIn'
 import { readRequest, type HandoffRequest } from './storage/sync/handoff'
 import { redirectResult } from './storage/sync/googleSheets'
 import { seedCategories } from './storage/seed'
+import { startTheme } from './theme'
 import { ErrorBoundary, StartupError } from './components/ErrorBoundary'
 
+startTheme()
 const root = createRoot(document.getElementById('root')!)
 
 /** Plain-language reason the database couldn't open (security-v0.2 8.1). */

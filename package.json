@@ -1,8 +1,8 @@
 {
   "name": "scaffold",
   "private": true,
-  "version": "0.8.14",
-  "versionCode": 814,
+  "version": "0.8.15",
+  "versionCode": 815,
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -18,6 +18,7 @@ import {
   scheduleKind, spokenName, subtree, WEEKDAYS, type Calendar, type Cat, type CatNode,
 } from '../budget/tree'
 import * as edit from '../budget/setupEdits'
+import { savedMode, savedTheme, setMode, setTheme, type Mode, type Theme } from '../theme'
 
 const RANGES: { value: DefaultRange; label: string }[] = [
   { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' },
@@ -34,8 +35,17 @@ const BOUNDARIES: { value: MonthBoundary; label: string }[] = [
 ]
 const MONTH = { label: '', from: '', to: '', days: 30.44 }
 /** The accordion sections (0019 §10). All start open except the budget table. */
-type Section = 'table' | 'dates' | 'annual' | 'balances' | 'extras' | 'preview'
-const SECTIONS_OPEN: Record<Section, boolean> = { table: false, dates: true, annual: true, balances: true, extras: true, preview: true }
+type Section = 'table' | 'dates' | 'annual' | 'balances' | 'extras' | 'appearance' | 'preview'
+const SECTIONS_OPEN: Record<Section, boolean> = { table: false, dates: true, annual: true, balances: true, extras: true, appearance: true, preview: true }
+const MODES: { value: Mode; label: string }[] = [
+  { value: 'device', label: 'Device' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
+const THEMES: { value: Theme; label: string }[] = [
+  { value: 'default', label: 'Default' },
+  { value: 'glow', label: 'Glow' },
+]
 const onOff = (on: boolean) => on ? 'on' : 'off'
 /** Ids of the draw order controls: {field}-{name}-{databaseId} (components.md). */
 const drawId = (field: string, c: DrawChoice) => `${field}-${slug(c.name)}-${c.id}`
@@ -82,6 +92,8 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   const [drawTouched, setDrawTouched] = useState(false)
   const [balancesOpen, setBalancesOpen] = useState(false)
   const [rewards, setRewards] = useState(rewardsEnabled)
+  const [mode, setModeChoice] = useState(savedMode)
+  const [theme, setThemeChoice] = useState(savedTheme)
   const [notify, setNotify] = useState(notificationsEnabled)
   const [notifyMsg, setNotifyMsg] = useState('')
   /** Categories whose "Create in" fields are showing (0009 §2). */
@@ -603,6 +615,14 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
               : 'The evening reminder comes from the Android app. The web version can’t send it, but saves your choice.'}</p>
             {notifyMsg && <p className="status">{notifyMsg}</p>}
           </div>
+        </Accordion>
+
+        <Accordion id="setup-appearance" title="Appearance" summary={`${THEMES.find(t => t.value === theme)!.label} · ${MODES.find(m => m.value === mode)!.label}`}
+          open={sections.appearance} onToggle={() => toggleSection('appearance')}>
+          {/* Both apply and save at once, whatever Budget setup's Save or Cancel does later. */}
+          <Toggle above name="Mode" options={MODES} value={mode} onChange={m => { setMode(m); setModeChoice(m) }}
+            hint="Device follows your phone or computer. A change here applies right away, on this device only." />
+          <Toggle above name="Theme" options={THEMES} value={theme} onChange={t => { setTheme(t); setThemeChoice(t) }} />
         </Accordion>
 
         <Accordion id="setup-preview" title="Preview" open={sections.preview} onToggle={() => toggleSection('preview')} flush>
