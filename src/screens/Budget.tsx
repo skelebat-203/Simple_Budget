@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BudgetItem, Range } from '../storage/db'
 import { isoDate, parseIso, periodsFor, rangeHasEstimates, shiftRange, type Calendar, type CatNode, type Period } from '../budget/tree'
 import { groupMisc } from '../budget/miscGroup'
 import { dateBounds } from '../budget/validate'
+import { reconcileBudget } from '../budget/paidFrom'
+import { Balances } from '../components/Balances'
 import { BudgetTable } from '../components/BudgetTable'
 import { MiscBreakdown } from '../components/MiscBreakdown'
 import { Button, Toggle } from '../components/ui'
@@ -24,6 +26,9 @@ const Chevron = ({ dir }: { dir: 'left' | 'right' }) => (
 /** Noun for the Previous / Next button names. */
 const UNIT: Record<Range, string> = { day: 'day', week: 'week', month: 'month', annual: 'year' }
 
+/** The Annual table's columns are calendar months, so its Left Over and draws are worked in calendar months, whatever Month boundaries says. With whole-week months a Month row and its Annual cell can therefore differ, as the two tables' own rows already do. */
+const annualMonths = (c: Calendar): Calendar => ({ ...c, monthBoundary: 'calendar' })
+
 /** The range a Details button opens (0019 §7). */
 const CLOSER: Partial<Record<Range, Range>> = { annual: 'month', month: 'week', week: 'day' }
 
@@ -36,6 +41,9 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
   onRangeChange: (r: Range) => void
 }) {
   const [showEstimates, setShowEstimates] = useState(false)
+  /** The Balances work (0022), only while Track balances is on: draw records for the tables, and the Left Over row. */
+  const reconciled = useMemo(() => (calendar.trackBalances ? reconcileBudget(roots, items, range === 'annual' ? annualMonths(calendar) : calendar) : undefined), [roots, items, calendar, range])
+  const [balancesOpen, setBalancesOpen] = useState(false)
   // Date nav (0007 §9.5): the shown range contains `anchor`; defaults to today.
   const [anchor, setAnchor] = useState(() => new Date())
   const [bounds] = useState(() => dateBounds(new Date()))
@@ -73,6 +81,8 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
     showTitle.current = false
     document.getElementById('budget-caption')?.focus()
   }, [range, anchor])
+  /** The Balances button sits in the Month and Annual table headings (0022 §6). */
+  const withBalances = !!calendar.trackBalances && (range === 'month' || range === 'annual')
   const pick = (v: string) => { if (v && v >= bounds.min && v <= bounds.max) setAnchor(parseIso(v)) }
   return (
     <section className="panel wide" aria-labelledby="budget-heading">
@@ -104,14 +114,20 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
         </nav>
       </div>
       {/* Estimates exist only in Week and Month, so the toggle shows only there (0004, roadmap v0.4). It sits at the right of the table heading. */}
-      <BudgetTable date={anchor} roots={misc?.roots ?? roots} items={misc?.items ?? items} range={range} showEstimates={showEstimates} calendar={calendar} onChanged={onChanged} pageHead
+      <BudgetTable date={anchor} roots={misc?.roots ?? roots} items={misc?.items ?? items} reconciled={reconciled} range={range} showEstimates={showEstimates} calendar={calendar} onChanged={onChanged} pageHead
         onDetails={closer && (p => openDetails(p, closer))}
-        headingExtra={rangeHasEstimates(range) && (
-          <label className="check">
-            <input type="checkbox" checked={showEstimates} onChange={e => setShowEstimates(e.target.checked)} />
-            Show estimates
-          </label>
+        headingExtra={(rangeHasEstimates(range) || withBalances) && (
+          <div className="heading-extra">
+            {rangeHasEstimates(range) && (
+              <label className="check">
+                <input type="checkbox" checked={showEstimates} onChange={e => setShowEstimates(e.target.checked)} />
+                Show estimates
+              </label>
+            )}
+            {withBalances && <Button type="button" className="secondary small" id="balances-button" aria-haspopup="dialog" onClick={() => setBalancesOpen(true)}>Balances</Button>}
+          </div>
         )} />
+      {balancesOpen && <Balances roots={roots} items={items} calendar={calendar} onSaved={onChanged} onClose={() => setBalancesOpen(false)} />}
       {misc && <MiscBreakdown rows={misc.rows} calendar={calendar} date={anchor} onChanged={onChanged} />}
     </section>
   )

@@ -1,9 +1,11 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { BudgetItem, Range } from '../storage/db'
 import { actualFor, ancestors, childColor, domId, flatten, estimateTotal, isoDate, formatAmount, isHidden, isTotal, periodsFor, rangeHasEstimates, repeatedNames, scheduleText, spokenName, type Calendar, type CatNode, type Period } from '../budget/tree'
 import { slug } from '../budget/validate'
 import { addNewItem, budgetItemRepo, categoryRepo, NameTakenError, RowInUseError, updateRow } from '../storage/repository'
 import { PurchaseDialog } from './PurchaseDialog'
+import { drawItems, isDraw, paidAccounts } from '../budget/paidFrom'
+import type { Reconcile } from '../budget/reconcile'
 import type { PurchaseSave } from './PurchaseForm'
 import { Banner, Button, Dialog, RenameDialog, type SaveResult } from './ui'
 import { UpdateDialog, type UpdateChoice } from './UpdateDialog'
@@ -34,7 +36,10 @@ const GRID = '__grid__'
 const isReturn = (i: BudgetItem) => i.amount < 0
 const purchaseAmount = (i: BudgetItem) => isReturn(i) ? `(-$${formatAmount(-i.amount)})` : formatAmount(i.amount) || '0.00'
 const purchaseNoun = (i: BudgetItem) => isReturn(i) ? `return of $${formatAmount(-i.amount)}` : `purchase of ${formatAmount(i.amount) || '0.00'}`
+/** A negative amount in a cell is shown like a return, "(-85.00)"; money in the Left Over row shows 0.00 for zero. */
+const cellAmount = (n: number) => n < 0 ? `(-${formatAmount(-n)})` : formatAmount(n)
 const PENCIL_SIZE = 18
+const CENTS = 100
 const charityText = (n: number) => n ? ` Your ${n} Charity purchase${n === 1 ? '' : 's'} moved to Charity › Miscellaneous.` : ''
 
 /**
@@ -45,7 +50,7 @@ const charityText = (n: number) => n ? ` Your ${n} Charity purchase${n === 1 ? '
  * Week and Month have an Actions column with an Update button on each row; Annual renames with a pencil only
  * (0009 §4); the Day tables (Budget's Day view, and today's under Add purchase) list that day's purchases with an Update button each.
  */
-export function BudgetTable({ roots, items, range, showEstimates: wantEstimates, calendar, date, idBase = 'budget', preview = false, highlight = false, allRoots, onChanged, onMoved, pageHead = false, onDetails, headingExtra, headingLevel = 3 }: {
+export function BudgetTable({ roots, items, reconciled, range, showEstimates: wantEstimates, calendar, date, idBase = 'budget', preview = false, highlight = false, allRoots, onChanged, onMoved, pageHead = false, onDetails, headingExtra, headingLevel = 3 }: {
   /** A control shown at the right of the table heading (below it on phones). */
   headingExtra?: ReactNode
   /** The level of the table's heading (the period shown): one below the heading it sits under. */
@@ -71,12 +76,19 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
   allRoots?: CatNode[]
   calendar: Calendar
   items: BudgetItem[]
+  /**
+   * The Balances work (0022), given only while Track balances is on: its draw records are listed with the purchases, and Month and Annual end with a Left Over row.
+   * Annual's must be worked in calendar months (its columns are), so every cell there is Net Income − Savings − Expenses of its own column.
+   */
+  reconciled?: Reconcile
   range: Range
   showEstimates: boolean
 }) {
   const tree = allRoots ?? roots
   const did = (field: string, n: CatNode) => domId(highlight ? `hl_${field}` : field, n)
   const day = range === 'day'
+  /** The purchases with the computed draw records (0022 §4); `items` stays the stored ones. */
+  const shownItems = useMemo(() => reconciled ? [...items, ...drawItems(reconciled.records)] : items, [items, reconciled])
   /** Plain rows: every row open, no expand or name buttons (preview, highlight dialog, Day table). */
   const plain = preview || highlight || day
   const showEstimates = wantEstimates && rangeHasEstimates(range)
@@ -122,7 +134,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
 
   // Day: each purchase is its own row under its item, by time (0007 §9.1).
   const purchasesOf = (n: CatNode) => day
-    ? items.filter(i => i.categoryId === n.cat.id && i.date === periods[0].from).sort((a, b) => a.createdAt - b.createdAt)
+    ? shownItems.filter(i => i.categoryId === n.cat.id && i.date === periods[0].from).sort((a, b) => a.createdAt - b.createdAt)
     : []
   const purchaseTime = (i: BudgetItem) => new Date(i.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   const purchaseLabel = (i: BudgetItem) => `${isReturn(i) ? 'Return' : 'Purchase'}, ${purchaseTime(i)}`
@@ -204,6 +216,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
     const stays = !s || (s.kind === 'existing' && s.target.cat.id === n.cat.id)
     const amount = s ? (s.kind === 'existing' ? s.amount : s.args.amount) : 0
     const date = s ? (s.kind === 'existing' ? s.date : s.args.date) : ''
+    const paidFrom = s ? (s.kind === 'existing' ? s.paidFrom : s.args.paidFrom) : undefined
     if (!dest && stays && !amount) { setDlg(null); return }
     let res: Awaited<ReturnType<typeof updateRow>>
     try {
@@ -211,7 +224,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
         rowId: n.cat.id, range: { from: span.from, to: span.to }, all: u.all,
         moveTo: dest && { parentId: dest.cat.id, recolor: [{ id: n.cat.id, color: childColor(dest) }, ...n.children.map(k => ({ id: k.cat.id, color: childColor({ ...n, parent: dest }) }))] },
         item: stays ? undefined : s!.kind === 'existing' ? { kind: 'existing', id: s!.target.cat.id } : { kind: 'new', name: s!.args.name, parent: s!.args.parent, color: s!.args.color, selected: s!.args.selected },
-        amount: amount ? { value: amount, date } : undefined,
+        amount: amount ? { value: amount, date, paidFrom } : undefined,
       })
     } catch (err) {
       if (err instanceof NameTakenError) throw err
@@ -251,7 +264,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
     try {
       if (p.kind === 'existing') {
         target = p.target
-        await budgetItemRepo.replace(old.id!, { categoryId: p.target.cat.id, amount: p.amount, date: p.date, ...(p.description ? { description: p.description } : {}) })
+        await budgetItemRepo.replace(old.id!, { categoryId: p.target.cat.id, amount: p.amount, date: p.date, ...(p.description ? { description: p.description } : {}), ...(p.paidFrom ? { paidFrom: p.paidFrom } : {}) })
       } else {
         charity = (await addNewItem({ ...p.args, replaceId: old.id })).charityMoved
       }
@@ -322,7 +335,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
       onClick={() => act(n, 'updatePurchase', i)}>Update</Button>
   )
 
-  const values = (n: CatNode, p: Period) => ({ est: estimateTotal(n, p), act: actualFor(n, p, items) })
+  const values = (n: CatNode, p: Period) => ({ est: estimateTotal(n, p), act: actualFor(n, p, shownItems) })
   const hasAmount = (n: CatNode) =>
     periods.some(p => { const v = values(n, p); return v.act !== 0 || (showEstimates && v.est !== 0) })
 
@@ -333,7 +346,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
     return (
       <Fragment key={p.from + p.label}>
         {showEstimates && <td className={`num${start}`}>{formatAmount(v.est)}</td>}
-        <td className={`num${showEstimates ? '' : start}${v.act < 0 ? ' neg' : ''}`}>{formatAmount(v.act)}</td>
+        <td className={`num${showEstimates ? '' : start}${v.act < 0 ? ' neg' : ''}`}>{cellAmount(v.act)}</td>
       </Fragment>
     )
   })
@@ -381,14 +394,15 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
     if (!open) return
     purchasesOf(n).forEach(i => {
       rows.push(
-        <tr key={`p${i.id}`} className={`row purchase depth-${n.depth + 1 - base}`}>
+        <tr key={`p${i.id}`} className={`row purchase${isDraw(i) ? ' draw' : ''} depth-${n.depth + 1 - base}`}>
           <th scope="row" id={purchaseRowId(n, i)} className="name">
-            <span className="name-line">{purchaseLabel(i)}</span>
+            <span className="name-line">{isDraw(i) ? (i.draw.timed ? `${i.draw.name}, ${purchaseTime(i)}` : i.draw.name) : purchaseLabel(i)}</span>
             {i.description && <span className="row-description">{i.description}</span>}
             {i.undated && <span className="row-description">{UNDATED_NOTE}</span>}
           </th>
-          <td className={`num${isReturn(i) ? ' neg' : ''}`}>{purchaseAmount(i)}</td>
-          {actionCol && <td className="row-actions">{purchaseUpdate(n, i)}</td>}
+          <td className={`num${isReturn(i) ? ' neg' : ''}`}>{/* A draw shows like the table cells, "(-85.00)"; a return keeps its "$" (v0.7 step 9). */}{isDraw(i) ? cellAmount(i.amount) : purchaseAmount(i)}</td>
+          {/* A draw record has no Update: change the purchase it comes from (0022 §4). */}
+          {actionCol && <td className="row-actions">{isDraw(i) ? null : purchaseUpdate(n, i)}</td>}
         </tr>,
       )
     })
@@ -407,6 +421,32 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
     }
   }
 
+  // Left Over (0022 §6): Month and Annual only, while Track balances is on. A month with no records, and every month after today, is an empty cell.
+  if (reconciled && !highlight && !preview && (range === 'month' || range === 'annual') && rows.length) {
+    /** Month: the month's value in Total. Annual (its `reconciled` is worked in calendar months, like its columns): each column's month, and the Total adds them. */
+    const leftOver = (p: Period): number | undefined => {
+      if (range === 'month') return p === total ? reconciled.months.get(p.from)?.leftOver : undefined
+      if (p !== total) return reconciled.months.get(p.from)?.leftOver
+      const set = columns.map(c => reconciled.months.get(c.from)?.leftOver).filter((v): v is number => v !== undefined)
+      return set.length ? Math.round(set.reduce((a, v) => a + v, 0) * CENTS) / CENTS : undefined
+    }
+    rows.push(
+      <tr key="left-over" className="row depth-0 left-over" {...(plain ? {} : { 'aria-level': 1 })}>
+        <th scope="row" className="name">Left Over</th>
+        {periods.map(p => {
+          const v = leftOver(p)
+          return (
+            <Fragment key={p.from + p.label}>
+              {showEstimates && <td className={`num${start}`} />}
+              <td className={`num${showEstimates ? '' : start}${v !== undefined && v < 0 ? ' neg' : ''}`}>{v === undefined ? '' : cellAmount(v) || '0.00'}</td>
+            </Fragment>
+          )
+        })}
+        {actionCol && <td />}
+      </tr>,
+    )
+  }
+
   const hlNode = hl ? flatten(roots).find(x => x.cat.id === hl.id) : undefined
 
   /** The highlight dialog (0009 §3): the row as this table shows it, with the same Actions. */
@@ -417,7 +457,7 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
       <Dialog id={`${idBase}-highlight`} title={hlNode.cat.name} className="highlight-dialog" onClose={close}
         buttons={<><span /><Button type="button" className="secondary" onClick={close}>Close</Button></>}>
         <p className="help">{hlNode.children.length ? `${say(hlNode)} and the rows under it.` : `${say(hlNode)} has nothing under it.`}</p>
-        <BudgetTable roots={[hlNode]} items={items} range={range} showEstimates={wantEstimates} calendar={calendar} date={date}
+        <BudgetTable roots={[hlNode]} items={items} reconciled={reconciled} range={range} showEstimates={wantEstimates} calendar={calendar} date={date}
           idBase={`${idBase}-hl`} highlight allRoots={tree} onChanged={onChanged} onMoved={openRows} />
       </Dialog>
     )
@@ -433,11 +473,12 @@ export function BudgetTable({ roots, items, range, showEstimates: wantEstimates,
         return <RenameDialog id={id} spoken={say(n)} name={n.cat.name} onSave={name => saveRename(n, name)} onCancel={close} />
       case 'update': {
         const moves = n.parent ? [{ value: '', label: `Keep in ${pathLabel(n.parent)}` }, ...moveChoices(n).map(x => ({ value: String(x.cat.id), label: pathLabel(x) }))] : undefined
-        return <UpdateDialog id={id} spoken={say(n)} period={title} roots={tree} node={n} total={takesAmounts(n) ? actualFor(n, span, items) : undefined}
-          defaultDate={addDate} moves={moves} onSave={u => saveUpdate(n, u)} onDelete={n.parent ? () => act(n, 'delete') : undefined} onCancel={close} />
+        return <UpdateDialog id={id} spoken={say(n)} period={title} roots={tree} node={n} total={takesAmounts(n) ? actualFor(n, span, shownItems) : undefined}
+          defaultDate={addDate} moves={moves} paid={calendar.trackBalances ? { accounts: paidAccounts(tree, items, calendar) } : undefined} onSave={u => saveUpdate(n, u)} onDelete={n.parent ? () => act(n, 'delete') : undefined} onCancel={close} />
       }
       case 'updatePurchase':
         return <PurchaseDialog id={id} title={`Update ${purchaseLabel(purchase!)}, ${say(n)}`} roots={tree} node={n} purchase={purchase!}
+          paid={calendar.trackBalances ? { accounts: paidAccounts(tree, items, calendar), was: purchase!.paidFrom ? { uid: purchase!.paidFrom, amount: purchase!.amount } : undefined } : undefined}
           onSave={p => savePurchase(purchase!, n, p) as Promise<string | void>}
           onDelete={() => setDlg({ act: 'delete', n, purchase })} onCancel={close} />
       case 'delete': {

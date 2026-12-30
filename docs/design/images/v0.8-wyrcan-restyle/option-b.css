@@ -1,0 +1,8 @@
+/* B, closer to Wyrcan (use with option-a.css): header band, serif italic headings, rounder shapes.
+   "Fraunces" is not bundled yet, so a serif installed on this computer stands in for it here. */
+:root { --radius-sm: 10px; --radius-md: 10px; }
+.title, .section-title, h2 { font-family: "Fraunces", Georgia, "DejaVu Serif", serif; font-style: italic; font-weight: 600; }
+.main > :first-child { background: linear-gradient(135deg, #f4effd, #ece4fc); margin: calc(-1 * var(--space-md)) calc(-1 * var(--space-md)) 0; padding: var(--space-md); }
+@media (prefers-color-scheme: dark) {
+  .main > :first-child { background: linear-gradient(135deg, #1f1340, #2a1a57); }
+}

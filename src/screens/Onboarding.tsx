@@ -17,6 +17,7 @@ const MODE_OPTIONS: { value: Mode; label: string }[] = [
   { value: 'google', label: 'Sync with Google' },
 ]
 const MODE_HELP = 'Sync keeps the same budget on your devices and with people you share it with, using a Google Sheet.'
+const RETURNING_HELP = 'Used Simple Budget before? Your browser may have cleared its saved data. To get your budget back, choose Sync with Google and link your sheet. Or choose Local only, then Import a file in the next step to restore a backup.'
 const PAY_HELP = 'Set how often you get paid, and your estimated amounts, later in Advanced options.'
 const NOT_LINKED = 'Error: The budget isn’t synced yet. Finish New Budget or Existing Budget, or choose Local only.'
 const GROUPS_OPEN = 2 // step 3: how many groups start open
@@ -165,9 +166,10 @@ export function Onboarding({ cats, onSkip, onDone, onAdvanced }: {
 
         {step === 1 && (
           <>
-            <fieldset className="fieldset" role="radiogroup" aria-labelledby="sync_mode-legend" aria-describedby="sync_mode-help">
+            <fieldset className="fieldset" role="radiogroup" aria-labelledby="sync_mode-legend" aria-describedby="sync_mode-help sync_mode-returning">
               <legend id="sync_mode-legend" className="legend">Keep your budget on this device only, or sync it?</legend>
               <p id="sync_mode-help" className="help">{MODE_HELP}</p>
+              <p id="sync_mode-returning" className="help">{RETURNING_HELP}</p>
               <ul className="plain-list choice-buttons">
                 {MODE_OPTIONS.map(m => (
                   <li key={m.value}>

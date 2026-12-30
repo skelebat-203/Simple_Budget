@@ -29,7 +29,7 @@ const cspMeta = (): Plugin => ({
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// GitHub Pages serves the app under /Simple_Budget/; the deploy workflow sets BASE_PATH.
+// The app is served at the root of budget.wyrcan.dev; BASE_PATH is only for serving it under a folder.
 const BASE_PATH = process.env.BASE_PATH ?? '/'
 
 // The app shows its version (package.json) at the top of the page.
@@ -47,22 +47,26 @@ export default defineConfig({
     react(),
     cspMeta(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt': a new version waits until the person taps Reload in the app (src/pwa.ts), so a page is never reloaded under a half-filled form.
+      registerType: 'prompt',
       manifest: {
         name: 'Simple Budget',
         short_name: 'Budget',
         description: 'So simple my partner will use it.',
-        theme_color: '#2563eb',
+        theme_color: '#1f1340',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: BASE_PATH,
         scope: BASE_PATH,
         icons: [
-          { src: `${BASE_PATH}vite.svg`, sizes: 'any', type: 'image/svg+xml' },
+          // The dark wallet: an installed icon can't follow light or dark mode. The tab icon (favicon.svg) does.
+          { src: `${BASE_PATH}icon-192.png`, sizes: '192x192', type: 'image/png' },
+          { src: `${BASE_PATH}icon-512.png`, sizes: '512x512', type: 'image/png' },
+          { src: `${BASE_PATH}icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
       },
     }),
   ],

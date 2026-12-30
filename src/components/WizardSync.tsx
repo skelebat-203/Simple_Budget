@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Button } from './ui'
 import { useAnnounce } from './ui/announcer'
@@ -54,7 +55,7 @@ export function WizardSync({ tab, onTab, onSuspend }: { tab: SyncTabId; onTab: (
   }
   const create = () => { if (p.check(true)) void run(async () => { await ensureSignedIn(); await createAndLink(p.passcode); p.clear(); return CREATED_TEXT }) }
   const choose = () => run(async () => {
-    await ensureSignedIn()
+    if (!Capacitor.isNativePlatform()) await ensureSignedIn() // the app signs in while it picks
     onSuspend(true)
     let id: string | null = null
     try { id = await pickSpreadsheet() } finally { onSuspend(false) }

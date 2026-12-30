@@ -1,13 +1,22 @@
 import { useState, type ReactNode } from 'react'
-import { AmountField, DatePicker, InfoButton, Input, ItemSelector, type FieldError } from './ui'
-import { childColor, isoDate, isSoloCharity, type CatNode } from '../budget/tree'
+import { AmountField, DatePicker, InfoButton, Input, ItemSelector, Toggle, type FieldError } from './ui'
+import { childColor, formatAmount, isoDate, isSoloCharity, type CatNode } from '../budget/tree'
 import { cleanDescription, expandName, DESCRIPTION_MAX, dateBounds, moneyError, parseAmount, slug } from '../budget/validate'
+import { isExpenseRow, isMedicalRow, type PaidAccount } from '../budget/paidFrom'
+import { isMedicalOnly } from '../budget/balances'
 import type { addNewItem } from '../storage/repository'
 
 const MISC = 'Miscellaneous'
 const MISC_SLUG = slug(MISC)
+const EXPENSES = 'Expenses'
+const NOT_SET = 'Not set'
+/** Rounding slack when comparing a purchase with an account's balance (money is in cents). */
+const CENT = 0.005
 
-const FIELDS = ['item', 'category', 'where', 'amount', 'description', 'date'] as const
+type PaidSource = 'income' | 'savings'
+const PAID_SOURCES: { value: PaidSource; label: string }[] = [{ value: 'income', label: 'Income' }, { value: 'savings', label: 'Savings account' }]
+
+const FIELDS = ['item', 'category', 'where', 'amount', 'account', 'description', 'date'] as const
 export type PurchaseErrors = Partial<Record<typeof FIELDS[number], string>>
 
 /** Color for a row under a new subcategory of `root` (0004 Colors). */
@@ -16,7 +25,7 @@ const itemColorUnder = (root: CatNode) =>
 
 /** What the form asks the caller to store: a purchase on an existing item, or a new item with its first purchase. */
 export type PurchaseSave =
-  | { kind: 'existing'; target: CatNode; amount: number; date: string; description?: string }
+  | { kind: 'existing'; target: CatNode; amount: number; date: string; description?: string; paidFrom?: string }
   | { kind: 'new'; name: string; args: Parameters<typeof addNewItem>[0] }
 
 /** Differences the Update window in Week and Month asks for (0019 §4); every other place uses the defaults. */
@@ -31,6 +40,11 @@ export interface PurchaseFormOptions {
   amountHelp?: string
   /** Shown just above Amount. */
   beforeAmount?: ReactNode
+  /**
+   * Paid from (0022 §5): given only while Track balances is on. `accounts` are the savings accounts with their balances now;
+   * `was` is the purchase being updated, whose own draw is already in the balance it was paid from.
+   */
+  paid?: { accounts: PaidAccount[]; was?: { uid: string; amount: number } }
 }
 
 /**
@@ -39,7 +53,7 @@ export interface PurchaseFormOptions {
  * keeps ids unique when two copies are on the page. A typed name that matches no item starts the
  * new-item flow: Category, Where? and Save for future.
  */
-export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amount?: string; description?: string; date?: string } = {}, prefix = '', opts: PurchaseFormOptions = {}) {
+export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amount?: string; description?: string; date?: string; paidFrom?: string } = {}, prefix = '', opts: PurchaseFormOptions = {}) {
   const [target, setTarget] = useState<CatNode | null>(init.target ?? null)
   const [itemText, setItemText] = useState({ text: init.target ? init.target.cat.name : '', matches: init.target ? 1 : 0 })
   const [category, setCategory] = useState<CatNode | null>(null)
@@ -52,11 +66,24 @@ export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amou
   const [errors, setErrors] = useState<PurchaseErrors>({})
   const [formKey, setFormKey] = useState(0)
   const [bounds] = useState(() => dateBounds(new Date()))
+  const [source, setSource] = useState<PaidSource>(init.paidFrom ? 'savings' : 'income')
+  const [account, setAccount] = useState(init.paidFrom ?? '')
   const id = (name: string) => `${prefix}${name}`
 
   const isNew = !target && itemText.text.trim() !== '' && itemText.matches === 0
   const isNewSub = isNew && !category && categoryText.text.trim() !== '' && categoryText.matches === 0
   const groups = roots.filter(r => r.cat.computed && r.cat.name !== 'Net Income')
+
+  // Paid from (0022 §5): only with Track balances on, and only for a purchase that goes to an Expenses item.
+  const placeRow = target ?? category
+  const expensePurchase = !!opts.paid && (placeRow ? isExpenseRow(placeRow) : isNewSub && where === EXPENSES)
+  const medical = !!placeRow && isMedicalRow(placeRow)
+  const accounts = (opts.paid?.accounts ?? [])
+    .filter(a => medical || !isMedicalOnly(a.seedKey))
+    .sort((a, b) => (medical ? Number(isMedicalOnly(b.seedKey)) - Number(isMedicalOnly(a.seedKey)) : 0))
+  const usable = (a: PaidAccount) => a.balance !== null
+  const chosen = accounts.find(a => a.uid === account && usable(a)) ?? accounts.find(usable)
+  const paidFrom = expensePurchase && source === 'savings' ? chosen : undefined
 
   const toList = (e: PurchaseErrors): FieldError[] => FIELDS.filter(k => e[k]).map(k => ({ fieldId: id(k), message: e[k]! }))
 
@@ -68,6 +95,16 @@ export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amou
     if (isNewSub && !where) e.where = 'Error: Where? cannot be empty'
     const amt = parseAmount(amount, { allowNegative: true })
     if (!amt.ok && !(opts.amountOptional && amt.reason === 'empty')) e.amount = moneyError('Amount', amt, '12.50, 12.50+3 or -12.50')
+    // The Update window's Amount is optional: with none typed there is no purchase to pay for, so nothing to check.
+    if (expensePurchase && source === 'savings' && !(opts.amountOptional && !amt.ok && amt.reason === 'empty')) {
+      if (!chosen) e.account = 'Error: Account needs a balance first. Choose Income, or set a balance in Balances.'
+      else if (amt.ok && amt.value > 0) {
+        // The purchase being updated is already drawn from its account, so its own amount is available again.
+        const back = opts.paid?.was?.uid === chosen.uid ? opts.paid.was.amount : 0
+        const have = chosen.balance! + back
+        if (amt.value > have + CENT) e.account = `Error: ${chosen.name} has ${formatAmount(have) || '0.00'}. This purchase is ${formatAmount(amt.value)}. Choose Income or another account.`
+      }
+    }
     if (date === '') e.date = 'Error: Date cannot be empty'
     else if (date < bounds.min || date > bounds.max) e.date = `Invalid: Date use a date from ${bounds.min} to ${bounds.max}`
     return e
@@ -85,17 +122,18 @@ export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amou
     const amt = parseAmount(amount, { allowNegative: true })
     const value = amt.ok ? amt.value : 0
     const note = cleanDescription(description) || undefined
+    const paidUid = paidFrom?.uid
     // A subcategory with items takes no purchases itself: the purchase goes to its Miscellaneous item,
     // made here if it has none (v0.7 step 15d). Charity before its first item still takes them itself (0009 §6).
     if (target && target.children.length && !isSoloCharity(target)) {
       const misc = target.children.find(c => slug(c.cat.name) === MISC_SLUG)
-      if (misc) return { kind: 'existing', target: misc, amount: value, date, description: note }
+      if (misc) return { kind: 'existing', target: misc, amount: value, date, description: note, paidFrom: paidUid }
       return {
         kind: 'new', name: `${MISC} (${target.cat.name})`,
-        args: { name: MISC, parent: { id: target.cat.id, name: target.cat.name }, color: childColor(target), selected: true, amount: value, date, description: note },
+        args: { name: MISC, parent: { id: target.cat.id, name: target.cat.name }, color: childColor(target), selected: true, amount: value, date, description: note, paidFrom: paidUid },
       }
     }
-    if (target) return { kind: 'existing', target, amount: value, date, description: note }
+    if (target) return { kind: 'existing', target, amount: value, date, description: note, paidFrom: paidUid }
     const name = expandName(itemText.text)
     const root = groups.find(g => g.cat.name === where)
     return {
@@ -107,7 +145,7 @@ export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amou
           : { newSub: expandName(categoryText.text), root: { id: root!.cat.id, name: root!.cat.name }, color: childColor(root!) },
         color: category ? childColor(category) : itemColorUnder(root!),
         selected: useInFuture,
-        amount: value, date, description: note,
+        amount: value, date, description: note, paidFrom: paidUid,
       },
     }
   }
@@ -123,7 +161,7 @@ export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amou
   function reset() {
     setTarget(null); setItemText({ text: '', matches: 0 })
     setCategory(null); setCategoryText({ text: '', matches: 0 })
-    setWhere(''); setUseInFuture(false); setAmount(''); setDescription('')
+    setWhere(''); setUseInFuture(false); setAmount(''); setDescription(''); setSource('income'); setAccount('')
     setFormKey(k => k + 1) // clears the Item and Category controls
   }
 
@@ -176,6 +214,27 @@ export function usePurchaseForm(roots: CatNode[], init: { target?: CatNode; amou
           aria-invalid={!!errors.amount || undefined} aria-describedby={describe('amount', id('amount-help'))} />
         {errors.amount && <p id={id('amount-error_msg')} className="error">{errors.amount}</p>}
       </div>
+      {expensePurchase && (
+        <>
+          <div className="field">
+            <Toggle name="Paid from" above options={PAID_SOURCES} value={source} onChange={setSource} />
+          </div>
+          {source === 'savings' && (
+            <div className="field">
+              <div className="label-row"><label className="label" htmlFor={id('account')}>Account</label></div>
+              <select id={id('account')} className="input" value={chosen?.uid ?? ''} aria-invalid={!!errors.account || undefined}
+                aria-describedby={describe('account')} onChange={e => setAccount(e.target.value)}>
+                {accounts.map(a => (
+                  <option key={a.uid} value={a.uid} disabled={!usable(a)}>
+                    {a.name} ({usable(a) ? formatAmount(a.balance!) || '0.00' : NOT_SET})
+                  </option>
+                ))}
+              </select>
+              {errors.account && <p id={id('account-error_msg')} className="error">{errors.account}</p>}
+            </div>
+          )}
+        </>
+      )}
       {!opts.noDescription && (
         <div className="field">
           <div className="label-row">

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The wallet icon in Wyrcan Design System colours. -->
+<resources>
+    <color name="icon_ground">#F6F3FC</color>
+    <color name="icon_card">#A78BFA</color>
+    <color name="icon_wallet">#6A3BD3</color>
+    <color name="icon_strap">#1C1535</color>
+    <color name="icon_dot">#7BE0C3</color>
+</resources>

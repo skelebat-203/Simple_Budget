@@ -3,6 +3,7 @@ import { Button, Dialog, ErrorSummary, focusFirstError } from './ui'
 import { usePurchaseForm, type PurchaseSave } from './PurchaseForm'
 import { NameTakenError } from '../storage/repository'
 import { formatAmount, type CatNode } from '../budget/tree'
+import type { PaidAccount } from '../budget/paidFrom'
 
 const AMOUNT_HELP = 'This will add or remove from current value, not replace it.'
 const MOVE_HELP = 'Changes the location for ALL historic records.'
@@ -22,7 +23,7 @@ export interface UpdateChoice {
  * has no records of its own, so it shows only Move to. Delete sits at the right of the footer.
  * The caller stores the result; it may throw NameTakenError, which is shown on Item Search.
  */
-export function UpdateDialog({ id, spoken, period, roots, node, total, defaultDate, moves, onSave, onDelete, onCancel }: {
+export function UpdateDialog({ id, spoken, period, roots, node, total, defaultDate, moves, paid, onSave, onDelete, onCancel }: {
   id: string
   spoken: string
   /** The period shown, e.g. "Week of December 6". */
@@ -36,6 +37,8 @@ export function UpdateDialog({ id, spoken, period, roots, node, total, defaultDa
   defaultDate: string
   /** Move to's choices: "Keep in …" first (value ''), then the places the row can go. Absent for a top-level row. */
   moves?: { value: string; label: string }[]
+  /** Paid from's accounts for the new amount, given only while Track balances is on (0022 §5). */
+  paid?: { accounts: PaidAccount[] }
   onSave: (choice: UpdateChoice) => Promise<string | void>
   onDelete?: () => void
   onCancel: () => void
@@ -47,7 +50,7 @@ export function UpdateDialog({ id, spoken, period, roots, node, total, defaultDa
   const [busy, setBusy] = useState(false)
   const banner = useRef<HTMLDivElement>(null)
   const form = usePurchaseForm(roots, { target: takes ? node : undefined, date: defaultDate }, `${id}-`, {
-    noDescription: true, amountOptional: true, amountHelp: AMOUNT_HELP,
+    noDescription: true, amountOptional: true, amountHelp: AMOUNT_HELP, ...(paid ? { paid } : {}),
     itemHelp: all ? 'Moves ALL records to this item.' : `Moves the records in ${period} to this item.`,
     beforeAmount: (
       <label className="check">

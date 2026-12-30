@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core'
+
 /**
  * Google Cloud settings for sync (0015 §2). These are public by design: a browser app has
  * no client secret. Project "Simple Budget" (created 2026-11-22): OAuth web client with the
@@ -13,7 +15,11 @@ export const GOOGLE_CONFIG = {
   appId: '437554241666',
 }
 
-export const isGoogleConfigured = () => !Object.values(GOOGLE_CONFIG).some(v => v.startsWith('PLACEHOLDER_'))
+/** The public address of the web version. The Android app signs in through it, so it must also be added to the OAuth client and the API key. */
+export const WEB_APP_URL: string = 'https://budget.wyrcan.dev/'
+
+export const isGoogleConfigured = () =>
+  !Object.values(GOOGLE_CONFIG).some(v => v.startsWith('PLACEHOLDER_')) && !(Capacitor.isNativePlatform() && WEB_APP_URL.startsWith('PLACEHOLDER_'))
 
 /** The only scope asked for: files this app created or the user picked (0015 Q2). */
 export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'

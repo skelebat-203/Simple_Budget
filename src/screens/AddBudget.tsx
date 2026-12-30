@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { paidAccounts, reconcileBudget } from '../budget/paidFrom'
 import { Button, ErrorSummary, focusFirstError } from '../components/ui'
 import { usePurchaseForm } from '../components/PurchaseForm'
 import { addNewItem, budgetItemRepo, NameTakenError } from '../storage/repository'
@@ -18,7 +19,10 @@ export function AddBudget({ roots, items, calendar, onSaved }: {
   calendar: Calendar
   onSaved: () => void
 }) {
-  const form = usePurchaseForm(roots)
+  // Paid from needs the balances as they are now (0022 §5); the list is worked out again when the purchases change.
+  const accounts = useMemo(() => (calendar.trackBalances ? paidAccounts(roots, items, calendar) : []), [roots, items, calendar])
+  const reconciled = useMemo(() => (calendar.trackBalances ? reconcileBudget(roots, items, calendar) : undefined), [roots, items, calendar])
+  const form = usePurchaseForm(roots, {}, '', calendar.trackBalances ? { paid: { accounts } } : {})
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState<{ what: string; extra: string; info?: string } | null>(null)
   const bannerRef = useRef<HTMLDivElement>(null)
@@ -43,7 +47,7 @@ export function AddBudget({ roots, items, calendar, onSaved }: {
       // A save made while a sync runs is held, then written when the sync completes or fails (0015 Q4).
       await whenIdle()
       if (p.kind === 'existing') {
-        await budgetItemRepo.add({ categoryId: p.target.cat.id, amount: p.amount, date: p.date, description: p.description })
+        await budgetItemRepo.add({ categoryId: p.target.cat.id, amount: p.amount, date: p.date, description: p.description, ...(p.paidFrom ? { paidFrom: p.paidFrom } : {}) })
         setSaved({ what: `${displayName(p.target)}: ${shownAmount} on ${p.date}.`, extra: '' })
       } else {
         const { movedFrom: moved, charityMoved } = await addNewItem(p.args)
@@ -90,7 +94,7 @@ export function AddBudget({ roots, items, calendar, onSaved }: {
       {saveError && <p className="error">{saveError}</p>}
       {/* Today's Day table (v0.7 step 12): each purchase has an Update button (Item, Amount, Description, Date; Delete) (v0.7 step 15d). */}
       <h3 id="add-day-heading" className="add-day-heading">Today’s purchases</h3>
-      <BudgetTable idBase="add-day" headingLevel={4} roots={roots} items={items} range="day" showEstimates={false} calendar={calendar} onChanged={onSaved} pageHead />
+      <BudgetTable idBase="add-day" headingLevel={4} roots={roots} items={items} reconciled={reconciled} range="day" showEstimates={false} calendar={calendar} onChanged={onSaved} pageHead />
     </section>
   )
 }

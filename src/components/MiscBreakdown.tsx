@@ -64,7 +64,8 @@ export function MiscBreakdown({ rows, calendar, date, onChanged }: {
         {calendar.miscMonths ? `Items bought in ${calendar.miscMonths} or fewer of these 12 months are counted in the Misc row.` : 'No items are counted in the Misc row by months. Budget setup › Preferences changes this.'} Save for future gives an item its own row.
       </p>
       <div className="table-heading"><h4 id="misc-caption" className="table-title">{title}</h4></div>
-      <div className="table-box page-head">
+      {/* Focusable so a keyboard can scroll it sideways. */}
+      <div className="table-box page-head" tabIndex={0} role="region" aria-labelledby="misc-caption">
         <table ref={tableRef} className="table budget-table misc-table" aria-labelledby="misc-heading misc-caption">
           <thead>
             <tr>

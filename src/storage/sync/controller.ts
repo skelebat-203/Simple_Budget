@@ -18,16 +18,30 @@ export interface SyncState {
   error?: string
   /** Notes from the last run (skipped or renamed rows). */
   notes: string[]
+  /** Google needs the person to sign in again: a quiet renewal failed, so sync waits for "Resume sync". */
+  paused: boolean
 }
 
 /** Makes the adapter for a linked sheet (Google in the app, a fake sheet in tests). */
 export type AdapterFactory = (spreadsheetId: string) => StorageAdapter
 
-let state: SyncState = { linked: false, busy: false, notes: [] }
+/** How the sign-in is kept alive (Google in the app, a fake in tests). */
+export interface Access {
+  /** True when there is no token or it ends soon. */
+  needsRenewal(): boolean
+  /** Renews without a sign-in window; rejects with an AuthError when Google needs the person. */
+  renew(): Promise<void>
+  /** The person's own click: may open Google's window. */
+  signIn(): Promise<void>
+}
+
+let state: SyncState = { linked: false, busy: false, notes: [], paused: false }
 const listeners = new Set<(s: SyncState) => void>()
 let idleWaiters: (() => void)[] = []
 let makeAdapter: AdapterFactory | null = null
 let canSync: () => boolean = () => true
+let access: Access | null = null
+let renewing = false
 let again = false
 let backoff = 0
 let nextAllowed = 0
@@ -54,8 +68,9 @@ export function whenIdle(): Promise<void> {
 }
 
 /** Set up once: the adapter factory, a guard (signed in and visible), and a clock for tests. */
-export async function configure(o: { adapter: AdapterFactory; canSync?: () => boolean; clock?: () => number }) {
+export async function configure(o: { adapter: AdapterFactory; canSync?: () => boolean; clock?: () => number; access?: Access }) {
   makeAdapter = o.adapter
+  access = o.access ?? null
   canSync = o.canSync ?? (() => true)
   clock = o.clock ?? Date.now
   const link = await db.syncConfig.get('link')
@@ -83,7 +98,7 @@ export async function requestSync(): Promise<SyncResult | null> {
     const lastSync = clock()
     await db.syncConfig.update('link', { lastSync })
     backoff = 0
-    set({ busy: false, lastSync, notes: result.notes })
+    set({ busy: false, lastSync, notes: result.notes, paused: false })
   } catch (e) {
     lastFailure = e
     if (e instanceof RateLimitError) {
@@ -114,7 +129,7 @@ export async function link(spreadsheetId: string, passcode: string, isNew: boole
     await db.syncConfig.put({ key: 'cryptoKey', cryptoKey: key })
     await db.syncConfig.put({ key: 'link', spreadsheetId })
   })
-  set({ linked: true, lastSync: undefined, error: undefined, notes: [] })
+  set({ linked: true, lastSync: undefined, error: undefined, notes: [], paused: false })
   const r = await requestSync()
   // A wrong passcode for a linked sheet: forget it again, so nothing half-linked stays.
   if (!r && state.error && !isNew) {
@@ -131,20 +146,57 @@ export async function unlink() {
     await db.syncConfig.clear()
     await db.syncRecords.clear()
   })
-  set({ linked: false, lastSync: undefined, error: undefined, notes: [] })
+  set({ linked: false, lastSync: undefined, error: undefined, notes: [], paused: false })
 }
 
-/** Sync on open, every minute while visible, and when the app becomes visible again (0015 Q6). */
-export function startSchedule(): () => void {
+/**
+ * Renews the Google sign-in quietly before it ends, and when the app is shown or comes online (0015 §7.1), for a linked sheet only.
+ * Google needing the person (no quiet renewal allowed) pauses sync until `resume`. A network failure doesn't pause it; the next try follows.
+ * `retryPaused` is false for the timer, so a paused app doesn't try a sign-in window every minute.
+ */
+export async function keepSignedIn(retryPaused: boolean): Promise<void> {
+  if (!state.linked || !access || renewing || !access.needsRenewal()) return
+  if (state.paused && !retryPaused) return
+  if (globalThis.navigator?.onLine === false) return
+  renewing = true
+  try {
+    await access.renew()
+    set({ paused: false })
+  } catch (e) {
+    if (e instanceof AuthError) set({ paused: true })
+  } finally {
+    renewing = false
+  }
+}
+
+/** The person's click on "Resume sync": sign in (Google's window may open), then sync at once. A sign-in failure is thrown for the caller to show. */
+export async function resume(): Promise<void> {
+  if (!access) return
+  await access.signIn()
+  set({ paused: false })
   void requestSync()
-  const timer = setInterval(() => { if (document.visibilityState === 'visible') void requestSync() }, SYNC_INTERVAL_MS)
-  const onVisible = () => { if (document.visibilityState === 'visible') void requestSync() }
+}
+
+/** Renew the sign-in if needed, then sync. */
+async function tick(retryPaused: boolean) {
+  if (document.visibilityState === 'visible') await keepSignedIn(retryPaused)
+  await requestSync()
+}
+
+/** Sync on open, every minute while visible, when the app becomes visible again (0015 Q6), and when the device comes back online. */
+export function startSchedule(): () => void {
+  void tick(true)
+  const timer = setInterval(() => { if (document.visibilityState === 'visible') void tick(false) }, SYNC_INTERVAL_MS)
+  const onVisible = () => { if (document.visibilityState === 'visible') void tick(true) }
+  const onOnline = () => { void tick(true) }
   document.addEventListener('visibilitychange', onVisible)
-  return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) }
+  window.addEventListener('online', onOnline)
+  return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('online', onOnline) }
 }
 
 /** Test hook: reset the module state. */
 export function resetForTests() {
-  state = { linked: false, busy: false, notes: [] }
+  state = { linked: false, busy: false, notes: [], paused: false }
+  access = null; renewing = false
   again = false; backoff = 0; nextAllowed = 0
 }

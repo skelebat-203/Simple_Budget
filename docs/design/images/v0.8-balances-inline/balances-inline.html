@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Balances dialog: inline inputs mockup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../src/index.css">
+<link rel="stylesheet" href="../../../../src/App.css">
+<style>
+  /* Mockup only, on the app's own styles. Sample data; "today" is June 20, 2026. 380px, normal state only.
+     Human request, 2026-12-05: the per-row Update buttons (which scrolled the person down to a form below the tables) are replaced by
+     an input in each row. "As of" is gone (the date saved is always today). Cancel and Save stay; Save stores every changed balance at once. */
+  .main { min-height: 0; gap: var(--space-md); }
+  .mock-label { font-weight: var(--font-weight-bold); margin: 0; }
+  dialog.dialog { position: static; margin: 0 auto; max-height: none; }
+  .mock-dialog-note { margin: 0; }
+  .balance-table .name { width: 45%; }
+  .balance-table td.entry { padding-block: var(--space-xs); }
+  .balance-table td.entry .input { min-width: 0; }
+</style></head>
+<body><main class="main">
+  <p class="mock-label">Balances dialog: an input in each row, no "As of", Cancel and Save at the bottom. Emergency and Credit Card have been typed over.</p>
+
+  <dialog open class="dialog form-dialog" aria-labelledby="b-h"><div class="dialog-body">
+    <h2 id="b-h" class="section-title">Balances</h2>
+    <p class="help mock-dialog-note">Type the amount you have today in each account, and the amount you owe on each debt. Today’s date is saved with it. Records you add after today change it. Come back and type a new amount when your statement shows a different one.</p>
+    <form class="dialog-form" aria-label="Balances">
+      <div class="table-wrap">
+        <div class="table-heading"><h3 id="b-sav" class="table-title">Savings</h3></div>
+        <div class="table-box"><table class="table budget-table balance-table" aria-labelledby="b-sav">
+          <thead><tr><th scope="col" class="name">Account</th><th scope="col" class="name">Balance</th></tr></thead>
+          <tbody>
+            <tr class="row"><th scope="row" class="name clr-lighter-green">General Maintenance</th><td class="entry"><input class="input amount" aria-label="General Maintenance balance" value="560.00"></td></tr>
+            <tr class="row"><th scope="row" class="name clr-lighter-green">Emergency</th><td class="entry"><input class="input amount" aria-label="Emergency balance" value="1,150.00"></td></tr>
+            <tr class="row"><th scope="row" class="name clr-lighter-green">Brokerage</th><td class="entry"><input class="input amount" aria-label="Brokerage balance" value="5,300.00"></td></tr>
+            <tr class="row"><th scope="row" class="name clr-lighter-green">Roth IRA</th><td class="entry"><input class="input amount" aria-label="Roth IRA balance" value="14,250.00"></td></tr>
+            <tr class="row"><th scope="row" class="name clr-lighter-green">HSA</th><td class="entry"><input class="input amount" aria-label="HSA balance" value="2,100.00"></td></tr>
+            <tr class="row"><th scope="row" class="name clr-lighter-green">Roth 401k</th><td class="entry"><input class="input amount" aria-label="Roth 401k balance" placeholder="Not set" value=""></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="table-wrap">
+        <div class="table-heading"><h3 id="b-debt" class="table-title">Debts</h3></div>
+        <div class="table-box"><table class="table budget-table balance-table" aria-labelledby="b-debt">
+          <thead><tr><th scope="col" class="name">Debt</th><th scope="col" class="name">Owed</th></tr></thead>
+          <tbody>
+            <tr class="row"><th scope="row" class="name clr-even-lighter-orange">Mortgage</th><td class="entry"><input class="input amount" aria-label="Mortgage amount owed" value="182,400.00"></td></tr>
+            <tr class="row"><th scope="row" class="name clr-even-lighter-orange">Credit Card</th><td class="entry"><input class="input amount" aria-label="Credit Card amount owed" value="1,210.00"></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="actions dialog-actions"><button type="button" class="btn secondary">Cancel</button><button type="button" class="btn">Save</button></div>
+    </form>
+  </div></dialog>
+</main></body></html>

@@ -1,21 +1,33 @@
-/* Design tokens — named variables for colors, spacing, typography. */
+/* Design tokens — named variables for colors, spacing, typography.
+   Colors and type follow the Wyrcan Design System (v0.8 restyle), light and dark by system setting. */
 :root {
+  color-scheme: light;
+
   /* Colors */
   --color-background-page: #ffffff; /* page background */
-  --color-foreground-page: #1a1a1a; /* page foreground text */
-  --color-secondary-background: #6b7280; /* secondary button background */
-  --color-primary-background: #5c2e0a; /* primary button background / side bars */
+  --color-foreground-page: #140b29; /* page foreground text */
+  --color-secondary-background: #2a1a57; /* secondary button background */
+  --color-primary-background: #1f1340; /* primary button background / side bars */
   --color-primary-foreground: #ffffff; /* text on primary buttons */
   --color-secondary-foreground: #ffffff; /* text on secondary buttons */
-  --color-primary-hover: #3f1f06; /* primary button on hover: 15:1 with white text */
+  --color-primary-hover: #140b29; /* primary button on hover */
   --color-alert-hover: #8f1818; /* danger button on hover */
-  --color-border: #e5e7eb; /* borders, dividers, input outlines */
+  --color-border: #e1dbf0; /* borders, dividers, input outlines */
   --color-alert: #b91c1c; /* high-priority alerts, error text (popups/banners/tooltips) */
   --color-success: #15803d; /* success messages (popups/banners/tooltips) */
   --color-warn: #a16207; /* warning banners (border and accents) */
-  --color-info: #0284c7; /* info messages (popups/banners/tooltips) */
-  --color-text: #000000; /* standard text color */
-  --color-text-description: #4b5563; /* purchase description: dark grey, 7.6:1 on white */
+  --color-info: #4a22a8; /* info messages (popups/banners/tooltips) */
+  --color-text: #140b29; /* standard text color */
+  --color-text-description: #2a1a57; /* purchase description: dark grey, 7.6:1 on white */
+
+  /* Filled controls (buttons, the chosen option). Apart from the primary color so dark can keep them deep. */
+  --color-fill: var(--color-primary-background);
+  --color-fill-foreground: var(--color-primary-foreground);
+  --color-fill-hover: var(--color-primary-hover);
+  --color-fill-border: var(--color-primary-background);
+  --color-on-alert: #ffffff; /* text on a danger button */
+  --color-tint-base: #ffffff; /* what the pale tints are mixed into */
+  --color-tint-shade: #000000; /* what the header row tint is mixed with */
 
   /* Category colors (docs/design/0004-table-design.md). Applied as text at
      every weight, so each meets 4.5:1 on the page background (≥5:1 here).
@@ -39,11 +51,17 @@
 
   /* Typography */
   --font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-family-heading: "Fraunces", Georgia, serif;
+  --font-family-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; /* field labels */
   --font-family-serif: Georgia, "Times New Roman", serif; /* the italic "i" on an info button */
   --font-size-sm: 14px;
   --font-size-base: 16px;
   --font-size-lg: 20px;
   --font-size-xl: 24px;
+  --font-size-title: 28px;
+  --font-size-label: 0.9rem;
+  --letter-spacing-label: 0.04em;
+  --font-weight-heading: 600;
   --line-height-base: 1.5; /* labels and legends */
   --line-height-help: 1.5; /* help text; .field-align reserves one line of it */
   --font-weight-normal: 400;
@@ -81,10 +99,10 @@
   --shadow-popup: 0 6px 18px rgb(0 0 0 / 0.15); /* menus and listboxes */
   --color-backdrop: rgb(0 0 0 / 0.5); /* behind a modal dialog */
   --tint-banner: 90%; /* white mixed into a banner's kind colour, the same for every kind (0012 G1) */
-  --tint-page: 90%; /* white mixed into the brown page background beside the app (shows only wider than --size-app-max) */
+  --tint-page: 90%; /* tint base mixed into the primary color, for the page background beside the app (shows only wider than --size-app-max) */
   --tint-header: 5%; /* black mixed into the table header row */
   --tint-net-row: 85%; /* white mixed into the Net Income row's blue */
-  --tint-selected: 92%; /* white mixed into a review section's brown on hover */
+  --tint-selected: 92%; /* tint base mixed into a review section's primary color on hover */
   --tint-create-row: 94%; /* white mixed into the Create row's grey */
 
   /* Motion */
@@ -130,4 +148,40 @@
   --size-toggle-name: 7.5rem; /* Toggle group name column, desktop */
   --size-close-icon: 18px; /* the X in a dialog's close button */
   --size-info-arrow: 12px; /* the pointer on an info note, aimed at its button */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --color-background-page: #140b29;
+    --color-foreground-page: #ede7fb;
+    --color-text: #ede7fb;
+    --color-text-description: #bdb2db;
+    --color-primary-background: #cdbbf7; /* titles, outlines and links */
+    --color-primary-foreground: #140b29;
+    --color-primary-hover: #ede7fb;
+    --color-secondary-background: #a78bfa;
+    --color-secondary-foreground: #140b29;
+    --color-fill: #2a1a57;
+    --color-fill-foreground: #ffffff;
+    --color-fill-hover: #3a2b6b;
+    --color-fill-border: #a78bfa;
+    --color-border: #3a2b6b;
+    --color-info: #7be0c3;
+    --color-alert: #ffb4a8;
+    --color-alert-hover: #ffd0c9;
+    --color-on-alert: #140b29;
+    --color-success: #8fe0cf;
+    --color-warn: #f3c87e;
+    --color-tint-base: #140b29;
+    --color-tint-shade: #ffffff;
+    --color-cat-blue: #9db8ff;
+    --color-cat-red: #ffb4a8;
+    --color-cat-highlight-blue: #b9caff;
+    --color-cat-green: #8fe0a8;
+    --color-cat-lighter-green: #a8e8bb;
+    --color-cat-orange: #ffb38a;
+    --color-cat-lighter-orange: #ffc4a0;
+    --color-cat-even-lighter-orange: #f3c87e;
+  }
 }

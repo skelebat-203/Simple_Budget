@@ -9,14 +9,14 @@
   padding: var(--space-md);
   display: flex;
   flex-direction: column;
-  gap: var(--space-xl);
+  gap: var(--space-md);
 }
-.title { font-size: var(--font-size-xl); color: var(--color-primary-background); }
+.title { font-size: var(--font-size-title); color: var(--color-primary-background); }
 .section-title { font-size: var(--font-size-lg); }
 
 .panel { display: flex; flex-direction: column; gap: var(--space-md); width: 100%; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; }
-.field { display: flex; flex-direction: column; gap: var(--space-xs); }
+.field { display: flex; flex-direction: column; } /* no gap: the control margin already parts the label from its box */
 .actions { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
 /* Save is always on the right (0007 §4.2); the status line sits below. */
 .actions-end { justify-content: flex-end; }
@@ -24,7 +24,7 @@
 .toolbar { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
 
 /* --- Tabs (0007 §6) --- */
-.tabs { display: flex; flex-direction: column; gap: var(--space-lg); }
+.tabs { display: flex; flex-direction: column; gap: var(--space-md); }
 .tab-row { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; border-bottom: var(--border-medium) solid var(--color-secondary-background); }
 .tablist { display: flex; gap: 0; flex-wrap: wrap; }
 .tab {
@@ -42,7 +42,7 @@
 .help { font-size: var(--font-size-sm); line-height: var(--line-height-help); color: var(--color-text); }
 /* Form field alignment (v0.7 step 7, 0012 §4): a field with no help text gets the space of one help
    line (and its gap) under the label, so fields side by side line up in even rows. */
-.field-align > .label { margin-bottom: calc(var(--font-size-sm) * var(--line-height-help) + var(--space-xs)); }
+@media (min-width: 640px) { .field-align > .label { margin-bottom: calc(var(--font-size-sm) * var(--line-height-help) + var(--space-xs)); } }
 .error { font-size: var(--font-size-sm); color: var(--color-alert); font-weight: var(--font-weight-bold); }
 .status { color: var(--color-success); font-weight: var(--font-weight-bold); min-height: var(--size-status-line); }
 .sr-only {
@@ -52,7 +52,7 @@
 
 .banner {
   border: var(--border-thin) solid var(--color-alert);
-  background: color-mix(in srgb, var(--color-alert), white var(--tint-banner));
+  background: color-mix(in srgb, var(--color-alert), var(--color-tint-base) var(--tint-banner));
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-sm);
 }
@@ -69,16 +69,16 @@
   min-height: var(--size-touch);
   min-width: var(--size-touch);
   padding: var(--space-sm) var(--space-md);
-  background: var(--color-primary-background);
-  color: var(--color-primary-foreground);
-  border: var(--border-medium) solid var(--color-primary-background);
+  background: var(--color-fill);
+  color: var(--color-fill-foreground);
+  border: var(--border-medium) solid var(--color-fill-border);
   border-radius: var(--radius-md);
   font: inherit;
   font-weight: var(--font-weight-bold);
   cursor: pointer;
 }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: var(--opacity-disabled); cursor: not-allowed; }
-.btn.secondary { background: var(--color-background-page); color: var(--color-primary-background); }
+.btn.secondary { background: var(--color-background-page); color: var(--color-primary-background); border-color: var(--color-primary-background); }
 
 .input {
   min-height: var(--size-touch);
@@ -143,7 +143,7 @@
 /* Separate borders: a frozen cell (0019 §3) keeps its own border while the other cells scroll under it. */
 .table { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; }
 .table th, .table td { padding: var(--space-sm); border-bottom: var(--border-thin) solid var(--color-border); text-align: right; white-space: nowrap; }
-.table thead th { font-size: var(--font-size-sm); background: color-mix(in srgb, var(--color-background-page), black var(--tint-header)); }
+.table thead th { font-size: var(--font-size-sm); background: color-mix(in srgb, var(--color-background-page), var(--color-tint-shade) var(--tint-header)); }
 .table .name { text-align: left; font-weight: var(--font-weight-normal); }
 .table .num { text-align: right; }
 .table .neg { color: var(--color-alert); }
@@ -154,7 +154,9 @@
 .row.depth-1 .name { font-weight: var(--font-weight-bold); }
 .row.purchase.depth-1 .name { font-weight: var(--font-weight-normal); }
 .row.depth-2 .name { padding-left: calc(var(--space-md) * 3); }
-.row.net { --row-bg: color-mix(in srgb, var(--color-cat-highlight-blue), white var(--tint-net-row)); background: var(--row-bg); }
+/* Left Over (0022 §6): a computed row, bold, with a rule above it. */
+.row.left-over > th.name, .row.left-over > td { font-weight: var(--font-weight-bold); font-size: var(--font-size-base); border-top: var(--border-medium) solid var(--color-foreground-page); }
+.row.net { --row-bg: color-mix(in srgb, var(--color-cat-highlight-blue), var(--color-tint-base) var(--tint-net-row)); background: var(--row-bg); }
 
 /* Category colors */
 .clr-blue { color: var(--color-cat-blue); }
@@ -195,7 +197,7 @@
 .create-row .label { align-self: center; }
 .create-row select.input { flex: 0 1 auto; width: auto; }
 .setup-table .create-row .input { flex: 0 1 var(--size-create-input); }
-.btn.danger { background: var(--color-alert); border-color: var(--color-alert); color: var(--color-primary-foreground); }
+.btn.danger { background: var(--color-alert); border-color: var(--color-alert); color: var(--color-on-alert); }
 .table .row-actions { text-align: left; }
 .budget-table .row-actions .btn { min-width: var(--size-edit-button); } /* "Actions ▾" and "Update" line up (0012 G10) */
 /* 44×44 touch target around a table checkbox. */
@@ -228,9 +230,9 @@
 
 /* Non-error notices (storage warnings, review lists). */
 .banner { display: flex; flex-direction: column; gap: var(--space-sm); }
-.banner-info { border-color: var(--color-info); background: color-mix(in srgb, var(--color-info), white var(--tint-banner)); }
-.banner-warn { border-color: var(--color-warn); background: color-mix(in srgb, var(--color-warn), white var(--tint-banner)); }
-.banner-success { border-color: var(--color-success); background: color-mix(in srgb, var(--color-success), white var(--tint-banner)); }
+.banner-info { border-color: var(--color-info); background: color-mix(in srgb, var(--color-info), var(--color-tint-base) var(--tint-banner)); }
+.banner-warn { border-color: var(--color-warn); background: color-mix(in srgb, var(--color-warn), var(--color-tint-base) var(--tint-banner)); }
+.banner-success { border-color: var(--color-success); background: color-mix(in srgb, var(--color-success), var(--color-tint-base) var(--tint-banner)); }
 .banner-success .banner-title, .banner-warn .banner-title, .banner-info .banner-title { color: var(--color-foreground-page); } /* the icon carries the color; green text on the tint was 4.38:1 */
 
 /* --- Budget setup treegrid (0007 §10) --- */
@@ -278,7 +280,7 @@
   padding: var(--space-sm) var(--space-md); border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-md);
   color: var(--color-primary-background); font-weight: var(--font-weight-bold); cursor: pointer;
 }
-.choice-button:has(:checked) { background: var(--color-primary-background); color: var(--color-primary-foreground); }
+.choice-button:has(:checked) { background: var(--color-fill); color: var(--color-fill-foreground); }
 .choice-button:has(:focus-visible) { outline: var(--focus-width) solid var(--color-info); outline-offset: var(--focus-offset); }
 .setup-table .name-line { flex-wrap: nowrap; white-space: nowrap; }
 
@@ -336,7 +338,7 @@
 
 /* Larger views: the app sits on a tinted page background (0007 §10). Narrower than --size-app-max
    the app fills the window, so the tint never shows; no media query needed (media query audit, v0.7 step 15d). */
-body { background: color-mix(in srgb, var(--color-primary-background), white var(--tint-page)); }
+body { background: color-mix(in srgb, var(--color-primary-background), var(--color-tint-base) var(--tint-page)); }
 .main { background: var(--color-background-page); min-height: 100dvh; }
 
 /* Table outline in the existing secondary color (0007 §10). */
@@ -350,7 +352,7 @@ body { background: color-mix(in srgb, var(--color-primary-background), white var
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-sm) var(--space-md);
   margin-left: calc(var(--space-md) * 1); padding: var(--space-sm) var(--space-md);
   border-left: var(--border-accent) solid currentColor; border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-secondary-background), white var(--tint-create-row));
+  background: color-mix(in srgb, var(--color-secondary-background), var(--color-tint-base) var(--tint-create-row));
 }
 .setup-table .row.create .create-row { flex-direction: column; align-items: flex-start; }
 .create-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-sm) var(--space-md); }
@@ -569,9 +571,9 @@ nav.toolbar .btn.icon { flex: none; }
 
 /* --- Hover (v0.6 step 9a): every button, link and clickable label reacts; disabled controls do not.
    Hover only changes colour or underline, never shows or hides information (WCAG 1.4.13). --- */
-.btn:not(:disabled):not([aria-disabled="true"]):hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); color: var(--color-primary-foreground); }
+.btn:not(:disabled):not([aria-disabled="true"]):hover { background: var(--color-fill-hover); border-color: var(--color-fill-hover); color: var(--color-fill-foreground); }
 .btn.secondary:not(:disabled):not([aria-disabled="true"]):hover { background: var(--color-border); border-color: var(--color-primary-background); color: var(--color-primary-background); }
-.btn.danger:not(:disabled):not([aria-disabled="true"]):hover { background: var(--color-alert-hover); border-color: var(--color-alert-hover); color: var(--color-primary-foreground); }
+.btn.danger:not(:disabled):not([aria-disabled="true"]):hover { background: var(--color-alert-hover); border-color: var(--color-alert-hover); color: var(--color-on-alert); }
 .tab:hover { background: var(--color-border); }
 .chevron:hover, .name-link:hover, .expander:hover { background: var(--color-border); }
 .name-link:hover { text-decoration-thickness: var(--border-thick); }
@@ -613,7 +615,7 @@ nav.toolbar .btn.icon { flex: none; }
 .toggle-option { position: relative; display: flex; align-items: center; justify-content: center; min-height: var(--size-touch); padding: 0 var(--space-md); color: var(--color-primary-background); font-weight: var(--font-weight-normal); cursor: pointer; }
 .toggle-option + .toggle-option { border-left: var(--border-thin) solid var(--color-primary-background); }
 .toggle-option input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.toggle-option:has(:checked) { background: var(--color-primary-background); color: var(--color-primary-foreground); font-weight: var(--font-weight-bold); }
+.toggle-option:has(:checked) { background: var(--color-fill); color: var(--color-fill-foreground); font-weight: var(--font-weight-bold); }
 .toggle-option:has(:focus-visible) { outline: var(--focus-width) solid var(--color-info); outline-offset: var(--focus-offset-inset); }
 .toggle-option:hover:not(:has(:checked)) { background: var(--color-border); }
 @media (max-width: 639.98px) {
@@ -685,7 +687,7 @@ nav.toolbar .btn.icon { flex: none; }
 .review-sec { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-sm); }
 .review-sec > summary { min-height: var(--size-touch); padding: var(--space-xs) var(--space-sm); display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); cursor: pointer; list-style: none; }
 .review-sec > summary::-webkit-details-marker { display: none; }
-.review-sec > summary:hover { background: color-mix(in srgb, var(--color-primary-background), white var(--tint-selected)); }
+.review-sec > summary:hover { background: color-mix(in srgb, var(--color-primary-background), var(--color-tint-base) var(--tint-selected)); }
 .review-sec > summary:focus-visible { outline-offset: var(--focus-offset-inset); }
 .review-sec-title { font-weight: var(--font-weight-bold); }
 .review-status { font-size: var(--font-size-sm); color: var(--color-text-description); }
@@ -716,6 +718,17 @@ nav.toolbar .btn.icon { flex: none; }
 .date-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
 /* Table heading with a control at the right (Show estimates); under the heading on phones. */
 .table-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding-bottom: var(--space-sm); }
+.heading-extra { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); }
+/* The Balances dialog (0022 §8): one input in each row of the Savings and Debts tables. */
+.dialog.balances-dialog { width: min(var(--size-dialog-medium), calc(100% - 2 * var(--space-md))); }
+.balance-table .name { width: 45%; }
+.balance-table td.entry { padding-block: var(--space-xs); }
+.balance-table td.entry .input { min-width: 0; }
+/* Budget setup › Balances: each account in the draw order has its box, then Up and Down. */
+.draw-order { align-items: stretch; }
+.draw-list { width: 100%; }
+.draw-row { display: flex; align-items: center; gap: var(--space-sm); border-top: var(--border-thin) solid var(--color-border); }
+.draw-row .check { flex: 1; min-width: 0; }
 .table-title { margin: 0; font-size: inherit; font-weight: var(--font-weight-bold); min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 639.98px) {
   .table-heading { flex-direction: column; align-items: flex-start; gap: 0; }
@@ -774,3 +787,11 @@ html:has(.dialog[open]) { overflow: hidden; }
   .review-view .toggle-field, .review-view .toggle-row, .review-view .toggle { width: 100%; }
   .review-view .toggle { grid-auto-columns: 1fr; }
 }
+
+/* --- Wyrcan type: Fraunces italic for headings, monospace for field labels only --- */
+.title, .section-title, h2, h3, h4 { font-family: var(--font-family-heading); font-style: italic; font-weight: var(--font-weight-heading); }
+.add-day-heading ~ * .table-title { font-family: var(--font-family); font-style: normal; font-weight: var(--font-weight-bold); font-size: var(--font-size-base); }
+.label, .legend, .toggle-name { font-family: var(--font-family-mono); font-size: var(--font-size-label); letter-spacing: var(--letter-spacing-label); }
+.toggle-option { font-family: var(--font-family); font-size: var(--font-size-base); letter-spacing: normal; }
+/* Only headings and labels take these faces: the summary under a section title stays in the body font. */
+.acc-sum { font-family: var(--font-family); font-style: normal; font-weight: var(--font-weight-normal); }

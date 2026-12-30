@@ -1,5 +1,7 @@
+import { Capacitor } from '@capacitor/core'
 import type { SyncTab } from '../db'
 import { AuthError, PopupError, RateLimitError, RemoteError, type CellWrite, type RemoteSheet, type StorageAdapter } from './adapter'
+import { signInThroughBrowser } from './browserSignIn'
 import { TABS } from './cells'
 import { DRIVE_FILE_SCOPE, GAPI_SCRIPT, GOOGLE_CONFIG, GSI_SCRIPT, OAUTH_URL, REDIRECT_PENDING_KEY, SHEETS_API } from './googleConfig'
 
@@ -10,6 +12,12 @@ const PROTECTION_NOTE = 'Simple Budget sync data. Edits here sync to every devic
 const COLS = 'A:D'
 const TOKEN_MARGIN_MS = 60_000
 const MS_PER_S = 1000
+/** The token is renewed this long before it ends (the sync runs every minute, so the renewal has several tries). */
+const RENEW_AHEAD_MS = 5 * 60_000
+/** A quiet renewal that gets no answer in this time counts as failed. */
+const SILENT_RENEW_TIMEOUT_MS = 15 * MS_PER_S
+/** A Sheets request that gets no answer in this time counts as unreachable, so a poor connection cannot hold the sync (and the saves waiting on it) for minutes. */
+const REQUEST_TIMEOUT_MS = 20 * MS_PER_S
 
 // ---------- the parts of Google's browser libraries used here ----------
 
@@ -77,28 +85,68 @@ function signInMessage(code?: string): string {
   }
 }
 
-/** Google Identity Services token flow; must run from a click (it opens Google's window). */
-export async function signIn(): Promise<void> {
-  await loadScript(GSI_SCRIPT)
-  const g = win().google
-  if (!g) throw new RemoteError('Google sign-in couldn’t load. Check your connection and try again.')
-  await new Promise<void>((resolve, reject) => {
-    const client = g.accounts.oauth2.initTokenClient({
-      client_id: GOOGLE_CONFIG.clientId,
-      scope: DRIVE_FILE_SCOPE,
-      callback: r => {
-        if (!r.access_token || r.error) { reject(new AuthError(signInMessage(r.error))); return }
-        const problem = acceptToken(r.access_token, r.scope, r.expires_in)
-        if (problem) reject(new AuthError(problem)); else resolve()
-      },
-      error_callback: e => {
-        const message = signInMessage(e?.type)
-        reject(e?.type === 'popup_failed_to_open' || e?.type === 'popup_closed' ? new PopupError(message) : new AuthError(message))
-      },
+/** True when there is no token, or it ends within RENEW_AHEAD_MS: time to renew it quietly. */
+export const tokenNeedsRenewal = () => !token || token.expires - Date.now() < RENEW_AHEAD_MS
+
+/** The token request in flight, so two never run at once (a quiet renewal and a click, or two renewals). */
+let pending: Promise<void> | null = null
+
+/** One Google Identity Services token request. `silent` asks for no sign-in window (prompt ''): it works only when the person is already signed in to Google and has agreed before. */
+async function requestToken(silent: boolean): Promise<void> {
+  if (pending) {
+    if (silent) return pending
+    await pending.catch(() => { /* a quiet renewal's failure doesn't matter: this request is the person's own click */ })
+    if (isSignedIn()) return
+  }
+  const run = (async () => {
+    await loadScript(GSI_SCRIPT)
+    const g = win().google
+    if (!g) throw new RemoteError('Google sign-in couldn’t load. Check your connection and try again.')
+    await new Promise<void>((resolve, reject) => {
+      // A quiet renewal that Google never answers (a blocked window) counts as failed.
+      const timer = silent ? setTimeout(() => reject(new AuthError(signInMessage('timeout'))), SILENT_RENEW_TIMEOUT_MS) : undefined
+      const client = g.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CONFIG.clientId,
+        scope: DRIVE_FILE_SCOPE,
+        callback: r => {
+          clearTimeout(timer)
+          if (!r.access_token || r.error) { reject(new AuthError(signInMessage(r.error))); return }
+          const problem = acceptToken(r.access_token, r.scope, r.expires_in)
+          if (problem) reject(new AuthError(problem)); else resolve()
+        },
+        error_callback: e => {
+          clearTimeout(timer)
+          const message = signInMessage(e?.type)
+          reject(e?.type === 'popup_failed_to_open' || e?.type === 'popup_closed' ? new PopupError(message) : new AuthError(message))
+        },
+      })
+      client.requestAccessToken(silent ? { prompt: '' } : undefined)
     })
-    client.requestAccessToken()
-  })
+  })()
+  pending = run
+  const done = () => { if (pending === run) pending = null }
+  run.then(done, done)
+  return run
 }
+
+/** Google Identity Services token flow; must run from a click (it opens Google's window). */
+export const signIn = () => Capacitor.isNativePlatform() ? viaBrowser(false).then(() => {}) : requestToken(false)
+
+/** Android app: Google's browser libraries don't work inside it, so sign-in happens in the phone's browser. */
+async function viaBrowser(pick: boolean): Promise<string | null> {
+  const r = await signInThroughBrowser(pick)
+  const problem = acceptToken(r.token, r.scope, r.expiresIn)
+  if (problem) throw new AuthError(problem)
+  return r.sheetId ?? null
+}
+
+/** What the web version hands to the Android app after signing in for it. */
+export const tokenDetails = () => isSignedIn() ? { token: token!.value, expiresIn: Math.floor((token!.expires - Date.now()) / MS_PER_S) } : null
+
+/** Gets a new token without a sign-in window, when Google allows it; otherwise rejects (the caller then asks the person to sign in). */
+export const renewSignIn = () => Capacitor.isNativePlatform()
+  ? Promise.reject(new AuthError('Sign in with Google to sync.')) // no quiet renewal: it would open the browser on its own
+  : requestToken(true)
 
 /** Keeps the token in memory; returns our message when the one permission sync needs was unticked (granular consent). */
 function acceptToken(value: string, scope: string | undefined, expiresIn: number | undefined): string | null {
@@ -109,7 +157,7 @@ function acceptToken(value: string, scope: string | undefined, expiresIn: number
 
 // ---------- redirect sign-in (D004): for browsers that stop the pop-up from reporting back ----------
 
-export type SignInReturn = 'backup' | 'wizard'
+export type SignInReturn = 'backup' | 'wizard' | 'app'
 export interface RedirectResult { returnTo: SignInReturn; error?: string }
 
 /** The address Google sends the user back to: this app's own page, with no fragment. */
@@ -138,7 +186,7 @@ export function readRedirect(): RedirectResult | null {
   // Not a return from our sign-in (or a forged one): the `state` must be the one we made.
   if (!pending || typeof pending.state !== 'string' || params.get('state') !== pending.state) return null
   history.replaceState(null, '', location.pathname + location.search)
-  const returnTo: SignInReturn = pending.returnTo === 'wizard' ? 'wizard' : 'backup'
+  const returnTo: SignInReturn = pending.returnTo === 'wizard' || pending.returnTo === 'app' ? pending.returnTo : 'backup'
   const accessToken = params.get('access_token')
   const failed = params.get('error')
   if (!accessToken || failed) return { returnTo, error: signInMessage(failed ?? undefined) }
@@ -168,7 +216,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   if (!t) throw new AuthError('Sign in with Google to sync.')
   let res: Response
   try {
-    res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' } })
+    res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
   } catch {
     throw new RemoteError('Google couldn’t be reached. Check your connection.')
   }
@@ -228,6 +276,7 @@ export async function createSpreadsheet(): Promise<string> {
 
 /** Google Picker for "Link a sheet": resolves with the picked sheet's id, or null when cancelled. */
 export async function pickSpreadsheet(): Promise<string | null> {
+  if (Capacitor.isNativePlatform()) return viaBrowser(true) // signs in and picks in one visit
   const t = accessToken()
   if (!t) throw new AuthError('Sign in with Google to link a sheet.')
   await loadScript(GAPI_SCRIPT)

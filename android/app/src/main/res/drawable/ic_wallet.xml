@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+    <!-- Shrunk to stay inside the launcher's safe circle. -->
+    <group android:pivotX="256" android:pivotY="254" android:scaleX="0.72" android:scaleY="0.72">
+        <path android:fillColor="@color/icon_card" android:pathData="M144,124h200a16,16 0,0 1,16 16v48a16,16 0,0 1,-16 16h-200a16,16 0,0 1,-16 -16v-48a16,16 0,0 1,16 -16z"/>
+        <path android:fillColor="@color/icon_wallet" android:pathData="M132,164h248a32,32 0,0 1,32 32v156a32,32 0,0 1,-32 32h-248a32,32 0,0 1,-32 -32v-156a32,32 0,0 1,32 -32z"/>
+        <path android:fillColor="@color/icon_strap" android:pathData="M320,236h72a20,20 0,0 1,20 20v36a20,20 0,0 1,-20 20h-72a20,20 0,0 1,-20 -20v-36a20,20 0,0 1,20 -20z"/>
+        <path android:fillColor="@color/icon_dot" android:pathData="M320,274a14,14 0,1 1,28 0a14,14 0,1 1,-28 0z"/>
+    </group>
+</vector>

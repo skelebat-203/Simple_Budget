@@ -1,8 +1,9 @@
 import { db } from './db'
 import { isPreselected } from './preselected'
+import { SAVINGS_SEEDS } from '../budget/balances'
 
 /** Seed tree from 0004-table-design.md with the 0007 §2 Income group. `computed` marks top-level totals. */
-export interface SeedNode { name: string; color: string; computed?: boolean; children?: SeedNode[] }
+export interface SeedNode { name: string; color: string; computed?: boolean; seedKey?: string; children?: SeedNode[] }
 
 const items = (color: string, names: string[]): SeedNode[] => names.map(name => ({ name, color }))
 const sub = (name: string, names: string[]): SeedNode =>
@@ -14,7 +15,7 @@ export const SEED_TREE: SeedNode[] = [
   { name: 'Net Income', color: 'highlight-blue', computed: true },
   {
     name: 'Savings', color: 'green', computed: true,
-    children: items('lighter-green', ['General Maintenance', 'Emergency', 'Roth 401k', 'Traditional 401k', 'Roth IRA', 'IRA', '403b', 'HSA', 'FSA']),
+    children: SAVINGS_SEEDS.map(s => ({ name: s.name, color: 'lighter-green', seedKey: s.key })),
   },
   {
     name: 'Expenses', color: 'orange', computed: true,
@@ -45,6 +46,7 @@ export async function seedCategories(): Promise<void> {
         const id = await db.categories.add({
           name: n.name, color: n.color, parentId, order, computed: n.computed || undefined,
           selected: isPreselected(n.name, parentName) || undefined,
+          ...(n.seedKey ? { seedKey: n.seedKey } : {}),
         })
         if (n.children) await insert(n.children, id, n.name)
       }

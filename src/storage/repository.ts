@@ -2,6 +2,7 @@ import { db, markTx, UID_RE, type AnnualColumns, type BudgetItem, type Category,
 import { cleanDescription, cleanName, DESCRIPTION_MAX, MISC_MONTHS_DEFAULT, MISC_MONTHS_MAX, MONEY_MAX, PAST_ESTIMATES_MAX, slug } from '../budget/validate'
 import { toV7Structure } from './structure'
 import { holdsEstimate } from '../budget/tree'
+import { DRAW_ORDER_MAX, isSeedKey, keepKnownUids, savingsItemUids } from '../budget/balances'
 import { ImportError } from '../import/grid'
 import type { ImportPlan } from '../import/plan'
 
@@ -27,8 +28,13 @@ export function cleanSettings(s: Partial<Settings>): Settings {
     monthBoundary: validBoundary(s.monthBoundary) ? s.monthBoundary : 'weeks',
     annualColumns: validAnnualColumns(s.annualColumns) ? s.annualColumns : 'calendar',
     miscMonths: validMiscMonths(s.miscMonths) ? s.miscMonths : MISC_MONTHS_DEFAULT,
+    trackBalances: s.trackBalances === true,
+    // Which uids are real Savings items is checked where the categories are known (a restore, a sync pull, the screens).
+    drawOrder: validDrawOrder(s.drawOrder) ? [...new Set(s.drawOrder)] : undefined,
   }
 }
+
+const validDrawOrder = (o: unknown): o is string[] => Array.isArray(o) && o.length <= DRAW_ORDER_MAX && o.every(u => typeof u === 'string' && UID_RE.test(u))
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export const isMoney = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= MONEY_MAX
@@ -40,6 +46,7 @@ export function validItem(r: unknown): r is BudgetItem {
   return !!x && Number.isInteger(x.categoryId) && isMoney(x.amount) && typeof x.date === 'string' && DATE_RE.test(x.date)
     && (x.description === undefined || (typeof x.description === 'string' && x.description.length <= DESCRIPTION_MAX))
     && (x.undated === undefined || typeof x.undated === 'boolean')
+    && (x.paidFrom === undefined || (typeof x.paidFrom === 'string' && UID_RE.test(x.paidFrom)))
 }
 
 /** A row's past estimates (v0.8 Estimate history): a short list of dated, positive amounts, each period ending on or after it starts. */
@@ -59,6 +66,11 @@ export function validCategory(r: unknown): r is Category {
     && (x.estimate === undefined || isMoney(x.estimate))
     && (x.frequency === undefined || FREQS.has(x.frequency))
     && (x.estimateHistory === undefined || validPastEstimates(x.estimateHistory))
+    && (x.openingBalance === undefined) === (x.balanceAsOf === undefined)
+    && (x.openingBalance === undefined || (isMoney(x.openingBalance) && x.openingBalance >= 0))
+    && (x.balanceAsOf === undefined || (typeof x.balanceAsOf === 'string' && DATE_RE.test(x.balanceAsOf)))
+    && (x.balanceSetAt === undefined || (x.openingBalance !== undefined && Number.isInteger(x.balanceSetAt) && x.balanceSetAt >= 0))
+    && (x.seedKey === undefined || isSeedKey(x.seedKey))
     && (x.order === undefined || Number.isInteger(x.order))
     && (x.dueDate === undefined || (typeof x.dueDate === 'string' && DATE_RE.test(x.dueDate)))
     && (x.dueWeekday === undefined || (Number.isInteger(x.dueWeekday) && x.dueWeekday >= 0 && x.dueWeekday <= 6))
@@ -359,6 +371,8 @@ export async function addNewItem(o: {
   amount: number
   date: string
   description?: string
+  /** Uid of the Savings item the purchase is paid from (0022). */
+  paidFrom?: string
   /** A purchase this one replaces (Day Edit dialog): deleted in the same transaction. */
   replaceId?: number
 }): Promise<{ movedFrom?: string; charityMoved: number }> {
@@ -366,7 +380,7 @@ export async function addNewItem(o: {
     const old = o.replaceId != null ? await db.budgetItems.get(o.replaceId) : undefined
     if (o.replaceId != null) await db.budgetItems.delete(o.replaceId)
     const r = await createItem(o)
-    await db.budgetItems.add({ categoryId: r.id, amount: o.amount, date: o.date, description: o.description, ...keptFrom(old, o.date, Date.now()) })
+    await db.budgetItems.add({ categoryId: r.id, amount: o.amount, date: o.date, description: o.description, ...(o.paidFrom ? { paidFrom: o.paidFrom } : {}), ...keptFrom(old, o.date, Date.now()) })
     const charityMoved = await settleCharity()
     return { movedFrom: r.movedFrom, charityMoved }
   })
@@ -383,7 +397,7 @@ export interface RowUpdate {
   /** Item Search: the records go to an existing row or to a new item; the row itself (or nothing) moves nothing. */
   item?: { kind: 'existing'; id: number } | { kind: 'new'; name: string; parent: ItemParent; color: string; selected: boolean }
   /** An amount added to the item the records end up on (it adds or subtracts; it never replaces). */
-  amount?: { value: number; date: string }
+  amount?: { value: number; date: string; paidFrom?: string }
 }
 
 /**
@@ -426,7 +440,7 @@ export async function updateRow(o: RowUpdate): Promise<{ moved: number; renamedT
     }
     if (o.amount && o.amount.value !== 0) {
       const now = Date.now()
-      await db.budgetItems.add({ categoryId: targetId, amount: o.amount.value, date: o.amount.date, createdAt: now, updatedAt: now })
+      await db.budgetItems.add({ categoryId: targetId, amount: o.amount.value, date: o.amount.date, ...(o.amount.paidFrom ? { paidFrom: o.amount.paidFrom } : {}), createdAt: now, updatedAt: now })
     }
     charity += await settleCharity()
     return { moved, renamedTo, created, charity, movedFrom }
@@ -440,6 +454,17 @@ export async function updateRow(o: RowUpdate): Promise<{ moved: number; renamedT
 export async function pinItem(id: number): Promise<void> {
   const n = await db.categories.update(id, { pinned: true, selected: true })
   if (!n) throw new RowInUseError('that item no longer exists.')
+}
+
+/**
+ * The Balances dialog's Save (0022 §8): each changed balance replaces its account's starting balance and date, all or nothing.
+ * Written straight to the database, also when the dialog was opened from Budget setup. `setAt` is the moment Save was pressed; it is stored with them as `balanceSetAt`.
+ */
+export async function saveBalances(list: { id: number; balance: number; asOf: string }[], setAt = Date.now()): Promise<void> {
+  if (!Number.isInteger(setAt) || setAt < 0 || list.some(b => !isMoney(b.balance) || b.balance < 0 || !DATE_RE.test(b.asOf))) throw new RowInUseError('the amount or date isn’t valid.')
+  await db.transaction('rw', db.categories, async () => {
+    for (const b of list) if (!(await db.categories.update(b.id, { openingBalance: b.balance, balanceAsOf: b.asOf, balanceSetAt: setAt }))) throw new RowInUseError('it no longer exists.')
+  })
 }
 
 export const settingsRepo = {
@@ -564,12 +589,15 @@ export function checkBackup(data: unknown): Backup {
     return true
   }
   const withUid = <T extends { uid?: string }>(r: T): T => { const { uid, ...rest } = r; return (goodUid(uid) ? { ...rest, uid } : rest) as T }
+  const categories = cats.map(c => withUid({ ...c, name: cleanName(c.name), ...(c.estimateHistory ? { estimateHistory: cleanPastEstimates(c.estimateHistory) } : {}) }))
+  // A Paid from or a draw order that names something other than a Savings item of this backup is dropped (0022 §3).
+  const savings = savingsItemUids(categories)
   return {
     ...b,
     // Descriptions get the same cleaning as names (control and format characters out), as when they are typed or imported.
-    budgetItems: b.budgetItems.map(({ id, uid, categoryId, amount, date, description, undated, createdAt, updatedAt }) => ({ id, ...(goodUid(uid) ? { uid } : {}), categoryId, amount, date, ...(description && cleanDescription(description) ? { description: cleanDescription(description) } : {}), ...(undated ? { undated } : {}), createdAt, updatedAt })),
-    categories: cats.map(c => withUid({ ...c, name: cleanName(c.name), ...(c.estimateHistory ? { estimateHistory: cleanPastEstimates(c.estimateHistory) } : {}) })),
-    settings: b.settings.slice(0, 1).map(s => cleanSettings({ ...s, rewardsEnabled: !!s.rewardsEnabled })),
+    budgetItems: b.budgetItems.map(({ id, uid, categoryId, amount, date, description, undated, paidFrom, createdAt, updatedAt }) => ({ id, ...(goodUid(uid) ? { uid } : {}), categoryId, amount, date, ...(description && cleanDescription(description) ? { description: cleanDescription(description) } : {}), ...(undated ? { undated } : {}), ...(paidFrom && savings.has(paidFrom) ? { paidFrom } : {}), createdAt, updatedAt })),
+    categories,
+    settings: b.settings.slice(0, 1).map(s => { const c = cleanSettings({ ...s, rewardsEnabled: !!s.rewardsEnabled }); return { ...c, drawOrder: keepKnownUids(c.drawOrder, savings) } }),
   }
 }
 

@@ -1,6 +1,7 @@
 import { db, markTx, type BudgetItem, type Category, type Settings, type SyncRecord, type SyncTab } from '../db'
 import { badTreeRows, cleanPastEstimates, cleanSettings, validCategory, validItem } from '../repository'
 import { cleanDescription, cleanName, slug } from '../../budget/validate'
+import { keepKnownUids, savingsItemUids } from '../../budget/balances'
 import { RemoteError, type CellWrite, type StorageAdapter } from './adapter'
 import { aadOf, CHECK_TEXT, decrypt, encrypt } from './crypto'
 import { CHECK_ID, FIRST_DATA_ROW, FORMAT_ID, HEADER, META_PREFIX, parseRow, SALT_ID, SETTINGS_UID, SYNC_FORMAT, TABS, toCells } from './cells'
@@ -35,7 +36,7 @@ interface Push { tab: SyncTab; uid: string; updatedAt: number; deleted: boolean;
 
 // ---------- record content (what the encrypted column holds) ----------
 
-const CAT_KEYS = ['computed', 'order', 'selected', 'rollup', 'removed', 'pinned', 'estimate', 'frequency', 'estimateHistory', 'autopay', 'dueDate', 'dueWeekday', 'dueDay', 'dueDay2'] as const
+const CAT_KEYS = ['computed', 'order', 'selected', 'rollup', 'removed', 'pinned', 'estimate', 'frequency', 'estimateHistory', 'openingBalance', 'balanceAsOf', 'balanceSetAt', 'seedKey', 'autopay', 'dueDate', 'dueWeekday', 'dueDay', 'dueDay2'] as const
 
 function catContent(c: Category, parentUid: string | null) {
   const out: Record<string, unknown> = { name: c.name, color: c.color, parentUid }
@@ -57,7 +58,7 @@ function readCat(data: unknown): { cat: Category; parentUid: string | null } | n
 
 const itemContent = (i: BudgetItem, categoryUid: string) => ({
   categoryUid, amount: i.amount, date: i.date, createdAt: i.createdAt,
-  ...(i.description ? { description: i.description } : {}), ...(i.undated ? { undated: true } : {}),
+  ...(i.description ? { description: i.description } : {}), ...(i.undated ? { undated: true } : {}), ...(i.paidFrom ? { paidFrom: i.paidFrom } : {}),
 })
 
 function readItem(data: unknown): { item: Omit<BudgetItem, 'categoryId'>; categoryUid: string } | null {
@@ -66,7 +67,7 @@ function readItem(data: unknown): { item: Omit<BudgetItem, 'categoryId'>; catego
   const description = typeof x.description === 'string' ? cleanDescription(x.description) : undefined
   if (x.description !== undefined && typeof x.description !== 'string') return null
   const item = { categoryId: 0, amount: x.amount as number, date: x.date as string, createdAt: x.createdAt, updatedAt: 0,
-    ...(description ? { description } : {}), ...(x.undated === true ? { undated: true } : {}) }
+    ...(description ? { description } : {}), ...(x.undated === true ? { undated: true } : {}), ...(x.paidFrom !== undefined ? { paidFrom: x.paidFrom as string } : {}) }
   if (x.undated !== undefined && typeof x.undated !== 'boolean') return null
   if (!validItem(item)) return null
   const { categoryId: _drop, ...rest } = item
@@ -74,13 +75,13 @@ function readItem(data: unknown): { item: Omit<BudgetItem, 'categoryId'>; catego
 }
 
 /** Synced settings: `onboarded` stays per device. */
-const settingsContent = (s: Settings) => ({ rewardsEnabled: s.rewardsEnabled, notificationsEnabled: s.notificationsEnabled, defaultRange: s.defaultRange, weekStart: s.weekStart, monthBoundary: s.monthBoundary, annualColumns: s.annualColumns, miscMonths: s.miscMonths })
+const settingsContent = (s: Settings) => ({ rewardsEnabled: s.rewardsEnabled, notificationsEnabled: s.notificationsEnabled, defaultRange: s.defaultRange, weekStart: s.weekStart, monthBoundary: s.monthBoundary, annualColumns: s.annualColumns, miscMonths: s.miscMonths, trackBalances: s.trackBalances, drawOrder: s.drawOrder })
 
 function readSettings(data: unknown): Partial<Settings> | null {
   const x = data as Record<string, unknown>
   if (!x || typeof x !== 'object' || typeof x.rewardsEnabled !== 'boolean' || typeof x.notificationsEnabled !== 'boolean') return null
-  const { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary, annualColumns, miscMonths } = cleanSettings(x as Partial<Settings>)
-  return { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary, annualColumns, miscMonths }
+  const { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary, annualColumns, miscMonths, trackBalances, drawOrder } = cleanSettings(x as Partial<Settings>)
+  return { rewardsEnabled, notificationsEnabled, defaultRange, weekStart, monthBoundary, annualColumns, miscMonths, trackBalances, drawOrder }
 }
 
 // ---------- sheet setup ----------
@@ -376,6 +377,8 @@ async function mergeLocal(remote: Record<SyncTab, Map<string, Remote>>, now: num
   }
   const catIdOf = (uid: string) => tree.get(uid)?.id
   const catUidOf = new Map([...tree.values()].map(v => [v.id!, v.uid]))
+  // Paid from and the draw order may name only Savings items of the merged tree (0022 §3).
+  const savingsUids = savingsItemUids([...tree.values()].map(v => ({ id: v.id, uid: v.uid, name: v.cat.name, parentId: v.parentUid == null ? null : tree.get(v.parentUid)!.id! })))
 
   // ----- purchases -----
   const itemByUid = new Map(items.filter(i => i.uid).map(i => [i.uid!, i]))
@@ -401,6 +404,7 @@ async function mergeLocal(remote: Record<SyncTab, Map<string, Remote>>, now: num
         if (l) pushLocal()
         continue
       }
+      if (ri.item.paidFrom && !savingsUids.has(ri.item.paidFrom)) delete ri.item.paidFrom
       await db.budgetItems.put({ ...ri.item, categoryId, uid, updatedAt: r!.updatedAt, ...(l ? { id: l.id } : {}) })
       finalState.push({ tab: 'Purchases', uid, updatedAt: r!.updatedAt, deleted: false })
       pulled++
@@ -422,7 +426,7 @@ async function mergeLocal(remote: Record<SyncTab, Map<string, Remote>>, now: num
       if (local) pushes.push({ tab: 'Settings', uid: SETTINGS_UID, updatedAt: localAt!, deleted: false, data: settingsContent(cleanSettings(local)) })
     } else {
       const base = cleanSettings(local ?? {})
-      await db.settings.put({ ...base, ...s, ...(local?.id != null ? { id: local.id } : {}), updatedAt: rs!.updatedAt })
+      await db.settings.put({ ...base, ...s, drawOrder: keepKnownUids(s.drawOrder, savingsUids), ...(local?.id != null ? { id: local.id } : {}), updatedAt: rs!.updatedAt })
       finalState.push({ tab: 'Settings', uid: SETTINGS_UID, updatedAt: rs!.updatedAt, deleted: false })
       pulled++
     }

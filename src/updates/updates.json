@@ -1,6 +1,28 @@
 {
   "releases": [
     {
+      "version": "0.8.14",
+      "changes": [
+        "There is now an Android app, with an optional reminder each evening to add your purchases.",
+        "In the Android app, Google Sync signs in through your phone’s browser.",
+        "The app has a new look and a new wallet icon, light or dark to match your device.",
+        "Balances is turned off for now.",
+        "New pages explain privacy and how to use the app."
+      ]
+    },
+    {
+      "version": "0.8.13",
+      "changes": [
+        "Sync now asks Google for a new sign-in before the old one ends, so it keeps working past an hour.",
+        "If Google needs you to sign in again, a “Sync is paused” message appears with a Resume sync button.",
+        "A sync that gets no answer from Google now stops after 20 seconds, so saving is not held up.",
+        "Sync now runs again as soon as your device is back online.",
+        "A “A new version is ready” message appears with a Reload button. The app never reloads on its own.",
+        "If your browser clears the app’s data, a message tells you what happened and how to get your budget back.",
+        "The first setup question now reminds you how to get your budget back if your browser cleared its data."
+      ]
+    },
+    {
       "version": "0.8.12",
       "changes": [
         "The ? button now opens Help. It has steps for using the app, steps for Sync and a list of what’s new.",

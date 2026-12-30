@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { isPreselected } from './preselected'
 import { cleanName } from '../budget/validate'
+import { seedKeyForName } from '../budget/balances'
 import { toV7Structure } from './structure'
 
 /** Recurrence of an estimate. Bi-monthly means twice a month. Quarter/annual: bill groups only (0007 §3). */
@@ -24,6 +25,8 @@ export interface BudgetItem {
   description?: string
   /** Imported without a date in the file, so placed on the first day of its week or month (0013 §5). Not indexed. */
   undated?: boolean
+  /** Uid of the Savings item this Expenses purchase was paid from; missing means Income (0022 §3). */
+  paidFrom?: string
   /** When it was added; the Day table shows this time and sorts by it (imports use the sheet's Time, 0013 Q10). */
   createdAt: number
   updatedAt: number
@@ -72,6 +75,17 @@ export interface Category {
    */
   estimateHistory?: PastEstimate[]
   autopay?: boolean
+  /** Savings or debt item: the amount held or owed on `balanceAsOf` (0022 §3). Both are set together or not at all. */
+  openingBalance?: number
+  /** Local date, YYYY-MM-DD, of `openingBalance`. */
+  balanceAsOf?: string
+  /**
+   * When `openingBalance` was saved (ms since epoch): the moment the person pressed Save in the Balances dialog. Written only with the two fields above, and
+   * never without them. A record dated on `balanceAsOf` counts toward the balance when it was made after this; without it, the records on that date are in the balance (0022 §4).
+   */
+  balanceSetAt?: number
+  /** Fixed key of a seed Savings item (`SAVINGS_SEEDS`), kept when the item is renamed; the retirement, HSA and FSA accounts are recognized by it (0022 §2). */
+  seedKey?: string
   /**
    * Schedule (0008 §3.2). Which fields apply depends on `frequency`; changing the
    * frequency clears the ones that no longer fit (`scheduleClears` in tree.ts).
@@ -109,6 +123,10 @@ export interface Settings {
   annualColumns?: AnnualColumns
   /** An Incidentals item bought in this many of the Annual table's 12 months or fewer is counted in Misc; 0 to 12 (0014 M4). */
   miscMonths?: number
+  /** Balances (0022): off by default; turns on Paid from, the Left Over rows and the Balances dialog. */
+  trackBalances?: boolean
+  /** Uids of the Savings items the automatic draw may use, in order (0022 §2). Missing means the defaults. */
+  drawOrder?: string[]
 }
 
 export type MonthBoundary = 'weeks' | 'calendar'
@@ -264,6 +282,19 @@ class SimpleBudgetDB extends Dexie {
       const order = all.filter(c => c.parentId === inc.id).reduce((m, c) => Math.max(m, (c.order ?? -1) + 1), 0)
       await cats.add({ name: 'Miscellaneous', color: 'even-lighter-orange', parentId: inc.id!, order, selected: true, uid: newUid(), updatedAt: now })
     })
+    // v11: Balances (0022 §3). Existing Savings items with a seed item's name get its seed key, so the retirement,
+    // HSA and FSA accounts are recognized even after a rename later. The other new fields start empty.
+    this.version(11).stores({}).upgrade(async tx => {
+      const cats = tx.table<Category, number>('categories')
+      const all = await cats.toArray()
+      const savings = all.find(c => c.parentId === null && c.name === 'Savings')
+      if (!savings) return
+      const now = Date.now()
+      for (const c of all) {
+        const key = c.parentId === savings.id && !all.some(k => k.parentId === c.id) ? seedKeyForName(c.name) : undefined
+        if (key) await cats.update(c.id!, { seedKey: key, updatedAt: now })
+      }
+    })
 
     // Stamp every local write so sync can merge it (last-write-wins by updatedAt).
     const stamp = (table: Table<{ uid?: string; updatedAt?: number }, number>, withUid: boolean) => {
@@ -291,12 +322,13 @@ export const db = new SimpleBudgetDB()
 /**
  * Database lifecycle problems the UI must explain (security-v0.2 8.4):
  * 'blocked' — an upgrade is waiting for another open tab to close;
- * 'versionchange' — another tab upgraded the database, so this tab must reload.
+ * 'versionchange' — another tab upgraded the database, so this tab must reload;
+ * 'deleted' — the database was deleted while open (the browser or the person cleared site data).
  */
 export const dbEvents = new EventTarget()
 db.on('blocked', () => { dbEvents.dispatchEvent(new Event('blocked')) })
-db.on('versionchange', () => {
+db.on('versionchange', ev => {
   db.close()
-  dbEvents.dispatchEvent(new Event('versionchange'))
+  dbEvents.dispatchEvent(new Event(ev.newVersion === null ? 'deleted' : 'versionchange'))
   return false
 })

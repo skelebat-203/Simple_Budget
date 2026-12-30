@@ -4,7 +4,7 @@
 //   npm run test:all                     every suite
 import { spawnSync } from 'node:child_process'
 
-const SUITE_ORDER = ['import', 'sync', 'dialogs']
+const SUITE_ORDER = ['budget', 'import', 'sync', 'dialogs']
 const BUILD_TAIL_LINES = 30
 
 /** A changed file runs every suite of every rule it matches. */
@@ -12,7 +12,8 @@ const RULES = [
   { test: /^(src\/import\/|src\/components\/import\/|tests\/import\/|docs\/test_sheets\/)/, suites: ['import'] },
   { test: /^(src\/storage\/sync\/|src\/components\/(Sync|WizardSync|syncForms|syncActions|useSyncState)|tests\/sync\/)/, suites: ['sync'] },
   { test: /^src\/(storage|budget)\//, suites: ['import', 'sync'] },
-  { test: /^(src\/(components|screens|styles|rewards|updates)\/|src\/(App|main)\.tsx|tests\/dialogs\/|index\.html|vite\.config)/, suites: ['dialogs'] },
+  { test: /^(src\/budget\/|tests\/budget\/)/, suites: ['budget'] },
+  { test: /^(src\/(components|screens|styles|rewards|updates)\/|src\/(App|main)\.tsx|src\/pwa\.ts|tests\/dialogs\/|index\.html|vite\.config)/, suites: ['dialogs'] },
 ]
 /** Files no suite covers. Anything else that no rule matches runs every suite. */
 const IGNORED = /^(docs\/(?!test_sheets\/)|\.claude\/|RESUME-HERE\.md|package\.json$|.*\.md$|tests\/(changed\.mjs|README\.md)$)/

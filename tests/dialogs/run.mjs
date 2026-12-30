@@ -23,6 +23,8 @@ const SETTLE_MS = 150
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
 /** CHROME_PATH, else the project's tools folder (a worktree finds the main checkout's, two levels up). */
+/** Follows src/features.ts, so the Balances checks come back with the feature. */
+const BALANCES_ENABLED = /BALANCES_ENABLED: boolean = true/.test(readFileSync(resolve(root, 'src/features.ts'), 'utf8'))
 const chrome = [process.env.CHROME_PATH, resolve(root, SHELL_PATH), resolve(root, '../..', SHELL_PATH)].find(p => p && existsSync(p))
 if (!chrome) { console.error(`No browser: set CHROME_PATH or install chrome-headless-shell at ${SHELL_PATH}`); process.exit(2) }
 
@@ -62,6 +64,24 @@ const firstLaunch = async () => {
       const tx = open.result.transaction('settings', 'readwrite'); const store = tx.objectStore('settings')
       const all = store.getAll()
       all.onsuccess = () => { for (const s of all.result) store.put({ ...s, onboarded: false }) }
+      tx.oncomplete = () => { open.result.close(); res() }
+      tx.onerror = () => rej(tx.error)
+    }
+  }))
+  await page.reload({ waitUntil: 'networkidle0' }); await settle()
+}
+
+/** Turn Track balances on and give Emergency a balance, straight in the stored data (the screens for them are Balances, 0022 §7 and §8), then reload. */
+const trackBalancesOn = async () => {
+  await page.evaluate(() => new Promise((res, rej) => {
+    const open = indexedDB.open('simple-budget')
+    open.onerror = () => rej(open.error)
+    open.onsuccess = () => {
+      const tx = open.result.transaction(['settings', 'categories'], 'readwrite')
+      const settings = tx.objectStore('settings').getAll()
+      settings.onsuccess = () => { for (const s of settings.result) tx.objectStore('settings').put({ ...s, trackBalances: true, updatedAt: Date.now() }) }
+      const cats = tx.objectStore('categories').getAll()
+      cats.onsuccess = () => { for (const c of cats.result) if (c.name === 'Emergency') tx.objectStore('categories').put({ ...c, openingBalance: 1200, balanceAsOf: '2020-01-01', updatedAt: Date.now() }) }
       tx.oncomplete = () => { open.result.close(); res() }
       tx.onerror = () => rej(tx.error)
     }
@@ -256,6 +276,10 @@ try {
   await firstLaunch()
   check('wizard: step 1 is the sync choice', await page.evaluate(() => !!document.getElementById('sync_mode-local')?.matches(':checked')))
   check('wizard: no pay frequency step', await page.evaluate(() => !document.querySelector('[name=pay_frequency]')))
+  check('wizard: tells a returning person how to get their budget back', await page.evaluate(() => {
+    const p = document.getElementById('sync_mode-returning')
+    return !!p && /Used Simple Budget before\?/.test(p.textContent ?? '') && (document.querySelector('#onboarding [role="radiogroup"]')?.getAttribute('aria-describedby') ?? '').includes('sync_mode-returning')
+  }))
   check('wizard: Step 1 of 2 (Local only)', (await stepText()) === 'Step 1 of 2', await stepText())
   await page.click('label:has(#sync_mode-google)'); await settle()
   check('wizard: Sync with Google shows tabs', await page.evaluate(() => document.querySelectorAll('#onboarding [role=tab]').length === 2 && !!document.querySelector('#onboarding [role=tabpanel]')))
@@ -824,6 +848,305 @@ try {
   const petRow = await page.evaluate(() => [...document.querySelectorAll('#tabpanel-add .day-table tbody tr')].find(r => r.querySelector('th')?.textContent.trim() === 'Pet care')?.className ?? '')
   check('Add purchase: a new row under a category is a subcategory', /depth-1/.test(petRow), `${await said()} | ${petRow}`)
 
+  // Paid from (0022 §5): with Track balances on, an Expenses purchase can come from a savings account that has a balance.
+  check('Paid from: not shown while Track balances is off', await page.evaluate(() => ![...document.querySelectorAll('.toggle-name')].some(t => t.textContent === 'Paid from')))
+  // Left Over and the Balances button belong to Track balances (0022 §6): with it off, Month and Annual have neither.
+  await clickId('tab-budget')
+  for (const r of ['Month', 'Annual']) {
+    await range(r)
+    check(`Left Over: no row and no Balances button in the ${r} table while Track balances is off`, await page.evaluate(() => !document.querySelector('#tabpanel-budget tr.left-over') && !document.getElementById('balances-button')))
+  }
+  if (BALANCES_ENABLED) {
+  await range('Week'); await clickId('tab-add')
+  await trackBalancesOn()
+  await clickId('tab-add')
+  await page.click('#item'); await page.keyboard.type('Groceries'); await settle()
+  const paidName = () => page.evaluate(() => [...document.querySelectorAll('#tabpanel-add .toggle-name')].some(t => t.textContent === 'Paid from'))
+  check('Paid from: shown for an Expenses item, with Income chosen and no Account list', await paidName() && await page.evaluate(() => document.querySelector('#tabpanel-add .toggle input[value=income]')?.checked === true) && !(await page.evaluate(() => !!document.getElementById('account'))))
+  await page.evaluate(() => document.querySelector('#tabpanel-add .toggle input[value=savings]')?.click()); await settle()
+  const accountOptions = () => page.evaluate(() => [...document.querySelectorAll('#account option')].map(o => `${o.textContent.trim()}${o.disabled ? ' (disabled)' : ''}`))
+  const accounts = await accountOptions()
+  const have = /\(([\d,.]+)\)/.exec(accounts.find(a => a.startsWith('Emergency')) ?? '')?.[1] ?? ''
+  const money = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  check('Paid from: Savings account shows the Account list; an account with no balance is disabled; HSA is not offered here',
+    !!have && accounts.includes('Brokerage (Not set) (disabled)') && !accounts.some(a => a.startsWith('HSA')), accounts.join(' | '))
+  const selectAllIn = async sel => { await page.click(sel); await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control') }
+  const tooMuch = money(Number(have.replace(/,/g, '')) + 1)
+  await page.click('#amount'); await page.keyboard.type(tooMuch.replace(/,/g, ''))
+  await saveForm(); await settle()
+  const accountError = () => page.evaluate(() => document.getElementById('account-error_msg')?.textContent ?? '')
+  check('Paid from: more than the account has is refused with a message that names the account', (await accountError()) === `Error: Emergency has ${have}. This purchase is ${tooMuch}. Choose Income or another account.`, await accountError())
+  await selectAllIn('#amount'); await page.keyboard.type('100')
+  await saveForm(); await sleep(500)
+  check('Paid from: a purchase within the balance saves', /Saved Groceries: 100\.00/.test(await said()), await said())
+  await page.click('#item'); await page.keyboard.type('Groceries'); await settle()
+  await page.evaluate(() => document.querySelector('#tabpanel-add .toggle input[value=savings]')?.click()); await settle()
+  const after = money(Number(have.replace(/,/g, '')) - 100)
+  check('Paid from: the account balance now shows the purchase drawn from it', (await accountOptions()).includes(`Emergency (${after})`), `${after} | ${(await accountOptions()).join(' | ')}`)
+  await page.evaluate(() => document.querySelector('#tabpanel-add .toggle input[value=income]')?.click()); await settle()
+  await selectAllIn('#item'); await page.keyboard.type('Pay'); await settle()
+  check('Paid from: not shown for an Income item', !(await paidName()))
+  await selectAllIn('#item'); await page.keyboard.press('Backspace'); await settle()
+
+  // Draw record (0022 §4): the Groceries purchase paid from Emergency is a record on Emergency, in the Day table, with no Update button.
+  const drawRows = () => page.evaluate(() => [...document.querySelectorAll('#tabpanel-add .day-table tr.purchase.draw')].map(r => ({
+    name: r.querySelector('th .name-line')?.textContent ?? '', note: r.querySelector('.row-description')?.textContent ?? '',
+    amount: r.querySelector('td.num')?.textContent ?? '', negative: !!r.querySelector('td.num.neg'), button: !!r.querySelector('button') })))
+  const allDraws = await drawRows()
+  // The automatic draw is dated the last day of the month, which can be today; it is a record too, with no time and no Update button.
+  const draws = allDraws.filter(d => d.note === 'Paid: Groceries')
+  check('Draw record: the Day table lists "Drawn from Emergency" with "Paid: Groceries" and the amount as a return', draws.length === 1 && /^Drawn from Emergency, /.test(draws[0].name) && draws[0].amount === '(-100.00)' && draws[0].negative, JSON.stringify(allDraws))
+  check('Draw record: it has no Update button, and the purchase it comes from keeps its own', allDraws.every(d => !d.button) && await page.evaluate(() => [...document.querySelectorAll('#tabpanel-add .day-table tr.purchase:not(.draw)')].some(r => /Groceries|100\.00/.test(r.textContent) && !!r.querySelector('button'))))
+  const dayRow = name => page.evaluate(n => [...document.querySelectorAll('#tabpanel-add .day-table tbody tr:not(.purchase)')].find(r => r.querySelector('th')?.textContent.trim() === n)?.querySelector('td.num')?.textContent ?? null, name)
+  const drawn = allDraws.reduce((a, d) => a + Number(d.amount.replace(/[^\d.]/g, '')), 0)
+  check('Draw record: the Savings row in the Day table is lowered by the draws', (await dayRow('Emergency')) === `(-${drawn.toFixed(2)})` && (await dayRow('Savings')) === `(-${drawn.toFixed(2)})`, `${drawn} | ${await dayRow('Emergency')} | ${await dayRow('Savings')}`)
+
+  // Left Over (0022 §6): Net Income − Savings − Expenses, in the Month table's Total and in each Annual month.
+  const grid = '#tabpanel-budget .budget-table:not(.misc-table)'
+  /** A table row's values by its row name: every number cell (Month: weeks then Total; Annual: months then Total) as text. */
+  const rowValues = name => page.evaluate((g, n) => {
+    const r = [...document.querySelectorAll(`${g} tbody tr`)].find(x => x.querySelector('th')?.textContent.replace(/[▾▴]/g, '').trim() === n)
+    return r ? [...r.querySelectorAll('td.num')].map(c => c.textContent.trim()) : null
+  }, grid, name)
+  const asNumber = t => (t === '' ? 0 : (/^\(-/.test(t) ? -1 : 1) * Number(t.replace(/[^\d.]/g, '')))
+  const asText = n => { const r = Math.round(n * 100) / 100; return r < 0 ? `(-${Math.abs(r).toFixed(2)})` : r.toFixed(2) }
+  await clickId('tab-budget'); await range('Month')
+  const monthParts = async () => { const [net, sav, exp, left] = await Promise.all(['Net Income', 'Savings', 'Expenses', 'Left Over'].map(rowValues)); return { net, sav, exp, left } }
+  const month = await monthParts()
+  const total = a => a?.at(-1) ?? ''
+  check('Left Over, Month: a bottom row with its value in Total and the week columns empty', !!month.left && month.left.slice(0, -1).every(t => t === '') && /^\(?-?[\d,]+\.\d\d\)?$/.test(total(month.left)), JSON.stringify(month))
+  check('Left Over, Month: the Total is Net Income − Savings − Expenses', !!month.left && !!month.sav && !!month.exp && total(month.left) === asText(asNumber(total(month.net ?? [])) - asNumber(total(month.sav ?? [])) - asNumber(total(month.exp ?? []))), JSON.stringify(month))
+  check('Left Over: bold, with Left Over as its name, last in the table, with no Update button', await page.evaluate(g => { const rows = [...document.querySelectorAll(`${g} tbody tr`)]; const r = rows.at(-1); return r?.classList.contains('left-over') && getComputedStyle(r.querySelector('td.num')).fontWeight === '700' && r.querySelector('th')?.textContent === 'Left Over' && !r.querySelector('button') }, grid))
+  check('Balances button: in the Month table heading, with Show estimates', await page.evaluate(() => { const h = document.querySelector('#tabpanel-budget .table-heading'); return !!h?.querySelector('#balances-button') && !!h.querySelector('.check') && h.querySelector('#balances-button').textContent === 'Balances' }))
+  await range('Annual')
+  const annual = async () => { const [net, sav, exp, left] = await Promise.all(['Net Income', 'Savings', 'Expenses', 'Left Over'].map(rowValues)); return { net, sav, exp, left } }
+  const annualNow = await annual()
+  const cells = annualNow.left ?? []
+  const filled = cells.slice(0, -1).filter(t => t !== '')
+  check('Left Over, Annual: one cell per month and a Total; a month with no records is empty', cells.length === 13 && filled.length >= 1 && filled.length < 12, JSON.stringify(cells))
+  check('Left Over, Annual: the Total adds the months', asText(filled.reduce((a, t) => a + asNumber(t), 0)) === total(cells), JSON.stringify(cells))
+  const sameMonths = cells.slice(0, -1).every((t, i) => t === '' || t === asText(asNumber((annualNow.net ?? [])[i] ?? '') - asNumber((annualNow.sav ?? [])[i] ?? '') - asNumber((annualNow.exp ?? [])[i] ?? '')))
+  check('Left Over, Annual: each month is Net Income − Savings − Expenses', !!sameMonths && !!annualNow.sav && !!annualNow.exp, JSON.stringify(annualNow))
+  await range('Month')
+
+  // The Balances dialog (0022 §8): from the Balances button, in the Month and Annual headings. One input in each row, no "As of", Cancel and Save.
+  await clickId('balances-button')
+  await standard('Balances', 'balances', 'balances-button')
+  await clickId('balances-button')
+  const balanceRows = key => page.evaluate(k => [...document.querySelectorAll(`#balances table[aria-labelledby="balances-${k}-heading"] tbody tr`)].map(r => { const i = r.querySelector('input'); return `${r.querySelector('th')?.textContent.trim()}=${i?.value || i?.placeholder}` }), key)
+  const typeIn = async (label, text) => {
+    const id = await page.evaluate(l => document.querySelector(`#balances input[aria-label="${l}"]`)?.id ?? '', label)
+    await selectAllIn(`[id="${id}"]`); await (text === '' ? page.keyboard.press('Backspace') : page.keyboard.type(text))
+  }
+  const saveBalances = async () => { await page.evaluate(() => document.querySelector('#balances button[type=submit]')?.click()); await sleep(500) }
+  const storedRow = name => page.evaluate(n => new Promise((res, rej) => {
+    const o = indexedDB.open('simple-budget')
+    o.onerror = () => rej(o.error)
+    o.onsuccess = () => { const q = o.result.transaction('categories').objectStore('categories').getAll(); q.onsuccess = () => { const c = q.result.find(x => x.name === n); o.result.close(); res(c ? { balance: c.openingBalance, asOf: c.balanceAsOf, at: c.balanceSetAt, changed: c.updatedAt } : null) }; q.onerror = () => rej(q.error) }
+  }), name)
+  const localToday = new Date().toLocaleDateString('en-CA')
+  const savingsNow = await balanceRows('savings')
+  const debtsNow = await balanceRows('debts')
+  check('Balances: Savings then Debts, each row with an amount or "Not set"', await page.evaluate(() => [...document.querySelectorAll('#balances h3')].map(h => h.textContent).join() === 'Savings,Debts') && /^Emergency=[\d,]+\.\d\d$/m.test(savingsNow.join('\n')) && savingsNow.includes('Brokerage=Not set') && debtsNow.includes('Mortgage=Not set'), `${savingsNow.join(' | ')} || ${debtsNow.join(' | ')}`)
+  check('Balances: an input in each row with its own name, tied to the row name; no Update buttons and no "As of"', await page.evaluate(() => {
+    const inputs = [...document.querySelectorAll('#balances tbody input')]; const names = inputs.map(i => i.getAttribute('aria-label'))
+    return inputs.length > 4 && new Set(names).size === names.length && names.includes('Emergency balance') && names.includes('Mortgage amount owed')
+      && inputs.every(i => !!document.getElementById(i.getAttribute('aria-describedby').split(' ')[0])) && !document.querySelector('#balances tbody button') && !document.querySelector('#balances input[type=date]') && !/As of/.test(document.getElementById('balances').textContent)
+  }))
+  check('Balances: the footer has Cancel and Save only', await page.evaluate(() => [...document.querySelectorAll('#balances .dialog-actions button')].map(b => b.textContent.trim()).join() === 'Cancel,Save'))
+  check('Balances: the help text says the date saved is today', (await page.evaluate(() => document.getElementById('balances-help')?.textContent ?? '')) === 'Type the amount you have today in each account, and the amount you owe on each debt. Today’s date is saved with it. Records you add after today change it. Come back and type a new amount when your statement shows a different one.')
+  await typeIn('Emergency balance', '')
+  await saveBalances()
+  const emptyError = await page.evaluate(() => { const i = document.querySelector('#balances input[aria-label="Emergency balance"]'); return { text: document.getElementById(`${i.id}-error_msg`)?.textContent, invalid: i.getAttribute('aria-invalid'), open: !!document.getElementById('balances'), banner: !!document.querySelector('#balances .banner h2'), focus: document.activeElement === i } })
+  check('Balances: emptying a set amount shows an Error: message under it and in the summary, keeps the dialog open and focuses it', emptyError.text === 'Error: Emergency balance cannot be empty' && emptyError.invalid === 'true' && emptyError.open && emptyError.banner && emptyError.focus, JSON.stringify(emptyError))
+  await typeIn('Emergency balance', 'abc')
+  await saveBalances()
+  check('Balances: a wrong amount shows an Invalid: message', await page.evaluate(() => [...document.querySelectorAll('#balances .error')].some(e => /^Invalid: Emergency balance use number format/.test(e.textContent))))
+  const balanceBefore = await storedRow('Emergency')
+  check('Balances: nothing was stored while an amount was wrong', balanceBefore?.balance === 1200 && balanceBefore?.asOf === '2020-01-01', JSON.stringify(balanceBefore))
+  await typeIn('Mortgage amount owed', '1')
+  await page.evaluate(() => [...document.querySelectorAll('#balances .dialog-actions button')].find(b => b.textContent.trim() === 'Cancel')?.click()); await settle()
+  check('Balances: Cancel closes it, drops what was typed and returns focus to the Balances button', !(await openIds()).includes('balances') && (await activeId()) === 'balances-button' && (await storedRow('Mortgage'))?.balance === undefined, `${await activeId()} | ${JSON.stringify(await storedRow('Mortgage'))}`)
+  await clickId('balances-button')
+  check('Balances: reopened, the typed amounts are gone', (await balanceRows('debts')).includes('Mortgage=Not set') && (await balanceRows('savings')).join() === savingsNow.join(), (await balanceRows('debts')).join())
+  await typeIn('Emergency balance', '5,000'); await typeIn('Mortgage amount owed', '182400')
+  const pressed = Date.now()
+  await saveBalances()
+  const savedEmergency = await storedRow('Emergency'), savedMortgage = await storedRow('Mortgage')
+  check('Balances: Save stores both changed amounts at once, dated today and with the time of Save, closes, says so and returns focus', !(await openIds()).includes('balances') && savedEmergency?.balance === 5000 && savedEmergency?.asOf === localToday && savedMortgage?.balance === 182400 && savedMortgage?.asOf === localToday && (await said()) === 'Saved 2 balances.' && (await activeId()) === 'balances-button' && savedEmergency?.at >= pressed - 1000 && savedEmergency.at <= Date.now() + 1000 && savedMortgage?.at === savedEmergency.at, `${JSON.stringify([savedEmergency, savedMortgage])} | ${await said()} | ${await activeId()}`)
+  await clickId('balances-button')
+  check('Balances: the tables show the saved amounts', (await balanceRows('savings')).includes('Emergency=5,000.00') && (await balanceRows('debts')).includes('Mortgage=182,400.00'), `${(await balanceRows('savings')).join(' | ')} || ${(await balanceRows('debts')).join(' | ')}`)
+  check('Balances: an input left alone is not written (Brokerage stays unset)', (await storedRow('Brokerage'))?.balance === undefined)
+  await typeIn('Emergency balance', '5000.00')
+  await saveBalances()
+  check('Balances: typing the amount already shown writes nothing', (await storedRow('Emergency'))?.changed === savedEmergency?.changed && (await said()) === 'No balances were changed.', `${JSON.stringify(await storedRow('Emergency'))} | ${await said()}`)
+  const afterSave = await monthParts()
+  check('Left Over, Month: still Net Income − Savings − Expenses after a balance changed', !!afterSave.sav && !!afterSave.exp && total(afterSave.left ?? []) === asText(asNumber(total(afterSave.net ?? [])) - asNumber(total(afterSave.sav ?? [])) - asNumber(total(afterSave.exp ?? []))), JSON.stringify(afterSave))
+  await range('Annual')
+  check('Balances button: also in the Annual table heading', await page.evaluate(() => !!document.querySelector('#tabpanel-budget .table-heading #balances-button')))
+  await range('Week')
+  check('Balances button: not in the Week table heading', !(await page.$('#balances-button')))
+
+  // A draw lowers the savings value everywhere (human feedback 2026-12-05): Paid from list, Balances dialog, and the Savings and Emergency rows of every table.
+  const addGroceries = async (amount, fromEmergency) => {
+    await clickId('tab-add'); await page.click('#item'); await page.keyboard.type('Groceries'); await settle()
+    await page.click('#amount'); await page.keyboard.type(String(amount))
+    if (fromEmergency) { await page.evaluate(() => document.querySelector('#tabpanel-add .toggle input[value=savings]')?.click()); await settle() }
+    await saveForm(); await sleep(500)
+  }
+  const emergencyIn = async () => (await rowValues('Emergency')) ?? []
+  const snapshot = async () => {
+    await clickId('tab-add'); await page.click('#item'); await page.keyboard.type('Groceries'); await settle()
+    await page.evaluate(() => document.querySelector('#tabpanel-add .toggle input[value=savings]')?.click()); await settle()
+    const listed = (await accountOptions()).find(a => a.startsWith('Emergency')) ?? ''
+    await page.evaluate(() => document.querySelector('#tabpanel-add .toggle input[value=income]')?.click()); await settle()
+    await selectAllIn('#item'); await page.keyboard.press('Backspace'); await settle()
+    await clickId('tab-budget'); await range('Month'); await clickId('balances-button')
+    const dialog = asNumber(((await balanceRows('savings')).find(r => r.startsWith('Emergency=')) ?? '').split('=')[1] ?? '')
+    await press('Escape')
+    const m = await monthParts(); const mEm = await emergencyIn()
+    await range('Week'); const wSav = (await rowValues('Savings')) ?? [], wEm = await emergencyIn()
+    await range('Annual'); const aSav = (await rowValues('Savings')) ?? [], aEm = await emergencyIn(); const aLeft = (await rowValues('Left Over')) ?? []
+    await range('Day'); const dSav = (await rowValues('Savings')) ?? [], dEm = await emergencyIn()
+    await range('Month')
+    const col = new Date().getMonth()
+    return {
+      list: asNumber(/\(([\d,.]+)\)/.exec(listed)?.[1] ?? ''), dialog,
+      day: [asNumber(dSav[0] ?? ''), asNumber(dEm[0] ?? '')], week: [asNumber(total(wSav)), asNumber(total(wEm))], month: [asNumber(total(m.sav ?? [])), asNumber(total(mEm))],
+      annual: [asNumber(aSav[col] ?? ''), asNumber(aEm[col] ?? '')], left: [total(m.left ?? []), aLeft[col] ?? ''],
+    }
+  }
+  const delta = (a, b) => ({ list: Math.round((b.list - a.list) * 100) / 100, dialog: Math.round((b.dialog - a.dialog) * 100) / 100,
+    tables: ['day', 'week', 'month', 'annual'].map(k => b[k].map((v, i) => Math.round((v - a[k][i]) * 100) / 100).join('/')).join(' ') })
+  const s0 = await snapshot()
+  await addGroceries(40, true)
+  const s1 = await snapshot()
+  const d1 = delta(s0, s1)
+  check('Draw: a purchase paid from Emergency lowers its balance in Paid from and in the Balances dialog', d1.list === -40 && d1.dialog === -40, JSON.stringify(d1))
+  check('Draw: it lowers the Savings and Emergency rows in the Day, Week, Month and Annual tables', d1.tables === '-40/-40 -40/-40 -40/-40 -40/-40', JSON.stringify(d1))
+  check('Draw: Left Over does not change when the purchase is paid from savings', s0.left.join() === s1.left.join(), `${s0.left} | ${s1.left}`)
+  // More spending than income (nothing else paid from savings): the automatic draw takes it from Emergency, dated today while the month runs.
+  await addGroceries(500, false)
+  const s2 = await snapshot()
+  const d2 = delta(s1, s2)
+  check('Draw, automatic: spending more than income lowers Emergency in Paid from and in the Balances dialog', d2.list === -500 && d2.dialog === -500, JSON.stringify(d2))
+  check('Draw, automatic: it lowers the Savings and Emergency rows in the Day, Week, Month and Annual tables (the draw is dated today, not the month’s last day)', d2.tables === '-500/-500 -500/-500 -500/-500 -500/-500', JSON.stringify(d2))
+  check('Draw, automatic: Left Over still works out (the shortfall is covered, so it does not fall)', s1.left.join() === s2.left.join(), `${s1.left} | ${s2.left}`)
+  await range('Day')
+  const autoRow = await page.evaluate(g => { const r = [...document.querySelectorAll(`${g} tr.purchase.draw`)].find(x => /Spent more than income/.test(x.textContent)); return r ? { name: r.querySelector('th .name-line')?.textContent, amount: r.querySelector('td.num')?.textContent, button: !!r.querySelector('button') } : null }, grid)
+  check('Draw, automatic: the Day table lists it, with no time and no Update button', autoRow?.name === 'Drawn from Emergency' && autoRow.amount === '(-500.00)' && !autoRow.button, JSON.stringify(autoRow))
+  await range('Month')
+  // The period balanceBefore and after: each table keeps matching its own rows.
+  const step = async label => { await page.evaluate(l => document.querySelector(`#tabpanel-budget nav[aria-label="Date range"] button[aria-label="${l}"]`)?.click(), label); await settle() }
+  await step('Previous month')
+  const prev = await monthParts()
+  check('Previous month: Left Over is Net Income − Savings − Expenses of its own rows', !prev.left || total(prev.left) === asText(asNumber(total(prev.net ?? [])) - asNumber(total(prev.sav ?? [])) - asNumber(total(prev.exp ?? []))), JSON.stringify(prev))
+  await step('Next month'); await step('Next month')
+  const nextMonth = await monthParts()
+  check('Next month: no records and no draw, so Left Over is empty', !nextMonth.sav && (!nextMonth.left || total(nextMonth.left) === ''), JSON.stringify(nextMonth))
+  await step('Previous month')
+
+  // Renaming the account the same day changes nothing: only Save in the Balances dialog sets the time the balance was saved.
+  const renameStored = async (from, to) => {
+    await page.evaluate((f, t) => new Promise((res, rej) => {
+      const o = indexedDB.open('simple-budget')
+      o.onerror = () => rej(o.error)
+      o.onsuccess = () => { const tx = o.result.transaction('categories', 'readwrite'); const q = tx.objectStore('categories').getAll(); q.onsuccess = () => { for (const c of q.result) if (c.name === f) tx.objectStore('categories').put({ ...c, name: t, updatedAt: Date.now() }) }; tx.oncomplete = () => { o.result.close(); res() }; tx.onerror = () => rej(tx.error) }
+    }), from, to)
+    await page.reload({ waitUntil: 'networkidle0' }); await settle()
+  }
+  const dialogAmount = async name => { await clickId('tab-budget'); await range('Month'); await clickId('balances-button'); const v = ((await balanceRows('savings')).find(r => r.startsWith(`${name}=`)) ?? '').split('=')[1] ?? ''; await press('Escape'); return v }
+  const nameBefore = await dialogAmount('Emergency'), monthBefore = await monthParts()
+  await renameStored('Emergency', 'Emergency Reserve')
+  const nameAfter = await dialogAmount('Emergency Reserve'), monthAfter = await monthParts()
+  await renameStored('Emergency Reserve', 'Emergency')
+  check('Balances: renaming the account the same day does not change its balance, Savings or Left Over', nameBefore !== '' && nameBefore === nameAfter && total(monthBefore.sav ?? []) === total(monthAfter.sav ?? []) && total(monthBefore.left ?? []) === total(monthAfter.left ?? []), `${nameBefore} | ${nameAfter} | ${JSON.stringify([monthBefore.sav, monthAfter.sav, monthBefore.left, monthAfter.left])}`)
+  await clickId('tab-budget'); await range('Month')
+
+  // Paid from in the Week and Month Update window (human feedback 2026-12-05): for the purchase its Amount adds.
+  await range('Week')
+  const updateWin = async row => { await clickId(await updateBtn('#tabpanel-budget', row)); return (await openIds()).at(-1) }
+  const winHas = () => page.evaluate(() => [...document.querySelectorAll('#budget-update .toggle-name')].some(t => t.textContent === 'Paid from'))
+  check('Update window: Paid from is shown for an Expenses item', (await updateWin('Groceries')) === 'budget-update' && await winHas())
+  check('Update window: it starts on Income, with no Account list', await page.evaluate(() => document.querySelector('#budget-update .toggle input[value=income]')?.checked === true && !document.getElementById('budget-update-account')))
+  await page.evaluate(() => document.querySelector('#budget-update .toggle input[value=savings]')?.click()); await settle()
+  check('Update window: Savings account lists the accounts with their balances, "Not set" ones disabled', await page.evaluate(() => { const o = [...document.querySelectorAll('#budget-update-account option')].map(x => `${x.textContent.trim()}${x.disabled ? ' (disabled)' : ''}`); return o.some(x => /^Emergency \([\d,]+\.\d\d\)$/.test(x)) && o.includes('Brokerage (Not set) (disabled)') && !o.some(x => x.startsWith('HSA')) }))
+  await page.evaluate(() => document.querySelector('#budget-update button[type=submit]')?.click()); await settle()
+  check('Update window: with no Amount typed, Paid from is not checked and the window closes', !(await openIds()).includes('budget-update'), JSON.stringify(await openIds()))
+  await updateWin('Groceries')
+  await page.evaluate(() => document.querySelector('#budget-update .toggle input[value=savings]')?.click()); await settle()
+  await page.click('#budget-update-amount'); await page.keyboard.type('99999')
+  await page.evaluate(() => document.querySelector('#budget-update button[type=submit]')?.click()); await settle()
+  check('Update window: more than the account has is refused with the same message', await page.evaluate(() => /^Error: Emergency has [\d,]+\.\d\d\. This purchase is 99,999\.00\. Choose Income or another account\.$/.test(document.getElementById('budget-update-account-error_msg')?.textContent ?? '')) && (await openIds()).includes('budget-update'))
+  await selectAllIn('#budget-update-amount'); await page.keyboard.type('25')
+  await page.evaluate(() => document.querySelector('#budget-update button[type=submit]')?.click()); await sleep(500)
+  check('Update window: a purchase within the balance saves and closes', !(await openIds()).includes('budget-update') && /^Updated Groceries: added 25\.00/.test(await said()), `${await said()} | ${JSON.stringify(await openIds())}`)
+  await range('Day')
+  const paidDraw = await page.evaluate(g => [...document.querySelectorAll(`${g} tr.purchase.draw`)].filter(r => /Paid: Groceries/.test(r.textContent)).map(r => r.querySelector('td.num')?.textContent), grid)
+  check('Update window: the new purchase stores Paid from, so its draw is a record on Emergency', paidDraw.includes('(-25.00)'), JSON.stringify(paidDraw))
+  await range('Week')
+  await updateWin('Emergency')
+  check('Update window: Paid from is not shown for a Savings item', !(await winHas()))
+  await press('Escape')
+  await range('Month')
+  await clickId('tab-add')
+
+  // Budget setup › Balances (0022 §7): Track balances, the Savings draw order, and the Balances button.
+  await openAdvanced()
+  const draw = () => page.evaluate(() => ({
+    summary: document.querySelector('#setup-balances .acc-sum')?.textContent ?? '',
+    boxes: [...document.querySelectorAll('#setup-balances-panel .draw-row input')].map(i => `${i.getAttribute('aria-label')}:${i.checked}`),
+    up: [...document.querySelectorAll('#setup-balances-panel button[aria-label$=" up"]')].map(b => `${b.getAttribute('aria-label')}:${b.getAttribute('aria-disabled')}`),
+    down: [...document.querySelectorAll('#setup-balances-panel button[aria-label$=" down"]')].map(b => `${b.getAttribute('aria-label')}:${b.getAttribute('aria-disabled')}`),
+  }))
+  const drawAtStart = await draw()
+  check('Preferences: a Balances section after Annual table, named by its heading, with a summary line', await page.evaluate(() => { const b = document.getElementById('setup-balances'); const prev = document.getElementById('setup-annual')?.closest('.acc')?.nextElementSibling; return !!b && prev === b.closest('.acc') && b.parentElement.tagName === 'H3' && b.getAttribute('aria-expanded') === 'true' }) && drawAtStart.summary === 'On · Draw order: General Maintenance, Emergency', JSON.stringify(drawAtStart))
+  check('Preferences: the draw order lists General Maintenance, Emergency and Brokerage (off); the retirement, HSA and FSA accounts are not listed', drawAtStart.boxes.join() === 'Include General Maintenance:true,Include Emergency:true,Include Brokerage:false' && /never drawn automatically/.test(await page.evaluate(() => document.getElementById('draw-help')?.textContent ?? '')), drawAtStart.boxes.join())
+  check('Preferences: Up is disabled on the first row and Down on the last (aria-disabled), the others are not', drawAtStart.up[0].endsWith(':true') && drawAtStart.up.slice(1).every(u => !u.endsWith(':true')) && drawAtStart.down.at(-1).endsWith(':true') && drawAtStart.down.slice(0, -1).every(u => !u.endsWith(':true')), JSON.stringify(drawAtStart))
+  check('Preferences: Up and Down have names of their own', drawAtStart.up.every(u => /^Move .+ up:/.test(u)) && new Set([...drawAtStart.up, ...drawAtStart.down].map(u => u.split(':')[0])).size === drawAtStart.up.length * 2)
+  await page.evaluate(() => document.querySelector('#setup-balances-panel button[aria-label="Move Emergency up"]').click()); await settle()
+  const moved = await draw()
+  check('Preferences: Up moves Emergency above General Maintenance and the summary follows; focus stays on the button', moved.summary === 'On · Draw order: Emergency, General Maintenance' && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'Move Emergency up', JSON.stringify(moved))
+  await page.evaluate(() => document.querySelector('#setup-balances-panel button[aria-label="Move Brokerage up"]').click()); await settle()
+  await page.evaluate(() => document.querySelector('#setup-balances-panel input[aria-label="Include Brokerage"]').click()); await settle()
+  check('Preferences: ticking an account adds it to the summary in list order', (await draw()).summary === 'On · Draw order: Emergency, Brokerage, General Maintenance', (await draw()).summary)
+  await page.evaluate(() => document.querySelector('#setup-balances-panel button[aria-label="Move Emergency up"]').click()); await settle()
+  await clickId('balances-setup')
+  await standard('Balances (from Preferences)', 'balances', 'balances-setup')
+  // Opened from Budget setup, the dialog stores straight to the database: Brokerage is stored balanceBefore Budget setup's own Save is pressed.
+  await clickId('balances-setup')
+  await typeIn('Brokerage balance', '5300')
+  await saveBalances()
+  const viaSetup = await storedRow('Brokerage')
+  check('Balances (from Preferences): Save stores the balance at once, without Budget setup’s Save, and returns focus to the Balances button', viaSetup?.balance === 5300 && viaSetup?.asOf === localToday && (await openIds()).at(-1) === 'setup' && (await activeId()) === 'balances-setup' && (await said()) === 'Saved 1 balance.', `${JSON.stringify(viaSetup)} | ${JSON.stringify(await openIds())} | ${await activeId()} | ${await said()}`)
+  await clickId('track_balances')
+  check('Preferences: turning Track balances off hides the draw order and says Off', await page.evaluate(() => !document.getElementById('balances-setup') && document.querySelector('#setup-balances .acc-sum')?.textContent === 'Off'))
+  await clickId('track_balances')
+  await standard('Balances (Track balances turned on)', 'balances', 'track_balances')
+  await page.evaluate(() => [...document.querySelectorAll('#setup .dialog-actions button')].find(b => b.textContent.trim() === 'Save')?.click()); await sleep(500)
+  await openAdvanced()
+  const kept = await draw()
+  check('Preferences: Save keeps Track balances and the draw order', kept.summary === 'On · Draw order: Emergency, Brokerage, General Maintenance', JSON.stringify(kept))
+  check('Balances (from Preferences): Budget setup’s Save did not undo or refuse the balance saved from the dialog', (await storedRow('Brokerage'))?.balance === 5300 && (await storedRow('Brokerage'))?.at === viaSetup?.at && (await storedRow('Brokerage'))?.at > 0, JSON.stringify(await storedRow('Brokerage')))
+  await page.evaluate(() => [...document.querySelectorAll('#setup .dialog-actions button')].find(b => b.textContent.trim() === 'Cancel')?.click()); await settle()
+
+  } else {
+  // Balances is off for launch (src/features.ts): even a stored "Track balances" shows nothing.
+  await range('Week')
+  await trackBalancesOn()
+  await clickId('tab-add')
+  check('Balances off: no Paid from, even with Track balances stored', await page.evaluate(() => ![...document.querySelectorAll('.toggle-name')].some(t => t.textContent === 'Paid from')))
+  await clickId('tab-budget')
+  for (const r of ['Month', 'Annual']) {
+    await range(r)
+    check(`Balances off: no Left Over row or Balances button in the ${r} table`, await page.evaluate(() => !document.querySelector('#tabpanel-budget tr.left-over') && !document.getElementById('balances-button')))
+  }
+  await openAdvanced()
+  check('Balances off: Budget setup has no Balances section', !(await page.$('#setup-balances')))
+  await press('Escape')
+  await range('Week'); await clickId('tab-add')
+  }
+
   // Delete items (0019 §5) on Pet care: delete mode clears the boxes and makes the rest wait; Cancel and Escape change nothing; Delete hides the row from the lists.
   await openAdvanced()
   await openSetupTable()
@@ -892,6 +1215,15 @@ try {
   await press('Escape')
   check('375px: Show estimates wraps under the table heading', await page.evaluate(() => { const t = document.querySelector('#tabpanel-budget .table-title')?.getBoundingClientRect(); const c = document.querySelector('#tabpanel-budget .table-heading .check')?.getBoundingClientRect(); return !!t && !!c && c.top >= t.bottom - 1 }))
 
+  if (BALANCES_ENABLED) {
+  // Balances at 375px: the button wraps under the table heading like Show estimates; the dialog does not scroll sideways.
+  await range('Month')
+  check('375px: the Balances button wraps under the table heading', await page.evaluate(() => { const t = document.querySelector('#tabpanel-budget .table-title')?.getBoundingClientRect(); const b = document.getElementById('balances-button')?.getBoundingClientRect(); return !!t && !!b && b.top >= t.bottom - 1 }))
+  await clickId('balances-button')
+  check('375px: the Balances dialog does not scroll sideways, and its inputs and Cancel and Save are on screen', await page.evaluate(() => { const d = document.getElementById('balances'); const c = [...(d?.querySelectorAll('.dialog-actions button, tbody input') ?? [])].map(b => b.getBoundingClientRect()); return !!d && d.scrollWidth <= d.clientWidth && c.length > 4 && c.every(r => r.left >= 0 && r.right <= innerWidth) }))
+  await press('Escape'); await range('Week')
+  }
+
   // Update popup (2026-11-26): opens on the first open after an update, once per update (the version is kept per device).
   const reopen = async seen => {
     await page.evaluate(v => { if (v === null) localStorage.removeItem('simple-budget:last-seen-version'); else localStorage.setItem('simple-budget:last-seen-version', v) }, seen)
@@ -918,6 +1250,17 @@ try {
   await reopen(null)
   check('Update popup: an existing user with no stored version sees it once', (await openIds()).includes('update-popup'), JSON.stringify(await openIds()))
   await press('Escape')
+
+  // Offline robustness (v0.8 step 24).
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+  await page.reload({ waitUntil: 'networkidle0' }); await settle() // the first load is not controlled by the worker; this one is
+  check('Offline: the service worker controls the page', await page.evaluate(() => !!navigator.serviceWorker.controller))
+  await page.setOfflineMode(true)
+  await page.reload({ waitUntil: 'networkidle0' }); await settle()
+  check('Offline: the app opens with no network', await page.evaluate(() => document.querySelector('h1')?.textContent === 'Simple Budget' && !!document.getElementById('tabpanel-budget')))
+  await page.setOfflineMode(false)
+  await page.evaluate(() => { indexedDB.deleteDatabase('simple-budget') }); await sleep(SETTLE_MS * 3)
+  check('Cleared data: the open app says the browser cleared its data', await page.evaluate(() => [...document.querySelectorAll('.banner-title')].some(h => h.textContent === 'Error: Your browser cleared this app’s data')))
 } catch (e) {
   console.error(e)
   failed++

@@ -1,0 +1,42 @@
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+buildscript {
+    
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+
+        // NOTE: Do not place your application dependencies here; they belong
+        // in the individual module build.gradle files
+    }
+}
+
+apply from: "variables.gradle"
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}
+
+// Build with JDK 17, the version this computer already has (.tools of the other app). Capacitor asks for 21.
+subprojects { p ->
+    // A plugin written in Kotlin names its own Java version; set it back after its build file has run.
+    p.afterEvaluate {
+        if (p.plugins.hasPlugin('org.jetbrains.kotlin.android')) p.kotlin.jvmToolchain(17)
+    }
+    p.plugins.withId('com.android.base') {
+        p.androidComponents.finalizeDsl { dsl ->
+            dsl.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+            dsl.compileOptions.targetCompatibility = JavaVersion.VERSION_17
+        }
+    }
+}

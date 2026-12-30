@@ -243,8 +243,11 @@ const long = (d: Date) => d.toLocaleDateString(undefined, { month: 'long', day: 
 const span = (from: Date, to: Date): Period =>
   ({ label: `${short(from)} – ${short(to)}`, fullLabel: `${long(from)} to ${long(to)}`, from: isoDate(from), to: isoDate(to), days: Math.round((to.getTime() - from.getTime()) / 864e5) + 1 })
 
-/** Calendar settings (0007 §1): week start day (0 = Sunday), month boundaries, the Annual table's columns (0019 §8) and the Misc grouping's months (0014 M4). */
-export interface Calendar { weekStart: number; monthBoundary: MonthBoundary; annualColumns: AnnualColumns; miscMonths: number }
+/**
+ * Calendar settings (0007 §1): week start day (0 = Sunday), month boundaries, the Annual table's columns (0019 §8) and the Misc grouping's months (0014 M4).
+ * `trackBalances` and `drawOrder` (Balances, 0022) ride along because every table already receives this object.
+ */
+export interface Calendar { weekStart: number; monthBoundary: MonthBoundary; annualColumns: AnnualColumns; miscMonths: number; trackBalances?: boolean; drawOrder?: string[] }
 export const DEFAULT_CALENDAR: Calendar = { weekStart: 0, monthBoundary: 'weeks', annualColumns: 'calendar', miscMonths: MISC_MONTHS_DEFAULT }
 /** Columns in the Annual table. */
 const ANNUAL_MONTHS = 12

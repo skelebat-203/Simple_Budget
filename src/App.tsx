@@ -10,14 +10,18 @@ import { UpdatePopup } from './components/UpdatePopup'
 import { UPDATES, readLastSeen, whatsNew, writeLastSeen, type Updates } from './updates/updates'
 import { useSyncState } from './components/useSyncState'
 import * as sync from './storage/sync/controller'
-import { GoogleSheetsAdapter, isSignedIn, pickSpreadsheet, redirectResult } from './storage/sync/googleSheets'
+import { GoogleSheetsAdapter, isSignedIn, pickSpreadsheet, redirectResult, renewSignIn, signIn, tokenNeedsRenewal } from './storage/sync/googleSheets'
+import { SyncPaused } from './components/SyncPaused'
 import { charityMovedText } from './budget/charity'
+import { reloadForUpdate, watchForUpdates } from './pwa'
 import { Notices, type NoticeState } from './components/Notices'
 import { Tabs } from './components/ui'
 import { budgetItemRepo, categoryRepo, settingsRepo, skipped } from './storage/repository'
 import { dbEvents, type BudgetItem, type Category, type DefaultRange, type Range } from './storage/db'
 import { buildTree, DEFAULT_CALENDAR, type Calendar } from './budget/tree'
 import { MISC_MONTHS_DEFAULT } from './budget/validate'
+import { BALANCES_ENABLED } from './features'
+import { syncDailyReminder } from './notifications'
 
 const PERSIST_DISMISSED = 'simple-budget:persist-dismissed'
 const LOAD_ERROR = 'Reload the page to try again. If this keeps happening, your browser may be blocking storage for this app.'
@@ -70,9 +74,12 @@ function App() {
       setDefaultRange(r)
       setOnboarded(!!s.onboarded); setLoaded(l => ({ ...l, settings: true })); checkUpdate(!!s.onboarded)
       setRewardsEnabled(s.rewardsEnabled); setNotificationsEnabled(s.notificationsEnabled)
-      setCalendar({ weekStart: s.weekStart ?? 0, monthBoundary: s.monthBoundary ?? 'weeks', annualColumns: s.annualColumns ?? 'calendar', miscMonths: s.miscMonths ?? MISC_MONTHS_DEFAULT })
+      setCalendar({ weekStart: s.weekStart ?? 0, monthBoundary: s.monthBoundary ?? 'weeks', annualColumns: s.annualColumns ?? 'calendar', miscMonths: s.miscMonths ?? MISC_MONTHS_DEFAULT, trackBalances: BALANCES_ENABLED && s.trackBalances, drawOrder: s.drawOrder })
     })
     .catch(() => note({ loadError: LOAD_ERROR })), [note, checkUpdate])
+
+  // The Android app keeps the phone's daily reminder in step with the setting, including one that arrived by sync or restore.
+  useEffect(() => { syncDailyReminder(notificationsEnabled).catch(e => console.error('Daily reminder', e)) }, [notificationsEnabled])
 
   useEffect(() => {
     reloadCats()
@@ -101,19 +108,29 @@ function App() {
   useEffect(() => {
     const blocked = () => note({ dbBlocked: true })
     const changed = () => note({ dbChanged: true })
+    const deleted = () => note({ dbDeleted: true })
     dbEvents.addEventListener('blocked', blocked)
     dbEvents.addEventListener('versionchange', changed)
+    dbEvents.addEventListener('deleted', deleted)
     return () => {
       dbEvents.removeEventListener('blocked', blocked)
       dbEvents.removeEventListener('versionchange', changed)
+      dbEvents.removeEventListener('deleted', deleted)
     }
   }, [note])
+
+  // A new version of the app has downloaded: offer a Reload (the page is never reloaded on its own).
+  useEffect(() => watchForUpdates(() => note({ updateReady: true })), [note])
 
   // Sync (0015 Q6): on open, every minute while visible, and when the app is shown again.
   useEffect(() => {
     let stop: (() => void) | undefined
     let gone = false
-    sync.configure({ adapter: id => new GoogleSheetsAdapter(id), canSync: () => isSignedIn() && document.visibilityState === 'visible' })
+    sync.configure({
+      adapter: id => new GoogleSheetsAdapter(id),
+      canSync: () => isSignedIn() && document.visibilityState === 'visible',
+      access: { needsRenewal: tokenNeedsRenewal, renew: renewSignIn, signIn },
+    })
       .then(() => { if (!gone) stop = sync.startSchedule() })
       .catch(() => { /* sync state unreadable: sync stays off */ })
     return () => { gone = true; stop?.() }
@@ -150,7 +167,8 @@ function App() {
         <span className="version" id="app-version">v{__APP_VERSION__}</span>
       </div>
       <RewardLayer enabled={rewardsEnabled} />
-      <Notices state={notices} onDismissPersist={dismissPersist} onDismissInfo={() => note({ charityMoved: undefined })} />
+      <Notices state={notices} onDismissPersist={dismissPersist} onDismissInfo={() => note({ charityMoved: undefined })} onReload={() => void reloadForUpdate()} />
+      <SyncPaused paused={syncState.paused && syncState.linked} />
       <Tabs label="Sections" tabs={[
         { id: 'add', label: 'Add purchase', panel: <AddBudget roots={roots} items={items} calendar={calendar} onSaved={saved} /> },
         { id: 'budget', label: 'Budget', panel: <Budget roots={roots} items={items} range={range} onRangeChange={setRange} calendar={calendar} onChanged={saved} /> },
@@ -180,6 +198,7 @@ function App() {
           rewardsEnabled={rewardsEnabled}
           notificationsEnabled={notificationsEnabled}
           onClose={() => setSetupOpen(false)}
+          onBalancesSaved={saved}
           onSaved={moved => { reloadCats(); reloadItems(); reloadSettings(); setSetupOpen(false); void sync.requestSync(); note({ charityMoved: moved ? charityMovedText(moved) : undefined }) }}
         />
       )}

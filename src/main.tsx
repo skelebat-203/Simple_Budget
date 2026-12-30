@@ -1,9 +1,15 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+// Headings (Wyrcan Design System). Bundled, so it works offline and under the CSP's font-src 'self'.
+import '@fontsource/fraunces/latin-600-italic.css'
+import '@fontsource/fraunces/latin-ext-600-italic.css'
 import './styles/tokens.css'
 import './index.css'
 import './App.css'
 import App from './App.tsx'
+import { AppSignIn } from './components/AppSignIn'
+import { readRequest, type HandoffRequest } from './storage/sync/handoff'
+import { redirectResult } from './storage/sync/googleSheets'
 import { seedCategories } from './storage/seed'
 import { ErrorBoundary, StartupError } from './components/ErrorBoundary'
 
@@ -19,7 +25,19 @@ function startupMessage(err: unknown): string {
   return 'Your budget data couldn’t be opened. Reload the page to try again. If this keeps happening, export a backup from another device or browser where the app works.'
 }
 
-seedCategories()
+const HANDOFF_KEY = 'sb-app-signin'
+
+/** The Android app's sign-in request: from the address, or kept across the trip to Google and back. */
+function appSignInRequest(): HandoffRequest | null {
+  const asked = readRequest(location.hash)
+  if (asked) { sessionStorage.setItem(HANDOFF_KEY, JSON.stringify(asked)); history.replaceState(null, '', location.pathname); return asked }
+  if (redirectResult()?.returnTo !== 'app') return null
+  return JSON.parse(sessionStorage.getItem(HANDOFF_KEY) ?? 'null') as HandoffRequest | null
+}
+
+const handoff = appSignInRequest()
+if (handoff) root.render(<StrictMode><AppSignIn request={handoff} /></StrictMode>)
+else seedCategories()
   .then(() => {
     root.render(
       <StrictMode>

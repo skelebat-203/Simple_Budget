@@ -18,8 +18,9 @@ export const FORMAT_ID = '_format'
  * 3: categories carry `pinned` and settings carry `annualColumns` (Annual table, 0019 §8).
  * 4: settings carry `miscMonths` (Misc. Breakdown setting, 0014 M4).
  * 5: categories carry `estimateHistory` (estimates read from an import, each for its own period; v0.8 Estimate history).
+ * 6: purchases carry `paidFrom`, categories carry `openingBalance`, `balanceAsOf`, `balanceSetAt` (when the balance was saved) and `seedKey`, settings carry `trackBalances` and `drawOrder` (Balances, 0022 §3).
  */
-export const SYNC_FORMAT = 5
+export const SYNC_FORMAT = 6
 /** Id of the one synced settings record. */
 export const SETTINGS_UID = 'settings'
 

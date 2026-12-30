@@ -36,40 +36,41 @@ A draw from savings is shown as a **record on the savings item** (§4), but it i
 |---|---|---|
 | `paidFrom` | the purchase | The id of a savings item. Missing means Income. Only Expenses items take it (Income and Savings purchases do not). |
 | `openingBalance`, `balanceAsOf` | each savings item and each debt item | A money amount (the shared money rules) and a date. For a debt the amount is what is owed. |
+| `balanceSetAt` | the same items | When the balance was saved: milliseconds since the epoch, taken the moment the person selects Save in the Balances dialog, and written only there, together with the two fields above (human, 2026-12-05). A whole number of 0 or more, never without `openingBalance`. It orders the records of the balance's own date (§4). |
 | `trackBalances` | settings | Off by default. |
 | `drawOrder` | settings | The ordered ids of the savings items included in the automatic draw. |
 
 - A new Dexie version, the repository (`cleanSettings`, restore), and the sync content change; raise `SYNC_FORMAT` (`src/storage/sync/cells.ts`). Pre-alpha, no legacy data, so no migration of old records beyond the new fields being absent.
-- Backup restore and sync treat all four as untrusted input: `paidFrom` must be a savings item id (else dropped), amounts follow the shared money rules, dates are valid dates, `drawOrder` keeps only known savings ids (no repeats). For the v0.8 security review.
-- The spreadsheet import never sets `paidFrom` (imported purchases are Income). The `.json` restore carries all four.
+- Backup restore and sync treat all five as untrusted input: `paidFrom` must be a savings item id (else dropped), amounts follow the shared money rules, dates are valid dates, `balanceSetAt` is a whole number of 0 or more and has a balance with it, `drawOrder` keeps only known savings ids (no repeats). For the v0.8 security review.
+- The spreadsheet import never sets `paidFrom` (imported purchases are Income). The `.json` restore carries all five. `SYNC_FORMAT` stays 6 (format 6 has not shipped).
 - **Seed data:** `Brokerage` is added to the Savings items (`0004`), and so to the wizard's category list. An existing budget adds it in Budget setup.
 
 ## 4. The calculation (a pure module, `src/budget/reconcile.ts`, with its own tests)
 
-A **month** is the month the Month and Annual tables use (the Month boundaries setting), so a row in the Month table and its cell in the Annual table agree.
+A **month** is the month the Month table uses (the Month boundaries setting). The Annual table's columns are calendar months, so its Left Over and draws are worked in calendar months: each table matches its own rows, and with whole-week months a Month row and its Annual cell can differ (human, 2026-12-05).
 
 **Draw records** (computed, shown wherever records are shown):
-- **A purchase paid from an account** gives one record on that account's savings item: the same date and time, the amount of the purchase as a negative (a return, which is already a negative purchase, gives a positive record, so the money goes back), the name "Drawn from {account}" and the description "Paid: {item}". It shows in the Day table (with no Update button: Update the purchase instead; mock `day-380.png`) and in the Week, Month and Annual amounts of that savings item. Editing, moving or deleting the purchase changes the record with it; moving it to an Income or Savings item clears its Paid from.
-- **The automatic draw** for a month is one record per account used, dated the **last day of the month** (assumed; the human did not say, see the question log), named "Drawn from {account}", description "Spent more than income in {month year}". It is recomputed with every record, so it is not final until the month is over. Future months have none.
+- **A purchase paid from an account** gives one record on that account's savings item: the same date and time, the amount of the purchase as a negative (a return, which is already a negative purchase, gives a positive record, so the money goes back), the name "Drawn from {account}" and the description "Paid: {item}". It shows in the Day table (with no Update button: Update the purchase instead; mock `day-380.png`) and in the Week, Month and Annual amounts of that savings item. Editing, moving or deleting the purchase changes the record with it; moving it to an Income or Savings item leaves its stored Paid from in place, and the calculation ignores that stale value (only an Expenses item draws).
+- **The automatic draw** for a month is one record per account used, dated the **last day of the month, or today while the month is still running** (a draw that has happened is never dated in the future; human feedback 2026-12-05), named "Drawn from {account}", description "Spent more than income in {month year}". It is recomputed with every record, so it is not final until the month is over. Future months have none.
 
 **Left Over.** For a month M, using the rows the tables already show:
 - `Net Income(M)` (Pay + Incidental Income − Taxes), `Savings(M)` (the Savings row, now **after** draw records) and `Expenses(M)` (the Expenses row, which **includes** purchases paid from savings).
 - **Left Over(M) = Net Income − Savings − Expenses.** The user can check it from the three rows above it.
 - A purchase paid from savings raises Expenses and lowers Savings by the same amount, so it does not change Left Over. A purchase paid from Income raises Expenses only, so Left Over falls.
-- **Automatic draw(M):** let `L0` = Net Income − (Savings before the automatic draw) − Expenses. When `L0` is negative, the shortfall `−L0` is taken from the included accounts in draw order, each up to its balance at that point (after purchases paid from it). The records lower Savings, so Left Over becomes `L0 + draw`: **0.00 when savings cover the shortfall**, and still negative only for the part nothing can cover (**Unfunded**).
+- **Automatic draw(M):** let `L0` = Net Income − (Savings before the automatic draw) − Expenses. When `L0` is negative, the shortfall `−L0` is taken from the included accounts in draw order, each up to its balance at that point (after purchases paid from it). **An account is drawn only for spending dated after its balance date** (or made after `balanceSetAt` on that date): setting a balance never pulls in earlier spending. Spending is charged to the accounts once, so a later account in the order takes only what is left of its share. The records lower Savings, so Left Over becomes `L0 + draw`: **0.00 when savings cover the shortfall**, and still negative only for the part nothing can cover (**Unfunded**).
 - A positive `L0` stays as it is. Nothing moves it into savings (that is a sweep, `0023`).
 - Savings can show a negative amount for a month (more drawn than saved); the Day table and the tables show it like a return, "(-85.00)".
 
 **Balances**, worked month by month from each account's `balanceAsOf`:
-- A **savings account** = starting balance + savings added − draw records on it (purchases paid from it and automatic draws). Records dated before `balanceAsOf` are ignored. A balance never goes below 0.
+- A **savings account** = starting balance + savings added − draw records on it (purchases paid from it and automatic draws). Records dated before `balanceAsOf` are ignored, and so are the records dated on it that were made before the balance was saved (they are in the amount the person typed: a record's `createdAt` is compared with `balanceSetAt`, the moment Save was pressed). A record made after that moves the balance, even on the same day. A balance with no `balanceSetAt` (saved by an older version) counts every record on its date as already in it. Renaming or editing the account does not move `balanceSetAt`. A balance never goes below 0.
 - A **debt's amount owed** = starting amount − payments on that item after `balanceAsOf`. No interest; the user updates the amount when the statement differs. It never shows below 0.
 - An account with **no starting balance** is never drawn from (§5, §8).
 - Nothing is stored for draws: change an old record and every later balance recomputes.
 - A month with no records at all, and every month after today, has an empty cell, not 0.00.
 
-## 5. Paid from (Add purchase and the Day table's Update)
+## 5. Paid from (Add purchase, the Day table's Update, and the Week and Month Update window)
 
-- Shown only with **Track balances** on, and only for an Expenses item. Not in the Week and Month Update window (it changes a row's records, not one purchase; `0019` §4).
+- Shown only with **Track balances** on, and only for an Expenses item. Also in the Week and Month Update window, for the new purchase its Amount adds (human feedback 2026-12-05; this replaces the earlier "not in the Update window"): same rules, accounts and refusal message, and the new purchase stores `paidFrom`. With no Amount typed there is nothing to pay for, so Paid from is not checked.
 - **Toggle** "Paid from": Income | Savings account. Income is the default. Savings account shows an **Account** drop-down (`form-toggle-380.png`).
 - The Account list: the savings accounts, each with its balance ("Emergency (1,200.00)"). HSA and FSA only when the item is under Expenses › Medical; a Medical item lists them first. An account with no balance set is listed as "(Not set)" and **disabled**; the user sets its balance in the Balances dialog first.
 - An account with too little: the Save is refused with a message that names the account, its balance and the amount ("Error: Emergency has 1,200.00. This purchase is 1,500.00. Choose Income or another account.").
@@ -94,10 +95,11 @@ A new **Balances** accordion section after Annual table (`preferences-380.png`; 
 
 ## 8. The Balances dialog
 
-Savings and Debts as two tables, in that order (the Savings table first), each row with an **Update** button; below, the Update form (Balance, As of; As of defaults to today) with Cancel and Save (`balances-380.png`). The help text is at reading grade 10 or lower.
-- An account never set shows "Not set". It is disabled in Paid from and skipped by the automatic draw until a balance is set.
-- Saving a balance replaces `openingBalance` and `balanceAsOf`; records after that date then move it.
-- Entry points: the Balances button beside the table title (§6) and the button in Budget setup › Balances (§7). The dialog is not shown on the Budget screen itself.
+One form (human feedback 2026-12-05; mock `images/v0.8-balances-inline/balances-inline-380.png`): the Savings table, then the Debts table, each row its name and an **input** (labelled "{name} balance" or "{name} amount owed"; "Not set" is the placeholder for an account never set), then Cancel and Save. There are no per-row Update buttons, no "As of" and nothing below the tables to scroll to. The help text is at reading grade 10 or lower: "Type the amount you have today in each account, and the amount you owe on each debt. Today’s date is saved with it. Records you add after today change it. Come back and type a new amount when your statement shows a different one."
+- Savings show the balance now (the saved amount moved by the records after its date); Debts show what is still owed. An account never set shows "Not set". It is disabled in Paid from and skipped by the automatic draw until a balance is set.
+- **Save** stores every changed amount straight to the database, dated today (local date), and closes, saying "Saved {n} balances." An input left alone is not written (its date is not stamped). Amounts follow the shared money rules (0 or more); a wrong one shows an "Error:" or "Invalid:" message under its input and in the error summary, and nothing is stored. An amount that was set cannot be emptied. **Cancel** (and Escape) drops everything typed.
+- Saving a balance replaces `openingBalance` and `balanceAsOf`; records after that date, or made later that day, then move it.
+- Entry points: the Balances button beside the table title (§6) and the button in Budget setup › Balances (§7). Opened from Budget setup it stores to the database the same way, not to Budget setup's working copy; Budget setup's own Save then stores only the Track balances box and the draw order, and does not undo or refuse a balance saved this way.
 - Draws are not listed in the dialog: they are records on the savings items, so they show in the Day table and the tables' Savings rows.
 
 ## 9. Choices (all closed)
@@ -112,7 +114,7 @@ Savings and Debts as two tables, in that order (the Savings table first), each r
 | O6 | Can a Paid from account be picked while its balance is "Not set"? | **No: listed and disabled, with "Not set".** |
 | O7 | Where is the draw shown? | **As a record**: a purchase paid from an account adds a record drawing from it. Computed, not stored (recommendation a). The automatic draw is a record too (recommendation b). |
 
-Assumed (the human did not say; logged in `docs/review-questions/2026-12-05-balances-and-replan.md`): the automatic draw is dated the last day of the month; a draw record has no Update button; a return keeps its Paid from and puts the money back.
+Assumed (the human did not say; logged in `docs/review-questions/2026-12-05-balances-and-replan.md`): a draw record has no Update button; a return keeps its Paid from and puts the money back.
 
 ## 10. Conflicts and notes
 

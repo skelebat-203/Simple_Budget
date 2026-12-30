@@ -24,9 +24,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Served at the root of https://budget.wyrcan.dev (the address is set in the repository's Pages settings).
       - run: npm run build
-        env:
-          BASE_PATH: /Simple_Budget/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

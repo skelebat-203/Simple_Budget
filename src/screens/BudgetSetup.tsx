@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AmountField, Button, Dialog, ErrorSummary, focusFirstError, Toggle, type FieldError } from '../components/ui'
 import { Accordion } from '../components/ui/Accordion'
+import { BALANCES_ENABLED } from '../features'
 import { Expander } from '../components/ui/Expander'
 import { BudgetTable } from '../components/BudgetTable'
+import { Balances } from '../components/Balances'
+import { drawChoices, type DrawChoice } from '../budget/paidFrom'
 import { announce, useAnnounce } from '../components/ui/announcer'
 import { useFrozenFocus, useStickyHead } from '../components/ui/useStickyHead'
 import { fireReward } from '../rewards/rewards'
-import { requestNotifications } from '../notifications'
-import { SETUP_CONFLICT_TEXT, SetupConflictError, saveSetup } from '../storage/repository'
+import { remindersOnDevice, requestNotifications } from '../notifications'
+import { categoryRepo, SETUP_CONFLICT_TEXT, SetupConflictError, saveSetup } from '../storage/repository'
 import { dateBounds, expandName, MISC_MONTHS_DEFAULT, MISC_MONTHS_MAX, moneyError, NAME_MAX, parseAmount, slug } from '../budget/validate'
 import type { AnnualColumns, BudgetItem, Category, DefaultRange, DueDay, Frequency, MonthBoundary } from '../storage/db'
 import {
@@ -31,12 +34,22 @@ const BOUNDARIES: { value: MonthBoundary; label: string }[] = [
 ]
 const MONTH = { label: '', from: '', to: '', days: 30.44 }
 /** The accordion sections (0019 §10). All start open except the budget table. */
-type Section = 'table' | 'dates' | 'annual' | 'extras' | 'preview'
-const SECTIONS_OPEN: Record<Section, boolean> = { table: false, dates: true, annual: true, extras: true, preview: true }
+type Section = 'table' | 'dates' | 'annual' | 'balances' | 'extras' | 'preview'
+const SECTIONS_OPEN: Record<Section, boolean> = { table: false, dates: true, annual: true, balances: true, extras: true, preview: true }
 const onOff = (on: boolean) => on ? 'on' : 'off'
+/** Ids of the draw order controls: {field}-{name}-{databaseId} (components.md). */
+const drawId = (field: string, c: DrawChoice) => `${field}-${slug(c.name)}-${c.id}`
+const ARROW_SIZE = 20
+const ARROW_PATH = { up: 'M5 15l7-7 7 7', down: 'M5 9l7 7 7-7' }
+/** A Savings draw order arrow button: a chevron, no text (its name says where the account moves). */
+const Arrow = ({ dir }: { dir: 'up' | 'down' }) => (
+  <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width={ARROW_SIZE} height={ARROW_SIZE}>
+    <path fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" d={ARROW_PATH[dir]} />
+  </svg>
+)
 
 /** Budget setup overlay (0007 §5). Edits a working copy; Save stores it and closes, Cancel drops it. */
-export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnabled, notificationsEnabled, onClose, onSaved }: {
+export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnabled, notificationsEnabled, onClose, onSaved, onBalancesSaved }: {
   cats: Category[]
   rewardsEnabled: boolean
   notificationsEnabled: boolean
@@ -45,13 +58,15 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   calendar: Calendar
   onClose: () => void
   onSaved: (charityMoved: number) => void
+  /** The Balances dialog stored balances straight to the database; the screens behind reload. */
+  onBalancesSaved: () => void
 }) {
   const tableRef = useRef<HTMLTableElement>(null)
   useFrozenFocus(tableRef)
   // The dialog is the one vertical scroll: the table has no scroll of its own, and its header row stays at the top of the dialog.
   useStickyHead(tableRef, true)
   const bannerRef = useRef<HTMLDivElement>(null)
-  const [original] = useState(() => cats.filter((c): c is Cat => typeof c.id === 'number'))
+  const [original, setOriginal] = useState(() => cats.filter((c): c is Cat => typeof c.id === 'number'))
   const [work, setWork] = useState<Cat[]>(original)
   /** Estimate text as typed, by row id; rows not typed in show their stored estimate. */
   const [est, setEst] = useState<Record<number, string>>({})
@@ -60,6 +75,12 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   const [boundary, setBoundary] = useState(calendar.monthBoundary)
   const [annualColumns, setAnnualColumns] = useState(calendar.annualColumns)
   const [miscMonths, setMiscMonths] = useState(calendar.miscMonths)
+  const [track, setTrack] = useState(calendar.trackBalances === true)
+  /** The Savings draw order list (0022 §7): the accounts as listed, each on or off. Only the order of the ticked ones is stored; the rest is display order. */
+  const [drawList, setDrawList] = useState<DrawChoice[]>(() => drawChoices(buildTree(liveCats(original)), calendar.drawOrder))
+  /** Stays false until the user changes the list, so an untouched budget keeps the default order (settings.drawOrder missing). */
+  const [drawTouched, setDrawTouched] = useState(false)
+  const [balancesOpen, setBalancesOpen] = useState(false)
   const [rewards, setRewards] = useState(rewardsEnabled)
   const [notify, setNotify] = useState(notificationsEnabled)
   const [notifyMsg, setNotifyMsg] = useState('')
@@ -113,6 +134,9 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
   const say = (n: CatNode) => spokenName(n, repeated)
   /** Items the user has selected, for the closed table's summary line (the rows with a box, as in `setupRow`). */
   const selectedCount = useMemo(() => flatten(roots).filter(n => !n.children.length && (n.parent || !n.cat.computed) && n.cat.selected).length, [roots])
+  /** The list without accounts deleted in this dialog. */
+  const drawShown = useMemo(() => { const live = new Set(drawChoices(roots, undefined).map(c => c.uid)); return drawList.filter(c => live.has(c.uid)) }, [roots, drawList])
+  const drawOrder = drawShown.filter(c => c.on).map(c => c.uid)
   const estText = (c: Cat) => est[c.id] ?? (c.estimate != null ? String(c.estimate) : '')
 
   /** Store a row's typed estimate in the working copy (before it can move, §2.1). */
@@ -200,7 +224,7 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
     setSaving(true)
     let moved = 0
     try {
-      moved = await saveSetup(final, original, { defaultRange: range, weekStart, monthBoundary: boundary, annualColumns, miscMonths, rewardsEnabled: rewards, notificationsEnabled: notify })
+      moved = await saveSetup(final, original, { defaultRange: range, weekStart, monthBoundary: boundary, annualColumns, miscMonths, rewardsEnabled: rewards, notificationsEnabled: notify, trackBalances: track, ...(drawTouched ? { drawOrder } : {}) })
     } catch (e) {
       setSaving(false)
       setSaveError(e instanceof SetupConflictError ? SETUP_CONFLICT_TEXT : 'Error: Your budget setup wasn’t saved, and nothing was changed. Check that your device has free storage space, then try again.')
@@ -288,6 +312,36 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
         <td>{!total && scheduleCell(n)}</td>
       </tr>
     )
+  }
+
+  /**
+   * A balance saved straight to the database (the Balances dialog): take its fields, and the row's new change time, into both copies of the row.
+   * The original copy then matches the database, so Budget setup's own Save sees no change in the row and cannot undo or refuse it,
+   * and a row also edited here is still written with the new balance.
+   */
+  async function balancesSaved(ids: number[]) {
+    const fresh = new Map((await categoryRepo.list()).map(c => [c.id, c]))
+    const take = (c: Cat): Cat => {
+      const f = ids.includes(c.id) ? fresh.get(c.id) : undefined
+      return f ? { ...c, openingBalance: f.openingBalance, balanceAsOf: f.balanceAsOf, balanceSetAt: f.balanceSetAt, updatedAt: f.updatedAt } : c
+    }
+    setOriginal(o => o.map(take))
+    setWork(w => w.map(take))
+    onBalancesSaved()
+  }
+
+  function changeDraw(uid: string, change: (c: DrawChoice) => DrawChoice) {
+    setDrawTouched(true)
+    setDrawList(list => list.map(c => (c.uid === uid ? change(c) : c)))
+  }
+  /** Swap an account with its neighbour in the shown list (Up and Down; no dragging). */
+  function moveDraw(c: DrawChoice, dir: -1 | 1) {
+    const i = drawShown.indexOf(c)
+    const other = drawShown[i + dir]
+    if (!other) return
+    setDrawTouched(true)
+    setDrawList(list => { const next = [...list]; const a = next.findIndex(x => x.uid === c.uid), b = next.findIndex(x => x.uid === other.uid); [next[a], next[b]] = [next[b], next[a]]; return next })
+    setFocusId(drawId(dir < 0 ? 'draw_up' : 'draw_down', c))
   }
 
   /** "Next pay date" for Income, "Next due date" for Savings and Expenses (0008 §3.2). */
@@ -477,6 +531,48 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
           </div>
         </Accordion>
 
+        {BALANCES_ENABLED && (
+          <Accordion id="setup-balances" title="beta Balances" summary={track ? `On · ${drawOrder.length ? `Draw order: ${drawShown.filter(c => c.on).map(c => c.name).join(', ')}` : 'No automatic draw'}` : 'Off'}
+            open={sections.balances} onToggle={() => toggleSection('balances')}>
+            <div className="field">
+              <label className="check">
+                <input type="checkbox" id="track_balances" checked={track} aria-describedby="track_balances-help"
+                  onChange={e => { setTrack(e.target.checked); if (e.target.checked) setBalancesOpen(true) }} />
+                Track balances
+              </label>
+              <p id="track_balances-help" className="help">Shows what is left over each month, and the balance of each savings account and debt.</p>
+            </div>
+            {track && (
+              <>
+                <fieldset className="fieldset draw-order" aria-describedby="draw-help">
+                  <legend className="legend">Savings draw order</legend>
+                  <p id="draw-help" className="help">When a month’s spending is more than its income, the shortfall comes out of the accounts ticked here, from the top. Retirement, HSA and FSA accounts are never drawn automatically; choose them in Paid from.</p>
+                  <ul className="plain-list draw-list">
+                    {drawShown.map((c, i) => {
+                      return (
+                        <li key={c.uid} className="draw-row">
+                          <label className="check">
+                            <input type="checkbox" id={drawId('draw_on', c)} aria-label={`Include ${c.name}`} checked={c.on}
+                              onChange={e => changeDraw(c.uid, x => ({ ...x, on: e.target.checked }))} />
+                            {c.name}
+                          </label>
+                          <Button type="button" className="secondary icon" id={drawId('draw_up', c)} aria-label={`Move ${c.name} up`} aria-disabled={i === 0 || undefined}
+                            onClick={() => moveDraw(c, -1)}><Arrow dir="up" /></Button>
+                          <Button type="button" className="secondary icon" id={drawId('draw_down', c)} aria-label={`Move ${c.name} down`} aria-disabled={i === drawShown.length - 1 || undefined}
+                            onClick={() => moveDraw(c, 1)}><Arrow dir="down" /></Button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </fieldset>
+                <div className="field">
+                  <Button type="button" className="secondary" id="balances-setup" aria-haspopup="dialog" onClick={() => setBalancesOpen(true)}>Balances</Button>
+                </div>
+              </>
+            )}
+          </Accordion>
+        )}
+
         <Accordion id="setup-extras" title="Rewards and reminders" summary={`Rewards ${onOff(rewards)} · Daily reminder ${onOff(notify)}`}
           open={sections.extras} onToggle={() => toggleSection('extras')}>
           <div className="field">
@@ -495,12 +591,16 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
                   const r = await requestNotifications()
                   setNotify(r === 'granted')
                   setNotifyMsg(r === 'granted' ? '' : r === 'denied'
-                    ? 'Notifications are blocked for this app. Allow them in your browser’s site settings, then turn this on again.'
+                    ? remindersOnDevice()
+                    ? 'Notifications are blocked for this app. Allow them in your phone’s settings for Simple Budget, then turn this on again.'
+                    : 'Notifications are blocked for this app. Allow them in your browser’s site settings, then turn this on again.'
                     : 'This browser can’t show notifications, so the daily reminder stays off.')
                 }} />
               Daily reminder
             </label>
-            <p id="notifications-help" className="help">Asks your browser for permission to show a reminder each evening. Reminders at a set time aren’t available yet; this saves your choice for when they are.</p>
+            <p id="notifications-help" className="help">{remindersOnDevice()
+              ? 'A reminder to add your purchases, each evening at about 8 PM.'
+              : 'The evening reminder comes from the Android app. The web version can’t send it, but saves your choice.'}</p>
             {notifyMsg && <p className="status">{notifyMsg}</p>}
           </div>
         </Accordion>
@@ -512,6 +612,11 @@ export function BudgetSetup({ cats, items, defaultRange, calendar, rewardsEnable
         </div>
 
         {saveError && <p className="error">{saveError}</p>}
+        {/* The balances are stored when the dialog's Save is pressed, whatever Budget setup's Save or Cancel does later. */}
+        {balancesOpen && (
+          <Balances roots={roots} items={items} calendar={{ weekStart, monthBoundary: boundary, annualColumns, miscMonths, trackBalances: true, drawOrder: drawTouched ? drawOrder : calendar.drawOrder }}
+            onSaved={balancesSaved} onClose={() => setBalancesOpen(false)} />
+        )}
       </>
     </Dialog>
   )

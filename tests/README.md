@@ -1,12 +1,13 @@
 # Tests
 
-Three suites, run by changed files. Goal: spend few tokens on test output, so every runner prints only FAIL lines and a total (`--verbose` prints every check).
+Four suites, run by changed files. Goal: spend few tokens on test output, so every runner prints only FAIL lines and a total (`--verbose` prints every check).
 
 | Suite | Script | Needs | Covers |
 |---|---|---|---|
+| budget | `test:budget` | Node | Pure budget calculations in `src/budget/**` (Left Over, draws, balances: `reconcile.ts`) |
 | import | `test:import` | Node | `src/import/**`, import writes to the database, `docs/test_sheets/` |
 | sync | `test:sync` | Node | `src/storage/sync/**`, sync components |
-| dialogs | `test:dialogs` | build, `chrome-headless-shell` | Dialog focus, table control names, Actions menu, sort order, update popup, 375px layout |
+| dialogs | `test:dialogs` | build, `chrome-headless-shell` | Dialog focus, table control names, Actions menu, sort order, update popup, 375px layout, the app opening offline, the cleared-data notice |
 
 ## Which suites a change runs
 
@@ -17,7 +18,8 @@ Three suites, run by changed files. Goal: spend few tokens on test output, so ev
 | `src/import/**`, `src/components/import/**`, `tests/import/**`, `docs/test_sheets/**` | import |
 | `src/storage/sync/**`, `src/components/{Sync,WizardSync,syncForms,syncActions,useSyncState}*`, `tests/sync/**` | sync |
 | `src/storage/**`, `src/budget/**` | import and sync |
-| `src/components/**`, `src/screens/**`, `src/styles/**`, `src/rewards/**`, `src/updates/**`, `App.tsx`, `main.tsx`, `index.html`, `vite.config*`, `tests/dialogs/**` | dialogs |
+| `src/budget/**`, `tests/budget/**` | budget |
+| `src/components/**`, `src/screens/**`, `src/styles/**`, `src/rewards/**`, `src/updates/**`, `App.tsx`, `main.tsx`, `pwa.ts`, `index.html`, `vite.config*`, `tests/dialogs/**` | dialogs |
 | `docs/**` (except `test_sheets`), `*.md`, `package.json`, `.claude/**` | none |
 | anything else (for example `package-lock.json`, `src/notifications.ts`) | all |
 

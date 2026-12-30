@@ -7,22 +7,34 @@ export interface NoticeState {
   notPersisted?: boolean
   dbBlocked?: boolean
   dbChanged?: boolean
+  /** The database was deleted while the app was open (site data cleared). */
+  dbDeleted?: boolean
+  /** A new version of the app has downloaded and waits for a Reload. */
+  updateReady?: boolean
   /** Set when a Budget setup save moved Charity purchases to Miscellaneous (0009 §6). */
   charityMoved?: string
 }
 
+const DELETED_HELP = 'The budget saved on this device is gone, and changes made here now won’t be saved. Reload the page, then restore a backup or link your sheet.'
+const DELETED_ANNOUNCE = `Error: Your browser cleared this app’s data. ${DELETED_HELP}`
+
+const UPDATE_HELP = 'A new version is ready. Finish anything you are typing, then use the Reload button.'
+
 /** App-wide messages about storage and data health. */
-export function Notices({ state, onDismissPersist, onDismissInfo }: {
+export function Notices({ state, onDismissPersist, onDismissInfo, onReload }: {
   state: NoticeState
   onDismissPersist: () => void
   onDismissInfo: () => void
+  onReload: () => void
 }) {
   useAnnounce([
     state.dbChanged && 'Error: The app was updated in another tab. Reload this page before making more changes.',
+    state.dbDeleted && DELETED_ANNOUNCE,
     state.dbBlocked && 'Error: Another tab is blocking an update. Close every other Simple Budget tab or window.',
     state.loadError && `Error: Your budget couldn’t be loaded. ${state.loadError}`,
     !!state.skipped && 'Some saved records couldn’t be read.',
     state.notPersisted && 'Your browser may clear this budget. Export a backup regularly.',
+    state.updateReady && UPDATE_HELP,
     state.charityMoved,
   ].filter(Boolean).join(' '))
   return (
@@ -31,6 +43,12 @@ export function Notices({ state, onDismissPersist, onDismissInfo }: {
         <div className="banner">
           <h2 className="banner-title">Error: The app was updated in another tab</h2>
           <p>Reload this page before making more changes. Changes made here now won’t be saved.</p>
+        </div>
+      )}
+      {state.dbDeleted && (
+        <div className="banner">
+          <h2 className="banner-title">Error: Your browser cleared this app’s data</h2>
+          <p>{DELETED_HELP}</p>
         </div>
       )}
       {state.dbBlocked && (
@@ -43,6 +61,13 @@ export function Notices({ state, onDismissPersist, onDismissInfo }: {
         <div className="banner">
           <h2 className="banner-title">Error: Your budget couldn’t be loaded</h2>
           <p>{state.loadError}</p>
+        </div>
+      )}
+      {state.updateReady && (
+        <div className="banner banner-info">
+          <h2 className="banner-title">A new version is ready</h2>
+          <p>Finish anything you are typing, then reload to use the new version.</p>
+          <div className="actions"><Button type="button" onClick={onReload}>Reload</Button></div>
         </div>
       )}
       {!!state.skipped && (

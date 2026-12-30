@@ -3,7 +3,7 @@
 import { db, markTx, type SyncTab } from '../../src/storage/db'
 import { badTreeRows, budgetItemRepo, categoryRepo, checkBackup, exportBackup, settingsRepo, updateRow } from '../../src/storage/repository'
 import { seedCategories } from '../../src/storage/seed'
-import { RateLimitError } from '../../src/storage/sync/adapter'
+import { AuthError, PopupError, RateLimitError, RemoteError } from '../../src/storage/sync/adapter'
 import { OAUTH_URL, REDIRECT_PENDING_KEY } from '../../src/storage/sync/googleConfig'
 import { accessToken, isSignedIn, readRedirect, signInRedirect, signOut } from '../../src/storage/sync/googleSheets'
 import { FORMAT_ID, neutralize, SYNC_FORMAT, toCells, unneutralize } from '../../src/storage/sync/cells'
@@ -11,6 +11,7 @@ import { aadOf, decrypt, deriveKey, encrypt, newSalt } from '../../src/storage/s
 import { MAX_ROWS_PER_TAB, TOMBSTONE_MS } from '../../src/storage/sync/engine'
 import * as sync from '../../src/storage/sync/controller'
 import { FakeSheet } from './fakeSheet'
+import { APP_RETURN_URL, newRequest, readRequest, readReturn, requestUrl, returnUrl } from '../../src/storage/sync/handoff'
 import { buildTree } from '../../src/budget/tree'
 
 type Check = (ok: boolean, msg: string) => void
@@ -61,9 +62,11 @@ const catByName = async (name: string, parent?: string) => {
   return cats.find(c => c.name === name && (!parent || c.parentId === p?.id))
 }
 
+const adapterFor = (id: string) => { if (!sheets.has(id)) sheets.set(id, new FakeSheet()); return sheets.get(id)! }
+
 export async function run(check: Check) {
   sync.resetForTests()
-  await sync.configure({ adapter: id => { if (!sheets.has(id)) sheets.set(id, new FakeSheet()); return sheets.get(id)! }, clock: now })
+  await sync.configure({ adapter: adapterFor, clock: now })
 
   // ----- encryption -----
   const k = await deriveKey(PASSCODE, newSalt(), 1000)
@@ -344,6 +347,55 @@ export async function run(check: Check) {
   await syncNow()
   check(sheet().reads === readsAfter429 + 1 && !sync.syncState().error, 'sync resumes after the back-off')
 
+  // ----- the device comes back online -----
+  const browser = { window: new EventTarget(), document: Object.assign(new EventTarget(), { visibilityState: 'hidden' }) }
+  for (const [k, v] of Object.entries(browser)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+  const stopSchedule = sync.startSchedule()
+  await waitFor(() => !sync.isSyncBusy())
+  const readsBeforeOnline = sheet().reads
+  browser.window.dispatchEvent(new Event('online'))
+  await waitFor(() => sheet().reads > readsBeforeOnline)
+  await waitFor(() => !sync.isSyncBusy())
+  check(sheet().reads === readsBeforeOnline + 1, 'a sync runs when the device comes back online')
+  stopSchedule()
+  browser.window.dispatchEvent(new Event('online'))
+  await new Promise(r => setTimeout(r, 50))
+  check(sheet().reads === readsBeforeOnline + 1, 'the online trigger stops with the schedule')
+  for (const k of Object.keys(browser)) Reflect.deleteProperty(globalThis, k)
+
+  // ----- the sign-in is renewed quietly; a refusal pauses sync until the person resumes it (0015 §7.1) -----
+  const fake = { expiring: true, renews: 0, signIns: 0, renewFails: null as Error | null, signInFails: null as Error | null }
+  await sync.configure({ adapter: adapterFor, clock: now, access: {
+    needsRenewal: () => fake.expiring,
+    renew: async () => { fake.renews++; if (fake.renewFails) throw fake.renewFails; fake.expiring = false },
+    signIn: async () => { fake.signIns++; if (fake.signInFails) throw fake.signInFails; fake.expiring = false },
+  } })
+  await sync.keepSignedIn(true)
+  check(fake.renews === 1 && !fake.expiring && !sync.syncState().paused, 'a token that ends soon is renewed quietly')
+  await sync.keepSignedIn(true)
+  check(fake.renews === 1, 'a token that is fine is not renewed')
+  fake.expiring = true; fake.renewFails = new AuthError('Google needs the person')
+  await sync.keepSignedIn(true)
+  check(fake.renews === 2 && sync.syncState().paused, 'a renewal Google refuses pauses sync')
+  await sync.keepSignedIn(false)
+  check(fake.renews === 2, 'the timer does not try again while sync is paused')
+  await sync.keepSignedIn(true)
+  check(fake.renews === 3 && sync.syncState().paused, 'showing the app again tries once more')
+  fake.signInFails = new PopupError('window blocked')
+  let resumeError: unknown = null
+  await sync.resume().catch(e => { resumeError = e })
+  check(resumeError instanceof PopupError && sync.syncState().paused && fake.signIns === 1, 'Resume sync that fails keeps sync paused and reports why')
+  fake.signInFails = null
+  const readsBeforeResume = sheet().reads
+  await sync.resume()
+  await waitFor(() => sheet().reads > readsBeforeResume)
+  await waitFor(() => !sync.isSyncBusy())
+  check(!sync.syncState().paused && fake.signIns === 2 && sheet().reads === readsBeforeResume + 1, 'Resume sync signs in, clears the pause and syncs at once')
+  fake.expiring = true; fake.renewFails = new RemoteError('no network')
+  await sync.keepSignedIn(true)
+  check(!sync.syncState().paused && fake.renews === 4, 'a network failure during a renewal does not pause sync')
+  await sync.configure({ adapter: adapterFor, clock: now })
+
   // ----- settings sync; onboarding stays per device -----
   await tick() // the edit must be strictly newer than the last settings write
   await settingsRepo.update({ weekStart: 3, onboarded: true })
@@ -358,6 +410,7 @@ export async function run(check: Check) {
   await settingsRepo.update({ miscMonths: 3 })
   await syncNow()
   check((await remoteRecord('Settings', 'settings')).data.miscMonths === 3, 'the Misc. Breakdown months setting is pushed to the sheet')
+  await balancesChecks(check) // before the checks below write sheet rows stamped ahead of this device's clock
   const other = (await remoteRecord('Settings', 'settings')).data
   await remoteWrite('Settings', 'settings', now(), false, { ...other, annualColumns: 'calendar', miscMonths: 9 })
   await syncNow()
@@ -414,6 +467,78 @@ async function removedAndFormatChecks(check: Check) {
   await syncNow()
   const marks = sheet().tabs.Settings.filter(row => row[0] === FORMAT_ID)
   check(!sync.syncState().error && marks.length === 1 && String(marks[0][3]) === String(SYNC_FORMAT), 'a sheet with no format row (an older version) is marked with the current one on the next sync')
+}
+
+/** Balances (0022 §3): the starting balance, Paid from, Track balances and the draw order travel through sync and the backup, and are checked on the way in. Runs while linked. */
+async function balancesChecks(check: Check) {
+  const emergency = (await catByName('Emergency'))!
+  const brokerage = (await catByName('Brokerage'))!
+  const groceries = (await catByName('Groceries'))!
+  check(emergency.seedKey === 'emergency' && brokerage.seedKey === 'brokerage' && !groceries.seedKey, 'the seed Savings items carry their seed keys, Brokerage is one of them')
+  await tick()
+  const SET_AT = 1_780_000_000_000
+  await categoryRepo.update(emergency.id!, { openingBalance: 1200, balanceAsOf: '2026-06-01', balanceSetAt: SET_AT })
+  const buy = await budgetItemRepo.add({ categoryId: groceries.id!, amount: 25, date: '2026-06-10', paidFrom: emergency.uid })
+  await settingsRepo.update({ trackBalances: true, drawOrder: [emergency.uid!, brokerage.uid!] })
+  await syncNow()
+  const remoteCat = (await remoteRecord('Categories', emergency.uid!)).data
+  check(remoteCat.openingBalance === 1200 && remoteCat.balanceAsOf === '2026-06-01' && remoteCat.balanceSetAt === SET_AT && remoteCat.seedKey === 'emergency', 'the starting balance, the time it was saved and the seed key are pushed to the sheet')
+  check((await remoteRecord('Purchases', (await db.budgetItems.get(buy))!.uid!)).data.paidFrom === emergency.uid, 'Paid from is pushed with the purchase')
+  const settingsNow = (await remoteRecord('Settings', 'settings')).data
+  check(settingsNow.trackBalances === true && JSON.stringify(settingsNow.drawOrder) === JSON.stringify([emergency.uid, brokerage.uid]), 'Track balances and the draw order are pushed to the sheet')
+
+  // Another device sends values that are not valid: each is dropped or refused, the rest is kept.
+  const buyUid = (await db.budgetItems.get(buy))!.uid!
+  await tick()
+  await remoteWrite('Purchases', buyUid, now(), false, { ...(await remoteRecord('Purchases', buyUid)).data, paidFrom: groceries.uid })
+  await remoteWrite('Settings', 'settings', now(), false, { ...settingsNow, drawOrder: [brokerage.uid, 'not-a-record', groceries.uid, brokerage.uid] })
+  await remoteWrite('Categories', emergency.uid!, now(), false, { ...remoteCat, openingBalance: -5 })
+  await syncNow()
+  check((await db.budgetItems.get(buy))?.paidFrom === undefined, 'a Paid from that is not a Savings item is dropped when pulled')
+  check(JSON.stringify((await settingsRepo.get()).drawOrder) === JSON.stringify([brokerage.uid]), 'a pulled draw order keeps only Savings items, each once')
+  check((await db.categories.get(emergency.id!))?.openingBalance === 1200, 'a pulled negative starting balance is refused and the row keeps its balance')
+  // The time a balance was saved: a good one is pulled; a negative, fractional or text one, or one with no balance, is refused and the row keeps what it had.
+  await tick()
+  await remoteWrite('Categories', emergency.uid!, now(), false, { ...remoteCat, balanceSetAt: SET_AT + 5 })
+  await syncNow()
+  check((await db.categories.get(emergency.id!))?.balanceSetAt === SET_AT + 5, 'a pulled balance time is kept')
+  const { openingBalance: _o, balanceAsOf: _a, ...noBalance } = remoteCat
+  for (const [what, data] of [['negative', { ...remoteCat, balanceSetAt: -1 }], ['fractional', { ...remoteCat, balanceSetAt: 1.5 }], ['text', { ...remoteCat, balanceSetAt: 'now' }], ['without a balance', { ...noBalance, balanceSetAt: SET_AT }]] as const) {
+    await tick()
+    await remoteWrite('Categories', emergency.uid!, now(), false, data)
+    await syncNow()
+    const row = await db.categories.get(emergency.id!)
+    check(row?.balanceSetAt === SET_AT + 5 && row?.openingBalance === 1200, `a pulled ${what} balance time is refused and the row keeps its balance and time`)
+  }
+
+  // The backup keeps the same fields and drops a Paid from or draw order entry that names something else.
+  await budgetItemRepo.update(buy, { paidFrom: emergency.uid })
+  await settingsRepo.update({ drawOrder: [emergency.uid!] })
+  const exported = JSON.parse(JSON.stringify(await exportBackup()))
+  exported.budgetItems.find((i: { id: number }) => i.id === buy).paidFrom = groceries.uid
+  exported.settings[0].drawOrder = [emergency.uid, groceries.uid]
+  const checked = checkBackup(exported)
+  check(checked.budgetItems.find(i => i.id === buy)?.paidFrom === undefined && JSON.stringify(checked.settings[0].drawOrder) === JSON.stringify([emergency.uid]), 'the backup check drops a Paid from and a draw order entry that are not Savings items')
+  const kept = checkBackup(JSON.parse(JSON.stringify(await exportBackup())))
+  check(kept.budgetItems.find(i => i.id === buy)?.paidFrom === emergency.uid && kept.categories.find(c => c.id === emergency.id)?.openingBalance === 1200 && kept.categories.find(c => c.id === emergency.id)?.balanceSetAt === SET_AT + 5 && kept.settings[0].trackBalances === true, 'the backup keeps Paid from, the starting balance, the time it was saved and Track balances')
+  const bad = JSON.parse(JSON.stringify(await exportBackup()))
+  bad.categories.find((c: { id: number }) => c.id === emergency.id).balanceAsOf = undefined
+  let refused = false
+  try { checkBackup(bad) } catch { refused = true }
+  check(refused, 'a backup with a starting balance but no date is refused')
+  for (const [what, set] of [['negative', -1], ['fractional', 1.5], ['text', 'now']] as const) {
+    const odd = JSON.parse(JSON.stringify(await exportBackup()))
+    odd.categories.find((c: { id: number }) => c.id === emergency.id).balanceSetAt = set
+    let no = false
+    try { checkBackup(odd) } catch { no = true }
+    check(no, `a backup with a ${what} balance time is refused`)
+  }
+  const orphan = JSON.parse(JSON.stringify(await exportBackup()))
+  const orphanRow = orphan.categories.find((c: { id: number }) => c.id === emergency.id)
+  delete orphanRow.openingBalance; delete orphanRow.balanceAsOf
+  let orphaned = false
+  try { checkBackup(orphan) } catch { orphaned = true }
+  check(orphaned, 'a backup with a balance time but no balance is refused')
 }
 
 /** Update in Week and Month (0019 §4): Item Search moves the records in the period, or renames the row in place. */
@@ -481,4 +606,17 @@ async function redirectSignInChecks(check: Check) {
   const unticked = (() => { const s = leave('backup').get('state'); return back(`access_token=tok&expires_in=3599&scope=openid&state=${s}`) })()
   check(!!unticked?.error?.includes('left unticked') && !isSignedIn(), 'the sync permission left unticked is reported and gives no sign-in')
   signOut()
+
+  // Sign-in for the Android app: only the app that asked can open the answer.
+  const app = await newRequest(true)
+  const asked = readRequest(new URL(requestUrl('https://example.test/', app.request)).hash)
+  check(asked?.key === app.request.key && asked.state === app.request.state && asked.pick, 'the web version reads the app’s sign-in request')
+  const link = await returnUrl(asked!, { token: 'tok-secret', expiresIn: 3599, sheetId: 'sheet1' })
+  check(link.startsWith(`${APP_RETURN_URL}?`) && !link.includes('tok-secret'), 'the token is not readable in the link back to the app')
+  const got = await readReturn(link, app.request, app.secret)
+  check(got?.token === 'tok-secret' && got.sheetId === 'sheet1', 'the app opens the answer to its own request')
+  const other = await newRequest(true)
+  check(await readReturn(link, app.request, other.secret) === null, 'another app’s key cannot open it')
+  check(await readReturn(link, other.request, other.secret) === null, 'an answer to another request is ignored')
+  check(readRequest('#access_token=x') === null, 'an ordinary address is not a sign-in request')
 }
