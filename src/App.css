@@ -91,6 +91,11 @@
   font: inherit;
 }
 .input[aria-invalid="true"] { border: var(--border-medium) solid var(--color-alert); }
+/* The file chooser's button looks like the app's other secondary buttons. */
+.input[type="file"] { padding: var(--space-xs); }
+.input::file-selector-button { min-height: var(--size-target-min); margin-inline-end: var(--space-sm); padding: var(--space-xs) var(--space-md); background: var(--color-background-page); color: var(--color-primary-background);
+  border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-md); font: inherit; font-weight: var(--font-weight-bold); cursor: pointer; }
+.input::file-selector-button:hover { background: var(--color-border); }
 .input[aria-disabled="true"], .checkbox[aria-disabled="true"] { opacity: var(--opacity-disabled); cursor: not-allowed; }
 /* Budget setup, Delete items (0019 §5): the button above the table, and Cancel and Delete under it. */
 .setup-delete { margin-block-end: var(--space-md); }
@@ -492,18 +497,20 @@ nav.toolbar .btn.icon { flex: none; }
 .title-row { display: flex; align-items: center; gap: var(--space-md); }
 .title-row .title { margin: 0; }
 .title-row .version { margin-inline-start: auto; font-size: var(--font-size-sm); color: var(--color-text-description); }
-/* The help and info buttons keep their size for tapping; the drawn circle is only as tall as the text beside it. */
+/* The help and info buttons keep their size for tapping; the drawn circle is as tall as a capital letter of the text beside it. */
 .help-btn, .info-button { position: relative; isolation: isolate; padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-primary-background); line-height: 1; cursor: pointer; }
 .help-btn::before, .info-button::before { content: ''; position: absolute; z-index: -1; top: 50%; left: 50%; translate: -50% -50%; width: var(--size-circle); height: var(--size-circle);
   border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-pill); }
 .help-btn:hover::before, .info-button:hover::before { background: var(--color-border); }
-.help-btn { --size-circle: var(--font-size-title); width: var(--size-touch); height: var(--size-touch); margin-inline: calc((var(--size-circle) - var(--size-touch)) / 2);
+.help-btn { --size-circle: calc(var(--font-size-title) * var(--ratio-cap-height)); width: var(--size-touch); height: var(--size-touch); margin-inline: calc((var(--size-circle) - var(--size-touch)) / 2);
   font: inherit; font-weight: var(--font-weight-bold); font-size: calc(var(--size-circle) * var(--ratio-circle-text)); }
 /* Info button beside a field label and its floating note (v0.7 step 15e; mockup v0.7-info-buttons Option B). */
 /* Every label row is as tall as one with an info button, so labels and controls line up across a row. */
 .label-row { display: flex; align-items: center; position: relative; min-height: calc(var(--size-target-min) + 2 * var(--space-control)); }
-.info-button { --size-circle: var(--font-size-base); flex: none; margin: var(--space-control); width: var(--size-target-min); height: var(--size-target-min);
-  font: italic var(--font-weight-bold) calc(var(--size-circle) * var(--ratio-circle-text)) var(--font-family-serif); line-height: 1; }
+.info-button { --size-circle: calc(var(--font-size-label) * var(--ratio-cap-height)); flex: none; margin: var(--space-control); width: var(--size-target-min); height: var(--size-target-min);
+  font: italic var(--font-weight-bold) calc(var(--size-circle) * var(--ratio-circle-text-small)) var(--font-family-serif); line-height: 1; }
+.info-button::before { border-width: var(--border-thin); }
+.label-row .info-button { top: calc(-1 * var(--font-size-label) * var(--ratio-circle-raise)); }
 .info-button[aria-expanded="true"] { color: var(--color-primary-foreground); }
 .info-button[aria-expanded="true"]::before { background: var(--color-primary-background); }
 .info-note { position: absolute; z-index: 2; inset-inline: var(--space-control); top: calc(100% - var(--space-xs)); margin: 0; padding: var(--space-sm);
@@ -617,6 +624,8 @@ nav.toolbar .btn.icon { flex: none; }
 .toggle { display: inline-grid; grid-auto-flow: column; grid-auto-columns: var(--size-toggle-option); overflow: hidden; border: var(--border-medium) solid var(--color-primary-background); border-radius: var(--radius-pill); background: var(--color-background-page); }
 .toggle-option { position: relative; display: flex; align-items: center; justify-content: center; min-height: var(--size-touch); padding: 0 var(--space-md); color: var(--color-primary-background); font-weight: var(--font-weight-normal); cursor: pointer; }
 .toggle-option + .toggle-option { border-left: var(--border-thin) solid var(--color-primary-background); }
+/* No divider on either side of the chosen option: its fill already marks the edge. */
+.toggle-option:has(:checked), .toggle-option:has(:checked) + .toggle-option { border-left-color: transparent; }
 .toggle-option input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .toggle-option:has(:checked) { background: var(--color-fill); color: var(--color-fill-foreground); font-weight: var(--font-weight-bold); }
 .toggle-option:has(:focus-visible) { outline: var(--focus-width) solid var(--color-info); outline-offset: var(--focus-offset-inset); }

@@ -3,14 +3,16 @@
 :root[data-theme='glow'] .main { background: transparent; }
 :root[data-theme='glow'] .dialog { background: var(--glow-dialog); border: var(--border-thin) solid var(--glow-edge); }
 :root[data-theme='glow'] .title { background: var(--glow-title); background-clip: text; color: transparent; font-size: var(--glow-font-size-title); white-space: nowrap; }
+:root[data-theme='glow'] .help-btn { --size-circle: calc(var(--glow-font-size-title) * var(--ratio-cap-height)); }
 
 :root[data-theme='glow'] :is(.input, .choice-button) { background: var(--glow-surface); border: var(--border-thin) solid var(--glow-edge); box-shadow: var(--glow-lift); }
 :root[data-theme='glow'] .input[aria-invalid="true"] { border: var(--border-medium) solid var(--color-alert); }
+:root[data-theme='glow'] .input::file-selector-button { background: var(--glow-control); border-color: var(--glow-edge); border-radius: var(--glow-radius-button); }
 :root[data-theme='glow'] .choice-button:has(:checked) { background: var(--color-fill); border-color: var(--color-fill-border); }
 :root[data-theme='glow'] .btn { border-radius: var(--glow-radius-button); }
 :root[data-theme='glow'] .btn.secondary { background: var(--glow-control); border-color: var(--glow-edge); }
-:root[data-theme='glow'] .btn:not(.secondary, .danger) { background: var(--glow-button); border-color: transparent; color: var(--glow-button-text); box-shadow: var(--glow-button-shadow); }
-:root[data-theme='glow'] .btn:not(.secondary, .danger, :disabled, [aria-disabled="true"]):hover { background: var(--glow-button); border-color: var(--color-primary-hover); color: var(--glow-button-text); }
+:root[data-theme='glow'] .btn:not(.secondary, .danger) { background: var(--glow-button) border-box; border-color: transparent; color: var(--glow-button-text); box-shadow: var(--glow-button-shadow); }
+:root[data-theme='glow'] .btn:not(.secondary, .danger, :disabled, [aria-disabled="true"]):hover { background: var(--glow-button) border-box; border-color: var(--color-primary-hover); color: var(--glow-button-text); }
 :root[data-theme='glow'] .actions-end .btn:not(.secondary, .danger) { flex: 1; min-height: var(--glow-size-main-button); }
 
 :root[data-theme='glow'] .acc { background: var(--glow-card); box-shadow: var(--glow-lift); }
@@ -26,7 +28,7 @@
 :root[data-theme='glow'] .table tbody tr > :last-child { border-radius: 0 var(--glow-radius-row) var(--glow-radius-row) 0; }
 
 :root[data-theme='glow'] .toggle { border-color: var(--glow-edge); background: var(--glow-control); }
-:root[data-theme='glow'] .toggle-option:has(:checked) { background: var(--glow-button); color: var(--glow-button-text); border-radius: var(--glow-radius-chip); }
+:root[data-theme='glow'] .toggle-option:has(:checked) { background: var(--glow-button) border-box; color: var(--glow-button-text); }
 
 /* High-contrast modes drop background images, which would leave the title invisible. */
 @media (forced-colors: active) {

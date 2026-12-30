@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.8.16",
+      "changes": [
+        "Switches no longer show a line beside the chosen option.",
+        "In the light Glow look, the chosen option now has straight inner edges.",
+        "The Choose File button matches the rest of the app.",
+        "The ? and i circles are now sized and lined up to their text."
+      ]
+    },
+    {
       "version": "0.8.15",
       "changes": [
         "Advanced options has a new Appearance section. Mode picks light, dark or your device’s setting.",

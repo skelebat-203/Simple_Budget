@@ -115,6 +115,9 @@
   /* Controls */
   --size-touch: 44px; /* smallest touch target (WCAG 2.5.8 and the app standard) */
   --ratio-circle-text: 0.65; /* the ? or i inside its circle, as a share of the circle */
+  --ratio-circle-text-small: 0.8; /* the same for the small i circle, so the letter can still be made out */
+  --ratio-cap-height: 0.72; /* height of a capital letter, as a share of its font size */
+  --ratio-circle-raise: 0.2; /* lifts the small i circle onto the label's baseline, as a share of the label's font size */
   --size-target-min: 24px; /* WCAG 2.5.8 minimum for small buttons and links in lists */
   --space-control: 5px; /* margin on every side of an interactive control, so neighbours are at least 10px apart (components.md) */
   --size-fill: calc(100% - 2 * var(--space-control)); /* a control that fills its container, less its margin (0012 G4) */
@@ -214,7 +217,6 @@
   --glow-total: #e6dcff;
   --glow-purchase: #fbfaff;
   --glow-radius-button: var(--radius-pill);
-  --glow-radius-chip: var(--radius-pill);
   --glow-radius-box: 24px;
 }
 :root[data-theme='glow'][data-mode='dark'] {
@@ -241,7 +243,6 @@
   --glow-total: #2c2545;
   --glow-purchase: #17161d;
   --glow-radius-button: var(--radius-md);
-  --glow-radius-chip: 0px;
   --glow-radius-box: 0px;
 }
 :root[data-theme='glow'] {
