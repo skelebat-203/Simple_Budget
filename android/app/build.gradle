@@ -1,5 +1,14 @@
 apply plugin: 'com.android.application'
 
+// The version comes from package.json. versionCode is a literal there so F-Droid can read it;
+// the build fails if it does not match major*10000 + minor*100 + patch.
+def pkg = new groovy.json.JsonSlurper().parse(new File(rootDir.parentFile, 'package.json'))
+def (major, minor, patch) = pkg.version.tokenize('.').collect { it as int }
+def versionPartMax = 99
+if (minor > versionPartMax || patch > versionPartMax || pkg.versionCode != major * 10000 + minor * 100 + patch) {
+    throw new GradleException("package.json versionCode ${pkg.versionCode} does not match version ${pkg.version}")
+}
+
 android {
     namespace = "dev.wyrcan.simplebudget"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +16,8 @@ android {
         applicationId "dev.wyrcan.simplebudget"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode pkg.versionCode
+        versionName pkg.version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -20,7 +29,13 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            vcsInfo.include false
         }
+    }
+    // No Google-signed dependency block in the APK (F-Droid rejects it).
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
     }
 }
 

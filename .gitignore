@@ -47,3 +47,7 @@ tools/browsers/
 tools/android-sdk/
 tools/android-user/
 tools/gradle-home/
+# Android signing key and its password
+tools/signing/
+# Signed release files
+release/
