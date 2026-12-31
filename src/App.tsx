@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AddBudget } from './screens/AddBudget'
 import { Budget } from './screens/Budget'
@@ -24,7 +25,7 @@ import { BALANCES_ENABLED } from './features'
 import { syncDailyReminder } from './notifications'
 
 const PERSIST_DISMISSED = 'simple-budget:persist-dismissed'
-const LOAD_ERROR = 'Reload the page to try again. If this keeps happening, your browser may be blocking storage for this app.'
+const LOAD_ERROR = t('load_error')
 
 function App() {
   const [cats, setCats] = useState<Category[]>([])
@@ -159,8 +160,8 @@ function App() {
   return (
     <main className="main">
       <div className="title-row">
-        <h1 className="title">Simple Budget</h1>
-        <button type="button" className="help-btn" id="help-button" aria-label="Help"
+        <h1 className="title">{t('app_name')}</h1>
+        <button type="button" className="help-btn" id="help-button" aria-label={t('help')}
           onClick={() => setHelpOpen(true)}>
           <span aria-hidden="true">?</span>
         </button>
@@ -169,9 +170,9 @@ function App() {
       <RewardLayer enabled={rewardsEnabled} />
       <Notices state={notices} onDismissPersist={dismissPersist} onDismissInfo={() => note({ charityMoved: undefined })} onReload={() => void reloadForUpdate()} />
       <SyncPaused paused={syncState.paused && syncState.linked} />
-      <Tabs label="Sections" tabs={[
-        { id: 'add', label: 'Add purchase', panel: <AddBudget roots={roots} items={items} calendar={calendar} onSaved={saved} /> },
-        { id: 'budget', label: 'Budget', panel: <Budget roots={roots} items={items} range={range} onRangeChange={setRange} calendar={calendar} onChanged={saved} /> },
+      <Tabs label={t('sections')} tabs={[
+        { id: 'add', label: t('add_purchase'), panel: <AddBudget roots={roots} items={items} calendar={calendar} onSaved={saved} /> },
+        { id: 'budget', label: t('budget'), panel: <Budget roots={roots} items={items} range={range} onRangeChange={setRange} calendar={calendar} onChanged={saved} /> },
       ]} />
       {update && <UpdatePopup updates={update} version={__APP_VERSION__} onClose={() => setUpdate(null)} />}
       {helpOpen && (

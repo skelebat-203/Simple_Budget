@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useState } from 'react'
 import { useAnnounce } from './ui/announcer'
 import { Button, Dialog } from './ui'
@@ -27,20 +28,20 @@ export function Backup({ onClose, onRestored, onImported, onboarded, pickedId, o
       a.download = `simple-budget-backup-${isoDate(new Date())}.json`
       a.click()
       setTimeout(() => URL.revokeObjectURL(url), 0)
-      setStatus(`Backup saved: ${data.budgetItems.length} amounts and ${data.categories.length} categories.`)
+      setStatus(t('backup_saved', data.budgetItems.length, data.categories.length))
     } catch {
-      setError('Error: The backup couldn’t be created. Try again.')
+      setError(t('err_backup'))
     }
   }
 
   return (
-    <Dialog id="backup-dialog" title="Backup" onClose={onClose} className="backup"
-      buttons={<Button type="button" className="secondary" id="backup-close" onClick={onClose}>Close</Button>}>
+    <Dialog id="backup-dialog" title={t('backup')} onClose={onClose} className="backup"
+      buttons={<Button type="button" className="secondary" id="backup-close" onClick={onClose}>{t('close')}</Button>}>
       <section className="field" aria-labelledby="backup-export-heading">
-        <h3 id="backup-export-heading" className="label">Export</h3>
-        <p className="help">Your budget is stored only in this browser. Save a backup file regularly so you can restore it if the browser clears its data.</p>
+        <h3 id="backup-export-heading" className="label">{t('export')}</h3>
+        <p className="help">{t('export_help')}</p>
         <div className="actions">
-          <Button type="button" onClick={download}>Export backup</Button>
+          <Button type="button" onClick={download}>{t('export_backup')}</Button>
         </div>
         {error && <p className="error">{error}</p>}
       </section>

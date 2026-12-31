@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { useEffect, useId, useState } from 'react'
 import { announce } from './announcer'
 
@@ -74,7 +75,7 @@ export function Combobox({ id, label, groups, query, search, onQueryChange, onPi
   const flat = shown.flatMap(x => [...(x.head ? [x.head] : []), ...x.options])
 
   useEffect(() => {
-    if (announceCount && open && q) announce(flat.length === 1 ? '1 choice available.' : `${flat.length} choices available.`)
+    if (announceCount && open && q) announce(flat.length === 1 ? t('choice_one') : t('choice_many', flat.length))
   }, [announceCount, open, q, flat.length])
   // Keep the active option in view below the sticky heading.
   useEffect(() => {

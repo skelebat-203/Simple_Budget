@@ -1,7 +1,9 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { formatAmount, periodsFor, type Calendar } from '../budget/tree'
 import type { MiscRow } from '../budget/miscGroup'
 import { slug } from '../budget/validate'
+import { nameLabel } from '../i18n/names'
 import { pinItem, RowInUseError } from '../storage/repository'
 import { isSyncBusy } from '../storage/sync/controller'
 import { useAnnounce } from './ui/announcer'
@@ -46,12 +48,12 @@ export function MiscBreakdown({ rows, calendar, date, onChanged }: {
     setBusy(true)
     try {
       await pinItem(r.cat.id)
-      setStatus(`Saved ${r.cat.name} for future. It now has its own row in the Annual table.`)
+      setStatus(t('misc_saved', nameLabel(r.cat.name)))
       const next = rows.slice(k + 1).find(x => !x.catchAll) ?? rows.slice(0, k).reverse().find(x => !x.catchAll)
       focusAfter.current = next ? saveId(next) : 'misc-heading'
       onChanged()
     } catch (err) {
-      setError(err instanceof RowInUseError ? `Error: ${r.cat.name} wasn’t saved because ${err.message}` : `Error: ${r.cat.name} wasn’t saved. Try again.`)
+      setError(err instanceof RowInUseError ? t('err_not_saved_because', nameLabel(r.cat.name), err.message) : t('err_not_saved', nameLabel(r.cat.name)))
     } finally {
       setBusy(false)
     }
@@ -59,9 +61,9 @@ export function MiscBreakdown({ rows, calendar, date, onChanged }: {
 
   return (
     <section className="misc-breakdown" aria-labelledby="misc-heading">
-      <h3 id="misc-heading" className="misc-heading" tabIndex={-1}>Misc. Breakdown</h3>
+      <h3 id="misc-heading" className="misc-heading" tabIndex={-1}>{t('misc_title')}</h3>
       <p className="help">
-        {calendar.miscMonths ? `Items bought in ${calendar.miscMonths} or fewer of these 12 months are counted in the Misc row.` : 'No items are counted in the Misc row by months. Budget setup › Preferences changes this.'} Save for future gives an item its own row.
+        {calendar.miscMonths ? t('misc_help', calendar.miscMonths) : t('misc_help_off')}
       </p>
       <div className="table-heading"><h4 id="misc-caption" className="table-title">{title}</h4></div>
       {/* Focusable so a keyboard can scroll it sideways. */}
@@ -69,29 +71,29 @@ export function MiscBreakdown({ rows, calendar, date, onChanged }: {
         <table ref={tableRef} className="table budget-table misc-table" aria-labelledby="misc-heading misc-caption">
           <thead>
             <tr>
-              <th scope="col" className="name">Item</th>
+              <th scope="col" className="name">{t('col_item')}</th>
               {columns.map(p => <th key={p.label} scope="col" className="num period-start" aria-label={p.fullLabel}>{p.label}</th>)}
               {total && <th scope="col" className="num period-start">{total.label}</th>}
-              <th scope="col" className="name">Save</th>
+              <th scope="col" className="name">{t('save')}</th>
             </tr>
           </thead>
           <tbody>
             {rows.length ? rows.map((r, k) => (
               <tr key={r.cat.id} className="row">
                 <th scope="row" className="name" id={rowId(r)}>
-                  <span className="name-line">{r.cat.name}</span>
-                  {r.catchAll && <span className="sr-only"> (purchases saved without an item)</span>}
+                  <span className="name-line">{nameLabel(r.cat.name)}</span>
+                  {r.catchAll && <span className="sr-only"> {t('no_item_purchases')}</span>}
                 </th>
                 {r.byMonth.map((v, m) => <td key={m} className={`num period-start${v < 0 ? ' neg' : ''}`}>{formatAmount(v)}</td>)}
                 <td className={`num period-start${r.total < 0 ? ' neg' : ''}`}>{formatAmount(r.total)}</td>
                 <td className="row-actions">
                   {!r.catchAll && (
                     <Button type="button" className="secondary small" id={saveId(r)} disabled={busy}
-                      aria-label={`Save for future: ${r.cat.name}`} aria-describedby={rowId(r)} onClick={() => save(r, k)}>Save for future</Button>
+                      aria-label={t('save_future_name', nameLabel(r.cat.name))} aria-describedby={rowId(r)} onClick={() => save(r, k)}>{t('save_future')}</Button>
                   )}
                 </td>
               </tr>
-            )) : <tr><td className="empty" colSpan={columns.length + 3}>No Incidentals items are counted in Misc in these 12 months.</td></tr>}
+            )) : <tr><td className="empty" colSpan={columns.length + 3}>{t('misc_none')}</td></tr>}
           </tbody>
         </table>
       </div>

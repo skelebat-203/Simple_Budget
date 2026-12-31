@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { t } from '../../i18n'
 
 /**
  * Info button beside a field's label (v0.7 step 15e, human 2026-11-26). Press it to show the field's supporting text
@@ -33,7 +34,7 @@ export function InfoButton({ id, name, children }: { id: string; name: string; c
 
   return (
     <>
-      <button ref={button} type="button" className="info-button" aria-expanded={open} aria-label={`${name} help`}
+      <button ref={button} type="button" className="info-button" aria-expanded={open} aria-label={t('name_help', name)}
         onClick={() => setOpen(o => !o)}>
         <span aria-hidden="true">i</span>
       </button>

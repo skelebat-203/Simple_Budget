@@ -1,5 +1,6 @@
 // Spreadsheet import (0013): read a file, preview it against the database, then
 // `applyImport` (storage/repository.ts) writes the confirmed preview.
+import { t } from '../i18n'
 import { budgetItemRepo, categoryRepo } from '../storage/repository'
 import { readCsv } from './csv'
 import { NOT_ODS, readOds } from './ods'
@@ -23,20 +24,20 @@ const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]
  * or one that can't be read; nothing is written.
  */
 export async function readImportFile(file: File): Promise<Workbook> {
-  if (file.size > IMPORT_MAX_BYTES) throw new ImportError('File is larger than 5 MB. Save a copy with fewer sheets and try again.')
+  if (file.size > IMPORT_MAX_BYTES) throw new ImportError(t('f_large'))
   const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase()
-  if (ext !== 'csv' && ext !== 'xlsx' && ext !== 'ods') throw new ImportError('Unsupported file type. Choose a .csv, .xlsx, .ods or .json file.')
+  if (ext !== 'csv' && ext !== 'xlsx' && ext !== 'ods') throw new ImportError(t('f_type'))
   const data = new Uint8Array(await file.arrayBuffer())
   const zip = ZIP_MAGIC.every((b, i) => data[i] === b)
   if (ext === 'xlsx') {
-    if (!zip) throw new ImportError('File isn’t a real .xlsx file, so it can’t be read.')
+    if (!zip) throw new ImportError(t('f_not_xlsx'))
     return readXlsx(data)
   }
   if (ext === 'ods') {
     if (!zip) throw new ImportError(NOT_ODS)
     return readOds(data)
   }
-  if (zip || data.includes(0)) throw new ImportError('File isn’t a text CSV file, so it can’t be read.')
+  if (zip || data.includes(0)) throw new ImportError(t('f_not_csv'))
   const name = file.name.replace(/\.csv$/i, '')
   return { format: 'csv', sheets: [readCsv(new TextDecoder().decode(data), name)] }
 }

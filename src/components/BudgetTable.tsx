@@ -1,6 +1,8 @@
+import { dateLocale, t } from '../i18n'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { BudgetItem, Range } from '../storage/db'
-import { actualFor, ancestors, childColor, domId, flatten, estimateTotal, isoDate, formatAmount, isHidden, isTotal, periodsFor, rangeHasEstimates, repeatedNames, scheduleText, spokenName, type Calendar, type CatNode, type Period } from '../budget/tree'
+import { nameLabel } from '../i18n/names'
+import { actualFor, ancestors, childColor, domId, flatten, estimateTotal, isoDate, formatAmount, money, sample, showDate, isHidden, isTotal, periodsFor, rangeHasEstimates, repeatedNames, scheduleText, spokenName, type Calendar, type CatNode, type Period } from '../budget/tree'
 import { slug } from '../budget/validate'
 import { addNewItem, budgetItemRepo, categoryRepo, NameTakenError, RowInUseError, updateRow } from '../storage/repository'
 import { PurchaseDialog } from './PurchaseDialog'
@@ -18,10 +20,10 @@ import { isSyncBusy } from '../storage/sync/controller'
 import { Chevron } from './ui/Expander'
 
 /** While a sync runs the tables take no changes (0015 Q4). */
-export const SYNC_BUSY = 'Error: Sync is running. Try again in a moment.'
+export const SYNC_BUSY = t('sync_busy')
 
 /** Note on an imported purchase whose date was not in the file (0013 §5). */
-const UNDATED_NOTE = 'Date not in the imported file. It was placed on the first day of its week or month.'
+const UNDATED_NOTE = t('undated_note')
 
 /**
  * Table actions, each opening a dialog: 'update' from a row's Update button (Week, Month),
@@ -34,13 +36,13 @@ const GRID = '__grid__'
 
 /** A negative Day purchase (refund or credit) is listed as a return, "(-$n.nn)" (v0.7 step 9). Totals still add the negative amount. */
 const isReturn = (i: BudgetItem) => i.amount < 0
-const purchaseAmount = (i: BudgetItem) => isReturn(i) ? `(-$${formatAmount(-i.amount)})` : formatAmount(i.amount) || '0.00'
-const purchaseNoun = (i: BudgetItem) => isReturn(i) ? `return of $${formatAmount(-i.amount)}` : `purchase of ${formatAmount(i.amount) || '0.00'}`
+const purchaseAmount = (i: BudgetItem) => isReturn(i) ? `(-${money(-i.amount)})` : formatAmount(i.amount) || sample(0)
+const purchaseNoun = (i: BudgetItem) => isReturn(i) ? t('return_of', money(-i.amount)) : t('purchase_of', formatAmount(i.amount) || sample(0))
 /** A negative amount in a cell is shown like a return, "(-85.00)"; money in the Left Over row shows 0.00 for zero. */
 const cellAmount = (n: number) => n < 0 ? `(-${formatAmount(-n)})` : formatAmount(n)
 const PENCIL_SIZE = 18
 const CENTS = 100
-const charityText = (n: number) => n ? ` Your ${n} Charity purchase${n === 1 ? '' : 's'} moved to Charity › Miscellaneous.` : ''
+const charityText = (n: number) => n ? ' ' + t(n === 1 ? 'charity_table_one' : 'charity_table_many', n === 1 ? nameLabel('Charity') : n, nameLabel('Miscellaneous'), nameLabel('Charity')) : ''
 
 /**
  * Budget table per docs/design/0004-table-design.md: tree order, indents
@@ -136,8 +138,8 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
   const purchasesOf = (n: CatNode) => day
     ? shownItems.filter(i => i.categoryId === n.cat.id && i.date === periods[0].from).sort((a, b) => a.createdAt - b.createdAt)
     : []
-  const purchaseTime = (i: BudgetItem) => new Date(i.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-  const purchaseLabel = (i: BudgetItem) => `${isReturn(i) ? 'Return' : 'Purchase'}, ${purchaseTime(i)}`
+  const purchaseTime = (i: BudgetItem) => new Date(i.createdAt).toLocaleTimeString(dateLocale, { hour: 'numeric', minute: '2-digit' })
+  const purchaseLabel = (i: BudgetItem) => t(isReturn(i) ? 'time_return' : 'time_purchase', purchaseTime(i))
   /** Prefixed: two Day tables (Budget and Add purchase) can list the same purchase. */
   const purchaseId = (n: CatNode, i: BudgetItem) => [`${idBase}_update_purchase`, n.parent && slug(n.parent.cat.name), slug(n.cat.name), i.id].filter(Boolean).join('-')
   /** Row header ids: every control in a row is described by its row header (digital_accessibility.md, Tables). */
@@ -152,10 +154,10 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
     try {
       await budgetItemRepo.remove(i.id!)
     } catch {
-      return `Error: The ${n.cat.name} purchase wasn’t deleted. Try again.`
+      return t('err_purchase_not_deleted', nameLabel(n.cat.name))
     }
     setDlg(null)
-    setStatus(`Deleted the ${say(n)} ${purchaseNoun(i)}.`)
+    setStatus(t('deleted_one_record', say(n), purchaseNoun(i)))
     focusAfter.current = next
     onChanged?.()
   }
@@ -169,9 +171,9 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
   const takesAmounts = (n: CatNode) => !isTotal(n) && n.cat.name !== 'Net Income'
   function act(n: CatNode, a: Act, purchase?: BudgetItem) {
     if (a === 'delete' && !purchase) {
-      const why = n.children.length ? 'delete its items first'
-        : items.filter(i => i.categoryId === n.cat.id).length > 1 ? 'it has more than one purchase; delete them under Add purchase first' : ''
-      if (why) { setDlg(null); setNotice(`${say(n)} can’t be deleted yet: ${why}.`); return }
+      const why = n.children.length ? t('why_items')
+        : items.filter(i => i.categoryId === n.cat.id).length > 1 ? t('why_purchases') : ''
+      if (why) { setDlg(null); setNotice(t('cant_delete', say(n), why)); return }
     }
     setError(''); setNotice('')
     setDlg({ act: a, n, purchase })
@@ -179,21 +181,23 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
 
   /** Annual's pencil: a name change only (0009 §4). */
   async function saveRename(n: CatNode, name: string): Promise<SaveResult> {
+    // The box opens with the translated name: saving it unchanged must not rename the row.
+    if (name.trim() === nameLabel(n.cat.name)) { setDlg(null); return }
     if (isSyncBusy()) return SYNC_BUSY
     try {
       await categoryRepo.rename(n.cat.id, name)
     } catch (err) {
-      if (err instanceof NameTakenError) return `Invalid: Name ${err.message}`
-      if (err instanceof RowInUseError) { setDlg(null); setError(`Error: ${n.cat.name} wasn’t renamed because ${err.message}`); onChanged?.(); return }
-      return `Error: ${n.cat.name} wasn’t renamed. Try again.`
+      if (err instanceof NameTakenError) return t('name_taken', err.message)
+      if (err instanceof RowInUseError) { setDlg(null); setError(t('err_not_renamed_because', nameLabel(n.cat.name), err.message)); onChanged?.(); return }
+      return t('err_not_renamed', nameLabel(n.cat.name))
     }
     setDlg(null)
-    setStatus(`Renamed ${say(n)} to ${name}.`)
+    setStatus(t('renamed', say(n), name))
     focusAfter.current = [highlight ? 'hl_rename' : 'rename', n.parent && slug(n.parent.cat.name), slug(name), n.cat.id].filter(Boolean).join('-')
     onChanged?.()
   }
 
-  const pathLabel = (d: CatNode) => d.parent ? `${d.parent.cat.name} › ${d.cat.name}` : d.cat.name
+  const pathLabel = (d: CatNode) => d.parent ? `${nameLabel(d.parent.cat.name)} › ${nameLabel(d.cat.name)}` : nameLabel(d.cat.name)
   /** Where Move to may put a row: any category or subcategory but its own parent, itself and its subcategories (v0.7 step 11). */
   const moveChoices = (n: CatNode) => flatten(tree)
     .filter(d => d.depth <= 1 && !isHidden(d) && d.cat.name !== 'Net Income' && d.cat.id !== n.cat.id && d.cat.id !== n.parent?.cat.id && d.parent?.cat.id !== n.cat.id)
@@ -207,10 +211,10 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
     if (isSyncBusy()) return SYNC_BUSY
     const dest = u.moveTo ? flatten(tree).find(x => x.cat.id === u.moveTo) : undefined
     if (dest && dest.depth === 1 && n.children.length) {
-      return `Error: ${say(n)} has ${n.children.length} item${n.children.length === 1 ? '' : 's'}, so it cannot go inside another subcategory. Move its items out first.`
+      return t('err_has_items', say(n), n.children.length)
     }
     if (dest && dest.children.some(s => s.cat.id !== n.cat.id && slug(s.cat.name) === slug(n.cat.name))) {
-      return `Invalid: Move to “${n.cat.name}” already exists in ${dest.cat.name}`
+      return t('err_move_exists', nameLabel(n.cat.name), nameLabel(dest.cat.name))
     }
     const s = u.save
     const stays = !s || (s.kind === 'existing' && s.target.cat.id === n.cat.id)
@@ -228,19 +232,19 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
       })
     } catch (err) {
       if (err instanceof NameTakenError) throw err
-      if (err instanceof RowInUseError) return `Error: ${n.cat.name} wasn’t updated because ${err.message}`
-      return `Error: ${n.cat.name} wasn’t updated. Try again.`
+      if (err instanceof RowInUseError) return t('err_not_updated_because', nameLabel(n.cat.name), err.message)
+      return t('err_not_updated', nameLabel(n.cat.name))
     }
-    const records = u.all ? 'all of its records' : `its records in ${title}`
+    const records = u.all ? t('all_records') : t('records_in', title)
     const done = [
-      dest && `moved it to ${pathLabel(dest)} as ${dest.depth === 0 ? 'a subcategory' : 'an item'}`,
-      res.renamedTo && `renamed it ${res.renamedTo}`,
-      res.created && `moved ${records} to the new item ${res.created}`,
-      !stays && !res.created && !res.renamedTo && s!.kind === 'existing' && `moved ${records} to ${say(s!.target)}`,
-      amount && `added ${formatAmount(amount) || '0.00'} on ${date}`,
+      dest && t(dest.depth === 0 ? 'done_moved_sub' : 'done_moved_item', pathLabel(dest)),
+      res.renamedTo && t('done_renamed', res.renamedTo),
+      res.created && t('done_new_item', records, res.created),
+      !stays && !res.created && !res.renamedTo && s!.kind === 'existing' && t('done_moved', records, say(s!.target)),
+      amount && t('done_added', formatAmount(amount) || sample(0), showDate(date)),
     ].filter(Boolean)
     setDlg(null)
-    setStatus(`Updated ${say(n)}: ${done.join(', ')}.${res.movedFrom ? ` ${res.movedFrom}’s own amounts moved to ${res.movedFrom} › Miscellaneous.` : ''}${charityText(res.charity)}`)
+    setStatus(t('updated', say(n), done.join(', ')) + (res.movedFrom ? ' ' + t('own_moved', nameLabel(res.movedFrom), nameLabel('Miscellaneous')) : '') + charityText(res.charity))
     if (dest) {
       // Open the rows above the moved row so it shows (here, and in the main table behind a highlight).
       const open = [...ancestors(dest).map(a => a.cat.id), dest.cat.id]
@@ -270,11 +274,11 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
       }
     } catch (err) {
       if (err instanceof NameTakenError) throw err
-      return `Error: The ${n.cat.name} purchase wasn’t saved. Try again.`
+      return t('err_purchase_not_saved', nameLabel(n.cat.name))
     }
     setDlg(null)
-    const text = formatAmount(p.kind === 'existing' ? p.amount : p.args.amount) || '0.00'
-    setStatus(`Saved the ${p.kind === 'existing' ? say(target) : p.name} purchase of ${text}.${charityText(charity)}`)
+    const text = formatAmount(p.kind === 'existing' ? p.amount : p.args.amount) || sample(0)
+    setStatus(t('saved_purchase', p.kind === 'existing' ? say(target) : p.name, text) + charityText(charity))
     // The purchase is a new record, maybe under another item or day: focus the table.
     focusAfter.current = GRID
     onChanged?.()
@@ -286,20 +290,20 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
       await categoryRepo.removeEmpty(n.cat.id)
     } catch (err) {
       // Name the reason when the row changed since it was shown (e.g. a purchase added in another tab).
-      setError(err instanceof RowInUseError ? `Error: ${n.cat.name} wasn’t deleted because ${err.message}` : `Error: ${n.cat.name} wasn’t deleted. Try again.`)
+      setError(err instanceof RowInUseError ? t('err_not_deleted_because', nameLabel(n.cat.name), err.message) : t('err_not_deleted', nameLabel(n.cat.name)))
       setDlg(null)
       onChanged?.()
       return
     }
     setDlg(null)
-    setStatus(`Deleted ${say(n)}.`)
+    setStatus(t('deleted', say(n)))
     focusAfter.current = GRID
     onChanged?.()
   }
 
   const withOne = (n: CatNode) => {
     const p = items.find(i => i.categoryId === n.cat.id)
-    return p ? ` and its purchase of ${formatAmount(p.amount) || '0.00'}` : ''
+    return p ? formatAmount(p.amount) || sample(0) : ''
   }
 
   /** Annual: the name's pencil opens Rename, a name change only (0009 §4, 0012 G9). */
@@ -307,7 +311,7 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
     // The Misc row of the Annual table is computed from the Misc. Breakdown (0019 §8): nothing to rename.
     if (!actions || range !== 'annual' || !n.parent || n.cat.computed) return null
     return (
-      <Button type="button" className="secondary icon" id={did('rename', n)} aria-label={`Rename ${say(n)}`} aria-describedby={rowId(n)} aria-haspopup="dialog"
+      <Button type="button" className="secondary icon" id={did('rename', n)} aria-label={t('rename_name', say(n))} aria-describedby={rowId(n)} aria-haspopup="dialog"
         onClick={() => act(n, 'rename')}>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width={PENCIL_SIZE} height={PENCIL_SIZE}>
           <path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" />
@@ -323,16 +327,16 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
     return (
       <td className="row-actions">
         {can && (
-          <Button type="button" className="secondary small" id={did('update', n)} aria-haspopup="dialog" aria-label={`Update ${say(n)}`} aria-describedby={rowId(n)}
-            onClick={() => act(n, 'update')}>Update</Button>
+          <Button type="button" className="secondary small" id={did('update', n)} aria-haspopup="dialog" aria-label={t('update_name', say(n))} aria-describedby={rowId(n)}
+            onClick={() => act(n, 'update')}>{t('update')}</Button>
         )}
       </td>
     )
   }
   const purchaseUpdate = (n: CatNode, i: BudgetItem) => (
     <Button type="button" className="secondary small" id={purchaseId(n, i)} aria-haspopup="dialog"
-      aria-label={`Update ${say(n)} ${purchaseNoun(i)}, ${purchaseTime(i)}${i.description ? `, ${i.description}` : ''}`} aria-describedby={purchaseRowId(n, i)}
-      onClick={() => act(n, 'updatePurchase', i)}>Update</Button>
+      aria-label={`${t('update_name', say(n))} ${purchaseNoun(i)}, ${purchaseTime(i)}${i.description ? `, ${i.description}` : ''}`} aria-describedby={purchaseRowId(n, i)}
+      onClick={() => act(n, 'updatePurchase', i)}>{t('update')}</Button>
   )
 
   const values = (n: CatNode, p: Period) => ({ est: estimateTotal(n, p), act: actualFor(n, p, shownItems) })
@@ -367,7 +371,7 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
     if (!hasAmount(n)) return
     const kids = n.children.filter(hasAmount)
     const open = plain || !collapsed.has(n.cat.id)
-    const label = n.cat.name
+    const label = nameLabel(n.cat.name)
     rows.push(
       <tr key={n.cat.id} className={`row depth-${n.depth - base}${n.children.length ? ' group' : ''}`}
         {...(plain ? {} : { 'data-id': n.cat.id, 'aria-level': n.depth + 1, 'aria-expanded': expandable(n) ? open : undefined })}>
@@ -383,7 +387,7 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
           </span>
           {(range === 'week' || range === 'month') && !isTotal(n) && (scheduleText(n.cat, payWord(n)) || n.cat.autopay) && (
             <span className="row-meta">
-              {[scheduleText(n.cat, payWord(n)), n.cat.autopay && 'autopay'].filter(Boolean).join(', ')}
+              {[scheduleText(n.cat, payWord(n)), n.cat.autopay && t('autopay')].filter(Boolean).join(', ')}
             </span>
           )}
         </th>
@@ -413,7 +417,7 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
     if (periods.some(p => { const v = netIncome(p); return v.act !== 0 || (showEstimates && v.est !== 0) })) {
       rows.push(
         <tr key={r.cat.id} className="row depth-0 net" {...(plain ? {} : { 'aria-level': 1 })}>
-          <th scope="row" className={`name clr-${r.cat.color}`}>Net Income</th>
+          <th scope="row" className={`name clr-${r.cat.color}`}>{nameLabel('Net Income')}</th>
           {cells(netIncome)}
           {actionCol && <td />}
         </tr>,
@@ -432,13 +436,13 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
     }
     rows.push(
       <tr key="left-over" className="row depth-0 left-over" {...(plain ? {} : { 'aria-level': 1 })}>
-        <th scope="row" className="name">Left Over</th>
+        <th scope="row" className="name">{t('left_over')}</th>
         {periods.map(p => {
           const v = leftOver(p)
           return (
             <Fragment key={p.from + p.label}>
               {showEstimates && <td className={`num${start}`} />}
-              <td className={`num${showEstimates ? '' : start}${v !== undefined && v < 0 ? ' neg' : ''}`}>{v === undefined ? '' : cellAmount(v) || '0.00'}</td>
+              <td className={`num${showEstimates ? '' : start}${v !== undefined && v < 0 ? ' neg' : ''}`}>{v === undefined ? '' : cellAmount(v) || sample(0)}</td>
             </Fragment>
           )
         })}
@@ -454,9 +458,9 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
     if (!hlNode) return null
     const close = () => setHl(null)
     return (
-      <Dialog id={`${idBase}-highlight`} title={hlNode.cat.name} className="highlight-dialog" onClose={close}
-        buttons={<><span /><Button type="button" className="secondary" onClick={close}>Close</Button></>}>
-        <p className="help">{hlNode.children.length ? `${say(hlNode)} and the rows under it.` : `${say(hlNode)} has nothing under it.`}</p>
+      <Dialog id={`${idBase}-highlight`} title={nameLabel(hlNode.cat.name)} className="highlight-dialog" onClose={close}
+        buttons={<><span /><Button type="button" className="secondary" onClick={close}>{t('close')}</Button></>}>
+        <p className="help">{t(hlNode.children.length ? 'rows_under' : 'nothing_under', say(hlNode))}</p>
         <BudgetTable roots={[hlNode]} items={items} reconciled={reconciled} range={range} showEstimates={wantEstimates} calendar={calendar} date={date}
           idBase={`${idBase}-hl`} highlight allRoots={tree} onChanged={onChanged} onMoved={openRows} />
       </Dialog>
@@ -470,14 +474,14 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
     const close = () => setDlg(null)
     switch (d.act) {
       case 'rename':
-        return <RenameDialog id={id} spoken={say(n)} name={n.cat.name} onSave={name => saveRename(n, name)} onCancel={close} />
+        return <RenameDialog id={id} spoken={say(n)} name={nameLabel(n.cat.name)} onSave={name => saveRename(n, name)} onCancel={close} />
       case 'update': {
-        const moves = n.parent ? [{ value: '', label: `Keep in ${pathLabel(n.parent)}` }, ...moveChoices(n).map(x => ({ value: String(x.cat.id), label: pathLabel(x) }))] : undefined
+        const moves = n.parent ? [{ value: '', label: t('keep_in', pathLabel(n.parent)) }, ...moveChoices(n).map(x => ({ value: String(x.cat.id), label: pathLabel(x) }))] : undefined
         return <UpdateDialog id={id} spoken={say(n)} period={title} roots={tree} node={n} total={takesAmounts(n) ? actualFor(n, span, shownItems) : undefined}
           defaultDate={addDate} moves={moves} paid={calendar.trackBalances ? { accounts: paidAccounts(tree, items, calendar) } : undefined} onSave={u => saveUpdate(n, u)} onDelete={n.parent ? () => act(n, 'delete') : undefined} onCancel={close} />
       }
       case 'updatePurchase':
-        return <PurchaseDialog id={id} title={`Update ${purchaseLabel(purchase!)}, ${say(n)}`} roots={tree} node={n} purchase={purchase!}
+        return <PurchaseDialog id={id} title={t('update_title', `${purchaseLabel(purchase!)}, ${say(n)}`)} roots={tree} node={n} purchase={purchase!}
           paid={calendar.trackBalances ? { accounts: paidAccounts(tree, items, calendar), was: purchase!.paidFrom ? { uid: purchase!.paidFrom, amount: purchase!.amount } : undefined } : undefined}
           onSave={p => savePurchase(purchase!, n, p) as Promise<string | void>}
           onDelete={() => setDlg({ act: 'delete', n, purchase })} onCancel={close} />
@@ -487,9 +491,9 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
             removePurchase(n, purchase, bought[k + 1] ? purchaseId(n, bought[k + 1]) : bought[k - 1] ? purchaseId(n, bought[k - 1]) : GRID) }
           : () => deleteRow(n)
         return (
-          <Dialog id={id} title={purchase ? `Delete the ${say(n)} purchase?` : `Delete ${say(n)}?`}
-            confirm={{ label: 'Delete', danger: true, onConfirm: confirmDelete }} onClose={close}>
-            {purchase ? `This deletes the ${purchaseNoun(purchase)}.` : `This deletes ${n.cat.name}${withOne(n)}.`}
+          <Dialog id={id} title={t(purchase ? 'delete_purchase_title' : 'delete_title', say(n))}
+            confirm={{ label: t('delete'), danger: true, onConfirm: confirmDelete }} onClose={close}>
+            {purchase ? t('delete_purchase_body', purchaseNoun(purchase)) : withOne(n) ? t('delete_row_and_purchase', nameLabel(n.cat.name), withOne(n)) : t('delete_row_body', nameLabel(n.cat.name))}
           </Dialog>
         )
       }
@@ -515,30 +519,30 @@ export function BudgetTable({ roots, items, reconciled, range, showEstimates: wa
               </tr>
             )}
             <tr>
-              <th scope="col" className="name">Item</th>
+              <th scope="col" className="name">{t('col_item')}</th>
               {range === 'annual' || (!day && !showEstimates)
                 // One value per period (Annual, or estimates hidden): each period heads its own column (0007 §10).
                 ? periods.map(p => <th key={p.label} scope="col" className={`num${start}`} aria-label={p.fullLabel}>{p.label}</th>)
                 : periods.map(p => (
                   <Fragment key={p.label}>
-                    {showEstimates && <th scope="col" className={`num${start}`}><span aria-hidden="true">Est.</span><span className="sr-only">Estimated</span></th>}
-                    <th scope="col" className={`num${showEstimates ? '' : start}`}><span aria-hidden="true">Act.</span><span className="sr-only">Actual</span></th>
+                    {showEstimates && <th scope="col" className={`num${start}`}><span aria-hidden="true">{t('est_short')}</span><span className="sr-only">{t('est_long')}</span></th>}
+                    <th scope="col" className={`num${showEstimates ? '' : start}`}><span aria-hidden="true">{t('act_short')}</span><span className="sr-only">{t('act_long')}</span></th>
                   </Fragment>
                 ))}
-              {actionCol && <th scope="col" className="name">Actions</th>}
+              {actionCol && <th scope="col" className="name">{t('actions')}</th>}
             </tr>
           </thead>
           <tbody>
-            {rows.length ? rows : <tr><td className="empty" colSpan={1 + periods.length * colSpan + (actionCol ? 1 : 0)}>Nothing recorded for this range yet.</td></tr>}
+            {rows.length ? rows : <tr><td className="empty" colSpan={1 + periods.length * colSpan + (actionCol ? 1 : 0)}>{t('nothing_recorded')}</td></tr>}
           </tbody>
           {onDetails && (
             <tfoot>
               <tr className="row">
-                <th scope="row" id={`${idBase}_row_details`} className="name">Details</th>
+                <th scope="row" id={`${idBase}_row_details`} className="name">{t('details')}</th>
                 {columns.map(p => (
                   <td key={p.from} className={`num${start}`} colSpan={colSpan}>
-                    <Button type="button" className="secondary small" id={`details-${p.from}`} aria-label={`Details for ${p.fullLabel ?? p.label}`}
-                      aria-describedby={`${idBase}_row_details`} onClick={() => onDetails(p)}>Details</Button>
+                    <Button type="button" className="secondary small" id={`details-${p.from}`} aria-label={t('details_for', p.fullLabel ?? p.label)}
+                      aria-describedby={`${idBase}_row_details`} onClick={() => onDetails(p)}>{t('details')}</Button>
                   </td>
                 ))}
                 {total && <td className={start.trim()} colSpan={colSpan} />}

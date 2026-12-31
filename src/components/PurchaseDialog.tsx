@@ -1,8 +1,9 @@
+import { t } from '../i18n'
 import { useRef, useState } from 'react'
 import { Button, Dialog, ErrorSummary, focusFirstError } from './ui'
 import { usePurchaseForm, type PurchaseFormOptions, type PurchaseSave } from './PurchaseForm'
 import { NameTakenError } from '../storage/repository'
-import { formatAmount, type CatNode } from '../budget/tree'
+import { formatAmount, sample, showDate, type CatNode } from '../budget/tree'
 import type { BudgetItem } from '../storage/db'
 
 /**
@@ -41,17 +42,17 @@ export function PurchaseDialog({ id, title, roots, node, purchase, paid, onSave,
       if (err instanceof NameTakenError) {
         const l = form.nameTaken(err.message)
         requestAnimationFrame(() => focusFirstError(l, banner.current))
-      } else setError('Error: The purchase wasn’t saved. Try again.')
+      } else setError(t('err_purchase_not_saved_plain'))
     }
     setBusy(false)
   }
 
   return (
     <Dialog id={id} title={title} className="purchase-dialog" onClose={onCancel}
-      form={{ submitLabel: 'Save', onSubmit: submit, error, busy, enterSubmits: false, endButton: <Button type="button" className="danger" onClick={onDelete}>Delete</Button> }}>
+      form={{ submitLabel: t('save'), onSubmit: submit, error, busy, enterSubmits: false, endButton: <Button type="button" className="danger" onClick={onDelete}>{t('delete')}</Button> }}>
       <dl className="detail">
-        <dt>Amount:</dt><dd>{formatAmount(purchase.amount) || '0.00'}</dd>
-        <dt>Date:</dt><dd>{purchase.date}</dd>
+        <dt>{t('amount_colon')}</dt><dd>{formatAmount(purchase.amount) || sample(0)}</dd>
+        <dt>{t('date_colon')}</dt><dd>{showDate(purchase.date)}</dd>
       </dl>
       <ErrorSummary ref={banner} errors={form.errorList} />
       {form.fields}

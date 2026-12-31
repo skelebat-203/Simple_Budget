@@ -39,6 +39,36 @@ android {
     }
 }
 
+// Turns src/i18n/strings.json into Android string resources (web_<key>), the form Play can translate.
+def webStringsResDir = layout.buildDirectory.dir('generated/webstrings')
+def generateWebStrings = tasks.register('generateWebStrings') {
+    def source = new File(rootDir.parentFile, 'src/i18n/strings.json')
+    def updates = new File(rootDir.parentFile, 'src/updates/updates.json')
+    inputs.file(source)
+    inputs.file(updates)
+    outputs.dir(webStringsResDir)
+    doLast {
+        def xml = new StringBuilder('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n')
+        def all = new groovy.json.JsonSlurper().parse(source, 'UTF-8')
+        // Release notes and known issues, keyed as src/i18n/index.ts keys them.
+        def notes = new groovy.json.JsonSlurper().parse(updates, 'UTF-8')
+        notes.releases.each { r -> r.changes.eachWithIndex { text, i -> all["update_${r.version.replaceAll(/\W/, '_')}_${i}".toString()] = text } }
+        notes.knownIssues.each { k -> all["issue_${k.id.replaceAll(/\W/, '_')}".toString()] = k.text }
+        all.each { key, value ->
+            def escaped = value.replace('\\', '\\\\').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+                    .replace("'", "\\'").replace('"', '\\"').replace('\n', '\\n')
+            // Quoted, so Android keeps the spaces as written; formatted="false" because a lone % is not a placeholder.
+            def plain = value.contains('%1$s') ? '' : ' formatted="false"'
+            xml.append("    <string name=\"web_${key}\"${plain}>\"${escaped}\"</string>\n")
+        }
+        def out = webStringsResDir.get().file('values/web_strings.xml').asFile
+        out.parentFile.mkdirs()
+        out.setText(xml.append('</resources>\n').toString(), 'UTF-8')
+    }
+}
+android.sourceSets.main.res.srcDir(webStringsResDir)
+tasks.named('preBuild') { dependsOn generateWebStrings }
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'

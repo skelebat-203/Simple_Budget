@@ -301,7 +301,7 @@
 .menu-item:focus, .menu-item:hover { background: var(--color-border); outline: none; }
 .menu-item:focus-visible { outline: var(--focus-width) solid var(--color-info); outline-offset: var(--focus-offset-inset); }
 .menu-item[aria-checked="true"] { font-weight: var(--font-weight-bold); }
-.menu-item[aria-checked="true"]::after { content: "\00a0(current)"; font-weight: var(--font-weight-normal); }
+.menu-item[aria-checked="true"]::after { content: "\00a0" attr(data-mark); font-weight: var(--font-weight-normal); }
 
 /* Tables never taller than the screen less 24px, so there is always room to scroll past them
    and their sideways scrollbar stays in view (0007 §10). */

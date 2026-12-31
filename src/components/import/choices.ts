@@ -1,13 +1,15 @@
 // "Goes to" and Category choices of the import review (0017 rule 6, prototype 0018) and how they map to the plan's TargetChoice.
 import { buildTree, flatten, liveCats, type CatNode } from '../../budget/tree'
 import type { Category } from '../../storage/db'
+import { t } from '../../i18n'
+import { nameLabel } from '../../i18n/names'
 import type { ComboGroup, ComboOption } from '../ui'
 import type { AddChoice, TargetChoice } from '../../import'
 
 /** The three top-level rows the lists are grouped under; each is itself a choice (0017 rule 6). */
 export const ROOTS = ['Income', 'Savings', 'Expenses'] as const
 export const SKIP = 'skip'
-export const SKIP_LABEL = 'Do not import it'
+export const SKIP_LABEL = t('skip_row')
 /** The "Add … as a new row" option of the Goes to list. */
 export const ADD = 'add'
 
@@ -33,7 +35,7 @@ export function choiceValue(c: TargetChoice | undefined): string {
   return ''
 }
 
-const pathOf = (n: CatNode): string => (n.parent ? `${pathOf(n.parent)} › ${n.cat.name}` : n.cat.name)
+const pathOf = (n: CatNode): string => (n.parent ? `${pathOf(n.parent)} › ${nameLabel(n.cat.name)}` : nameLabel(n.cat.name))
 
 /** The review's view of the tree: top-level rows by id and paths for labels. */
 export interface Places {
@@ -67,24 +69,27 @@ const rootsOf = (p: Places) => ROOTS.flatMap(name => p.roots.filter(r => r.cat.p
 /** A path without its top-level row ("Pets › Vet bills"), for options under that row's heading. */
 const under = (path: string) => path.split(' › ').slice(1).join(' › ')
 
+type RootGroup = ComboGroup & { rootName: string }
+
 /** The Goes to list: every row that takes amounts and every typed row, under Income, Savings and Expenses (each a choice), then other top-level rows. */
 export function goesToGroups(p: Places, added: AddChoice[]): ComboGroup[] {
   const leaves = [...p.nodes.values()].filter(n => !n.cat.computed && !n.children.length && n.cat.name !== 'Net Income')
-  const groups: ComboGroup[] = rootsOf(p).map(r => ({
+  const groups: ComboGroup[] = rootsOf(p).map((r): RootGroup => ({
     key: `root-${r.cat.id}`,
-    heading: `${r.cat.name} (new row directly under it)`,
+    heading: t('new_under', nameLabel(r.cat.name)),
+    rootName: nameLabel(r.cat.name),
     headingClassName: `clr-${r.cat.color}`,
     choice: `h:${r.cat.id}`,
     options: [
       ...leaves.filter(n => n.parent && rootOf(n) === r).map((n): ComboOption => ({ value: `c:${n.cat.id}`, label: under(pathOf(n)), search: [pathOf(n)] })),
       ...added.filter(a => rootOf(p.nodes.get(a.parentId)) === r).map((a): ComboOption => {
         const path = choicePath(p, a)
-        return { value: choiceValue(a), label: `${under(path)} (new)`, search: [path] }
+        return { value: choiceValue(a), label: t('new_suffix', under(path)), search: [path] }
       }),
     ],
   }))
   const others = leaves.filter(n => !n.parent)
-  if (others.length) groups.push({ key: 'other', options: others.map(n => ({ value: `c:${n.cat.id}`, label: n.cat.name })) })
+  if (others.length) groups.push({ key: 'other', options: others.map(n => ({ value: `c:${n.cat.id}`, label: nameLabel(n.cat.name) })) })
   return groups
 }
 
@@ -92,14 +97,14 @@ export function goesToGroups(p: Places, added: AddChoice[]): ComboGroup[] {
 export function categoryGroups(p: Places, added: AddChoice[]): ComboGroup[] {
   return rootsOf(p).map(r => ({
     key: `cat-${r.cat.id}`,
-    heading: r.cat.name,
+    heading: nameLabel(r.cat.name),
     headingClassName: `clr-${r.cat.color}`,
     choice: `h:${r.cat.id}`,
     options: [
-      ...r.children.map((n): ComboOption => ({ value: `k:${n.cat.id}`, label: n.cat.name })),
+      ...r.children.map((n): ComboOption => ({ value: `k:${n.cat.id}`, label: nameLabel(n.cat.name), search: [n.cat.name] })),
       ...[...new Set(added.filter(a => a.parentId === r.cat.id && a.category).map(a => a.category!))]
-        .filter(name => !r.children.some(n => n.cat.name.toLowerCase() === name.toLowerCase()))
-        .map((name): ComboOption => ({ value: `n:${JSON.stringify({ parentId: r.cat.id, category: name })}`, label: `${name} (new)` })),
+        .filter(name => !r.children.some(n => [n.cat.name, nameLabel(n.cat.name)].some(x => x.toLowerCase() === name.toLowerCase())))
+        .map((name): ComboOption => ({ value: `n:${JSON.stringify({ parentId: r.cat.id, category: name })}`, label: t('new_suffix', name) })),
     ],
   }))
 }
@@ -112,7 +117,7 @@ export function addFromCategory(value: string, name: string): AddChoice | undefi
 }
 
 /** Income, Savings and Expenses, for the Parent of a typed category. */
-export const parentRoots = (p: Places) => rootsOf(p).map(r => ({ id: r.cat.id, name: r.cat.name }))
+export const parentRoots = (p: Places) => rootsOf(p).map(r => ({ id: r.cat.id, name: nameLabel(r.cat.name) }))
 
 function rootOf(n: CatNode | undefined): CatNode | undefined {
   let x = n
@@ -124,7 +129,7 @@ function rootOf(n: CatNode | undefined): CatNode | undefined {
 export function flatPlaces(goesTo: ComboGroup[]): { value: string; label: string }[] {
   return [
     ...goesTo.flatMap(g => [
-      ...(g.choice ? [{ value: g.choice, label: `New row directly under ${g.heading!.replace(/ \(.*\)$/, '')}` }] : []),
+      ...(g.choice ? [{ value: g.choice, label: t('new_row_under', (g as RootGroup).rootName) }] : []),
       ...g.options.map(o => ({ value: o.value, label: o.search?.[0] ?? o.label })),
     ]),
     { value: SKIP, label: SKIP_LABEL },

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { App } from '@capacitor/app'
 import { AuthError } from './adapter'
 import { WEB_APP_URL } from './googleConfig'
@@ -5,7 +6,7 @@ import { newRequest, readReturn, requestUrl, type HandoffResult } from './handof
 
 /** After the app comes back to the front, how long the return link gets to arrive before the sign-in counts as given up. */
 const RETURN_WAIT_MS = 1500
-const NOT_FINISHED = 'Google sign-in didn’t finish. Try again, and select “Return to Simple Budget” at the end.'
+const NOT_FINISHED = t('not_finished')
 
 let giveUp: (() => void) | null = null
 

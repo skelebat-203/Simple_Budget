@@ -1,6 +1,7 @@
 // Left Over, draw records and balances (0022 §4): src/budget/reconcile.ts.
 import { reconcile, type MonthOf, type ReconcileInput, type ReconcileItem, type ReconcilePurchase } from '../../src/budget/reconcile'
 import { DEFAULT_CALENDAR, parseIso, periodsFor } from '../../src/budget/tree'
+import { plainNumber } from '../../src/budget/validate'
 
 type Check = (ok: boolean, msg: string) => void
 
@@ -206,4 +207,7 @@ export function run(check: Check) {
     check(may.autoDraws[0].date === '2026-06-06', 'the automatic draw is dated the last day of the period the tables show')
     check(r.months.get('2026-06-07')!.leftOver === undefined, 'the next period has no records, so an empty cell')
   }
+
+  // Typed numbers on a phone that writes decimals with a comma (translations).
+  check(plainNumber('12,50', ',') === '12.50' && plainNumber('1.200,50', ',') === '1200.50' && plainNumber('1 200,5', ',') === '1200.5' && plainNumber('12.50', ',') === '12.50' && plainNumber('1,200.50', '.') === '1200.50', 'typed amounts read right with a comma or a dot decimal')
 }

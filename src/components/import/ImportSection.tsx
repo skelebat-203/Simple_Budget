@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { useRef, useState } from 'react'
 import { IMPORT_ACCEPT, ImportError, importSnapshot, previewImport, readImportFile, type Snapshot, type Workbook } from '../../import'
 import { Banner } from '../ui'
@@ -5,7 +6,6 @@ import { useAnnounce } from '../ui/announcer'
 import { RestoreConfirm } from '../RestoreConfirm'
 import { BackupError, isBackupFile, readBackupFile, type Backup } from '../../storage/repository'
 import { ImportReview, type ImportDone } from './ImportReview'
-import { plural } from './text'
 
 interface Message { text: string; kind: 'invalid' | 'error' | 'reading' }
 interface Reading { fileName: string; workbook: Workbook; snapshot: Snapshot }
@@ -29,17 +29,17 @@ export function ImportSection({ onImported, onRestored, note }: {
   const [backup, setBackup] = useState<Backup | null>(null)
   const [restored, setRestored] = useState(false)
   const [done, setDone] = useState<(ImportDone & { fileName: string }) | null>(null)
-  const doneText = done && `Added ${plural(done.purchases, 'purchase')} and ${plural(done.categories, 'new row')}`
-  const doneExtra = done && done.undated > 0 ? ` ${done.undated === done.purchases ? `All ${done.undated} purchases` : `${plural(done.undated, 'purchase')}`} had no date in the file.` : ''
-  const doneRemoved = done && done.removed > 0 ? ` It first removed ${plural(done.removed, 'purchase')} that ${done.removed === 1 ? 'was' : 'were'} already in the app.` : ''
+  const doneText = done && t('added_counts', done.purchases, done.categories)
+  const doneExtra = done && done.undated > 0 ? ' ' + (done.undated === done.purchases ? t('undated_all') : t('undated_some', done.undated)) : ''
+  const doneRemoved = done && done.removed > 0 ? ' ' + t('removed_first', done.removed) : ''
   useAnnounce(message?.text ?? '')
-  useAnnounce(restored ? 'Backup restored.' : '')
-  useAnnounce(done ? `Import finished. ${doneText}.${doneRemoved}${doneExtra}` : '')
+  useAnnounce(restored ? `${t('restored')}.` : '')
+  useAnnounce(done ? `${t('import_finished')}. ${doneText}${doneRemoved}${doneExtra}` : '')
 
   async function choose(file: File | undefined) {
     setMessage(null); setDone(null); setReading(null); setBackup(null); setRestored(false)
     if (!file) return
-    setMessage({ kind: 'reading', text: `Reading ${file.name}…` })
+    setMessage({ kind: 'reading', text: t('reading', file.name) })
     try {
       if (isBackupFile(file)) {
         const data = await readBackupFile(file)
@@ -53,7 +53,7 @@ export function ImportSection({ onImported, onRestored, note }: {
       setMessage(null)
       setReading({ fileName: file.name, workbook, snapshot })
     } catch (e) {
-      setMessage({ kind: 'invalid', text: `Invalid: ${e instanceof ImportError ? e.message : e instanceof BackupError ? `File ${e.message}` : 'File can’t be read. Choose a .csv, .xlsx, .ods or .json file.'}` })
+      setMessage({ kind: 'invalid', text: t('invalid_is', e instanceof ImportError ? e.message : e instanceof BackupError ? t('file_is', e.message) : t('err_cant_read')) })
     } finally {
       if (fileRef.current) fileRef.current.value = ''
     }
@@ -64,9 +64,9 @@ export function ImportSection({ onImported, onRestored, note }: {
 
   return (
     <section className="field" aria-labelledby="import-heading">
-      <h3 id="import-heading" className="label">Restore / import existing budget</h3>
-      <p id="import-help" className="help">Choose a .csv, .xlsx or .ods file from a spreadsheet budget, or a .json file exported from Simple Budget. You review a spreadsheet before anything is saved. A .json file replaces everything in the app, and you confirm first.{note && ` ${note}`}</p>
-      <label htmlFor="import-file" className="sr-only">Import file (.csv, .xlsx, .ods or .json){invalid && <span> invalid</span>}</label>
+      <h3 id="import-heading" className="label">{t('import_title')}</h3>
+      <p id="import-help" className="help">{t('import_help')}{note && ` ${note}`}</p>
+      <label htmlFor="import-file" className="sr-only">{t('import_label')}{invalid && <span> {t('invalid')}</span>}</label>
       <input id="import-file" ref={fileRef} type="file" accept={IMPORT_ACCEPT} className="input"
         aria-describedby={message ? 'import-help import-message' : 'import-help'} onChange={e => choose(e.target.files?.[0])} />
       {message && <p id="import-message" className={message.kind === 'reading' ? 'help' : 'error'}>{message.text}</p>}
@@ -75,17 +75,17 @@ export function ImportSection({ onImported, onRestored, note }: {
           onRestored={() => { back(); setRestored(true); onRestored() }}
           onFail={text => { back(); setMessage({ kind: 'error', text }) }} />
       )}
-      {restored && <Banner kind="success" title="Backup restored" />}
+      {restored && <Banner kind="success" title={t('restored')} />}
       <details className="import-more">
-        <summary>What can I import?</summary>
+        <summary>{t('what_import')}</summary>
         <ul className="import-help">
-          <li>A .json file exported from Simple Budget. It is restored as it is.</li>
-          <li>A spreadsheet. Each sheet is one month, one week, one day, or the whole year.</li>
-          <li>Only the saved values are read. Formulas are never run.</li>
-          <li>The file can be up to 5 MB and have up to 13 sheets.</li>
+          <li>{t('import_li_1')}</li>
+          <li>{t('import_li_2')}</li>
+          <li>{t('import_li_3')}</li>
+          <li>{t('import_li_4')}</li>
         </ul>
       </details>
-      {done && <Banner kind="success" title="Import finished"><p>{doneText} from {done.fileName}.{doneRemoved}{doneExtra}</p></Banner>}
+      {done && <Banner kind="success" title={t('import_finished')}><p>{doneText} {t('from_file', done.fileName)}{doneRemoved}{doneExtra}</p></Banner>}
       {reading && (
         <ImportReview {...reading} onCancel={back}
           onDone={d => { setReading(null); setDone({ ...d, fileName: reading.fileName }); onImported(); requestAnimationFrame(() => fileRef.current?.focus()) }}

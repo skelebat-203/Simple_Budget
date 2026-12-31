@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 // Input rules shared by every form (security-v0.2 2.1, 3.2, 3.5).
 
 export const NAME_MAX = 60
@@ -57,8 +58,22 @@ export type MoneyResult = { ok: true; value: number } | { ok: false; reason: 'em
  * Parse a money string: plain decimal, optional leading minus, commas ignored,
  * at most 2 decimal places, |value| ≤ MONEY_MAX. No hex, exponents or spaces.
  */
-export function parseMoney(raw: string, { allowNegative }: { allowNegative: boolean }): MoneyResult {
-  const s = raw.trim().replace(/,/g, '')
+/** The decimal mark the phone's number format uses, so "12,50" means twelve and a half where it should. */
+const DECIMAL = new Intl.NumberFormat().formatToParts(1.5).find(p => p.type === 'decimal')?.value ?? '.'
+
+/** A typed number with its grouping marks taken out and "." as the decimal mark. */
+export function plainNumber(s: string, decimal = DECIMAL): string {
+  if (decimal !== ',') return s.replace(/,/g, '')
+  // With a comma for decimals, spaces and dots group thousands. A lone dot before one or two digits is still a decimal (the app's own prefilled amounts).
+  return s.replace(/(?<=\d)[\s\u00a0\u202f](?=\d{3})/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(/,/g, '.')
+}
+
+export function parseMoney(raw: string, options: { allowNegative: boolean }): MoneyResult {
+  return parsePlain(plainNumber(raw.trim()), options)
+}
+
+/** `parseMoney` for text already in the "." form. */
+function parsePlain(s: string, { allowNegative }: { allowNegative: boolean }): MoneyResult {
   if (s === '') return { ok: false, reason: 'empty' }
   if (!/^-?(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(s)) return { ok: false, reason: 'format' }
   const value = Number(s)
@@ -74,13 +89,13 @@ export function parseMoney(raw: string, { allowNegative }: { allowNegative: bool
  * checked like a single amount. `expr` is true when more than one term was typed.
  */
 export function parseAmount(raw: string, { allowNegative }: { allowNegative: boolean }): MoneyResult & { expr?: boolean } {
-  const s = raw.trim().replace(/,/g, '').replace(/\s*([+-])\s*/g, '$1')
-  if (!/[+-]/.test(s.slice(1))) return parseMoney(s, { allowNegative })
+  const s = plainNumber(raw.trim().replace(/\s*([+-])\s*/g, '$1'))
+  if (!/[+-]/.test(s.slice(1))) return parsePlain(s, { allowNegative })
   const terms = s.match(/[+-]?[^+-]*/g)!.filter(t => t !== '')
   if (terms.some(t => !/^[+-]?(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(t))) return { ok: false, reason: 'format' }
   let cents = 0
-  for (const t of terms) {
-    const r = parseMoney(t.replace(/^\+/, ''), { allowNegative: true })
+  for (const term of terms) {
+    const r = parsePlain(term.replace(/^\+/, ''), { allowNegative: true })
     if (!r.ok) return r
     cents += Math.round(r.value * 100)
   }
@@ -93,10 +108,10 @@ export function parseAmount(raw: string, { allowNegative }: { allowNegative: boo
 /** Field-level message in the digital_accessibility.md format. */
 export function moneyError(field: string, r: Exclude<MoneyResult, { ok: true }>, example: string): string {
   switch (r.reason) {
-    case 'empty': return `Error: ${field} cannot be empty`
-    case 'negative': return `Invalid: ${field} use a number of 0 or more`
-    case 'range': return `Invalid: ${field} use a number up to 999,999,999.99`
-    default: return `Invalid: ${field} use number format (e.g. ${example})`
+    case 'empty': return t('err_empty', field)
+    case 'negative': return t('err_negative', field)
+    case 'range': return t('err_range', field, MONEY_MAX.toLocaleString())
+    default: return t('err_format', field, example)
   }
 }
 

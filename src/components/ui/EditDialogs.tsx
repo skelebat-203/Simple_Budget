@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { useRef, useState, type ReactNode } from 'react'
 import { Dialog } from './Dialog'
 import { Input } from './Input'
@@ -35,7 +36,7 @@ function useSaver() {
   return { error, busy, run, setError }
 }
 
-const RENAME_WARNING = 'Changes the name in ALL historic records.'
+const RENAME_WARNING = t('rename_warning')
 
 /** Annual's pencil: a name change only, as a convenient bulk rename (0009 §4). */
 export function RenameDialog({ id, spoken, name, onSave, onCancel }: {
@@ -53,15 +54,15 @@ export function RenameDialog({ id, spoken, name, onSave, onCancel }: {
   const fieldId = `${id}-name`
   async function submit() {
     const clean = expandName(value, name)
-    if (!clean) { setFieldError(`Error: Name for ${spoken} cannot be empty`); input.current?.focus(); return }
+    if (!clean) { setFieldError(t('err_name_for', spoken)); input.current?.focus(); return }
     setFieldError('')
     if (clean === name) return onCancel()
     await saver.run(() => onSave(clean))
   }
   useAnnounce(fieldError)
   return (
-    <Dialog id={id} title={`Rename ${spoken}`} onClose={onCancel} form={{ submitLabel: 'Save', onSubmit: submit, error: saver.error, busy: saver.busy }}>
-      <Field id={fieldId} label="New name" error={fieldError} help={RENAME_WARNING} required>
+    <Dialog id={id} title={t('rename_name', spoken)} onClose={onCancel} form={{ submitLabel: t('save'), onSubmit: submit, error: saver.error, busy: saver.busy }}>
+      <Field id={fieldId} label={t('new_name')} error={fieldError} help={RENAME_WARNING} required>
         <Input id={fieldId} ref={input} maxLength={NAME_MAX} value={value} autoComplete="off" spellCheck aria-required="true"
           aria-invalid={!!fieldError || undefined} aria-describedby={describe(fieldId, fieldError, true)}
           onChange={e => setValue(e.target.value)} />

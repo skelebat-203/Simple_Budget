@@ -1,3 +1,4 @@
+import { dateLocale, t } from '../i18n'
 import { useEffect, useState } from 'react'
 import { useSyncState } from './useSyncState'
 import { useAnnounce } from './ui/announcer'
@@ -11,7 +12,7 @@ import { PasscodeField, RedirectSignIn } from './syncForms'
 
 /** Longest list of skipped-row notes shown; a damaged sheet can produce thousands. */
 const MAX_NOTES_SHOWN = 20
-const syncedText =(skipped: number) => `Synced.${skipped ? ` ${skipped} row${skipped === 1 ? '' : 's'} from the sheet needed attention; see the list in Sync.` : ''}`
+const syncedText = (skipped: number) => (skipped ? t('synced_notes', skipped) : t('synced'))
 
 /**
  * Sync section of the Backup dialog (0015 §6; moved there 2026-11-26): sign in with Google, create or link a sheet with
@@ -39,74 +40,74 @@ export function Sync({ onboarded, pickedId, onPick }: { onboarded: boolean; pick
     try { setStatus(await f()) } catch (e) { setError(syncFailText(e)); setOfferRedirect(e instanceof PopupError) } finally { setWorking(false) }
   }
 
-  const login = () => run(async () => { await signIn(); setSignedIn(true); void sync.requestSync(); return 'Signed in with Google.' })
+  const login = () => run(async () => { await signIn(); setSignedIn(true); void sync.requestSync(); return t('signed_in') })
   const create = () => { if (p.check(true)) void run(async () => { await createAndLink(p.passcode); p.clear(); return CREATED_TEXT }) }
   const linkPicked = () => { if (pickedId && p.check(false)) void run(async () => { await linkSheet(pickedId, p.passcode); p.clear(); return LINKED_TEXT }) }
   const syncNow = () => run(async () => { const r = await sync.requestSync(); return r ? syncedText(r.notes.length) : '' })
-  const unlink = () => run(async () => { await sync.unlink(); setUnlinking(false); return 'Sync stopped on this device. Your data here stays.' })
+  const unlink = () => run(async () => { await sync.unlink(); setUnlinking(false); return t('unlinked') })
 
   const shownError = error || s.error
   const passcodeField = (isNew: boolean) => <PasscodeField id="sync-passcode" isNew={isNew} p={p} />
 
   let body
-  if (!isGoogleConfigured()) body = <p className="help">Sync isn’t set up in this version of the app yet.</p>
-  else if (!onboarded) body = <p className="help">Finish the setup questions first. Then you can sync your budget to a Google Sheet.</p>
+  if (!isGoogleConfigured()) body = <p className="help">{t('sync_not_setup')}</p>
+  else if (!onboarded) body = <p className="help">{t('sync_finish_setup')}</p>
   else if (!signedIn) body = (
     <section className="field" aria-labelledby="sync-signin-heading">
-      <h4 id="sync-signin-heading" className="label">Sign in</h4>
-      <p className="help">Sync keeps the same budget on several devices, using a Google Sheet in your own Google account. The app sees only sheets it created or you picked.</p>
-      <div className="actions"><Button type="button" onClick={login} disabled={working}>Sign in with Google</Button></div>
+      <h4 id="sync-signin-heading" className="label">{t('sign_in')}</h4>
+      <p className="help">{t('sync_about')}</p>
+      <div className="actions"><Button type="button" onClick={login} disabled={working}>{t('sign_in_google')}</Button></div>
       {offerRedirect && <RedirectSignIn returnTo="backup" onError={setError} />}
     </section>
   )
   else if (!s.linked) body = pickedId ? (
     <section className="field" aria-labelledby="sync-link-heading">
-      <h4 id="sync-link-heading" className="label">Link the sheet you picked</h4>
+      <h4 id="sync-link-heading" className="label">{t('link_picked')}</h4>
       {passcodeField(false)}
       <div className="actions">
-        <Button type="button" className="secondary" onClick={onPick} disabled={working}>Pick another sheet</Button>
-        <Button type="button" onClick={linkPicked} disabled={working}>Link sheet</Button>
+        <Button type="button" className="secondary" onClick={onPick} disabled={working}>{t('pick_another')}</Button>
+        <Button type="button" onClick={linkPicked} disabled={working}>{t('link_sheet')}</Button>
       </div>
     </section>
   ) : (
     <>
       <section className="field" aria-labelledby="sync-create-heading">
-        <h4 id="sync-create-heading" className="label">Create a new sheet</h4>
+        <h4 id="sync-create-heading" className="label">{t('create_new_sheet')}</h4>
         {passcodeField(true)}
-        <div className="actions"><Button type="button" onClick={create} disabled={working}>Create sheet</Button></div>
+        <div className="actions"><Button type="button" onClick={create} disabled={working}>{t('create_sheet')}</Button></div>
       </section>
       <section className="field" aria-labelledby="sync-pick-heading">
-        <h4 id="sync-pick-heading" className="label">Link a sheet</h4>
-        <p className="help">Use a sheet someone shared with you in Google Drive. You also need its passcode.</p>
-        <div className="actions"><Button type="button" onClick={onPick} disabled={working}>Link a sheet</Button></div>
+        <h4 id="sync-pick-heading" className="label">{t('link_a_sheet')}</h4>
+        <p className="help">{t('link_help')}</p>
+        <div className="actions"><Button type="button" onClick={onPick} disabled={working}>{t('link_a_sheet')}</Button></div>
       </section>
     </>
   )
   else body = (
     <section className="field" aria-labelledby="sync-status-heading">
-      <h4 id="sync-status-heading" className="label">Synced sheet</h4>
-      <p className="help">{s.busy ? 'Syncing…' : s.lastSync ? `Last synced ${new Date(s.lastSync).toLocaleString()}.` : 'Not synced yet.'}</p>
+      <h4 id="sync-status-heading" className="label">{t('synced_sheet')}</h4>
+      <p className="help">{s.busy ? t('syncing') : s.lastSync ? t('last_synced', new Date(s.lastSync).toLocaleString(dateLocale)) : t('not_synced')}</p>
       <div className="actions">
-        <Button type="button" onClick={syncNow} disabled={working || s.busy}>Sync now</Button>
-        <Button type="button" className="secondary" onClick={() => setUnlinking(true)} disabled={working}>Unlink</Button>
+        <Button type="button" onClick={syncNow} disabled={working || s.busy}>{t('sync_now')}</Button>
+        <Button type="button" className="secondary" onClick={() => setUnlinking(true)} disabled={working}>{t('unlink')}</Button>
       </div>
       {unlinking && (
         <div className="banner banner-warn">
-          <h4 className="banner-title">Stop syncing on this device?</h4>
-          <p>The passcode is forgotten on this device. Your data here and the sheet stay as they are.</p>
+          <h4 className="banner-title">{t('unlink_title')}</h4>
+          <p>{t('unlink_body')}</p>
           <div className="actions">
-            <Button type="button" className="secondary" onClick={() => setUnlinking(false)}>Cancel</Button>
-            <Button type="button" onClick={unlink}>Unlink</Button>
+            <Button type="button" className="secondary" onClick={() => setUnlinking(false)}>{t('cancel')}</Button>
+            <Button type="button" onClick={unlink}>{t('unlink')}</Button>
           </div>
         </div>
       )}
-      {s.notes.length > 0 && <ul className="help">{[...s.notes.slice(0, MAX_NOTES_SHOWN), ...(s.notes.length > MAX_NOTES_SHOWN ? [`…and ${s.notes.length - MAX_NOTES_SHOWN} more.`] : [])].map((n, i) => <li key={i}>{n}</li>)}</ul>}
+      {s.notes.length > 0 && <ul className="help">{[...s.notes.slice(0, MAX_NOTES_SHOWN), ...(s.notes.length > MAX_NOTES_SHOWN ? [t('and_more', s.notes.length - MAX_NOTES_SHOWN)] : [])].map((n, i) => <li key={i}>{n}</li>)}</ul>}
     </section>
   )
 
   return (
     <section className="field" aria-labelledby="sync-heading">
-      <h3 id="sync-heading" className="label">Sync with Google</h3>
+      <h3 id="sync-heading" className="label">{t('sync_google')}</h3>
       {body}
       {shownError && <p className="error">{shownError}</p>}
       <p className="status">{status}</p>

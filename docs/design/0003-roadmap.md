@@ -230,6 +230,7 @@ shown, not swept into savings (a sweep is in `0023-complicated-budget.md`).
 - App icon: the wallet in Wyrcan Design System colors, light or dark by system setting
 - Style redesign in line with the Wyrcan Design System, more subtle than the Wyrcan site; mockups approved by the human first. Hub task p-SimBud-0009
 - The website offers the Android app to Android visitors and the web app to everyone else; iPhone is not targeted
+- ✅ (v0.8.17, 2026-12-31) Ready for Google Play's free app translation: all app text in one source that builds Android string resources; Chinese (Simplified), French, German, Hindi, Indonesian, Japanese, Portuguese, Russian and Spanish; no right-to-left languages.
 
 ## v0.9 — Layout, UI polish and storage (re-planned 2026-12-05: the UI updates that were in v0.8 and v0.9; Android and the stores moved to v0.11)
 - Mobile-first layout (moved from v0.8, v0.8 steps 5 and 6): optimize the UI for 360 to 430px wide screens while keeping WCAG AA at 320px; desktop is secondary (human, 2026-11-26: "v0.8 or later"). Needs a design pass first: it touches the width breakpoints and the media query limit in `0012`

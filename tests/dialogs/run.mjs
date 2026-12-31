@@ -808,7 +808,7 @@ try {
     check('Move: focus goes to the highlighted row’s Update button', (await activeId()) === await idOf('Update Incidentals'), `active: ${await activeId()}`)
     // A subcategory with items can't go inside another subcategory.
     const deep = await moveVia('Incidentals', 'Expenses › Medical')
-    check('Move: a subcategory with items is refused', /^Error: Incidentals has \d+ items, so it cannot go inside another subcategory\. Move its items out first\.$/.test(deep), deep)
+    check('Move: a subcategory with items is refused', /^Error: Incidentals cannot go inside another subcategory because it holds items \(\d+\)\. Move its items out first\.$/.test(deep), deep)
     // An item moved to a category becomes a subcategory.
     await moveVia('Car wash', 'Expenses')
     check('Move: an item moved to a category becomes a subcategory', (await said()) === 'Updated Car wash: moved it to Expenses as a subcategory.', await said())
@@ -1179,7 +1179,7 @@ try {
   await page.evaluate(sel => document.querySelector(sel)?.scrollIntoView({ block: 'center' }), box('Delete', 'Pet care'))
   await page.click(box('Delete', 'Pet care')); await settle()
   await clickId('delete-confirm')
-  check('Delete items: Delete hides the marked row and says so', !(await page.$(box('Select', 'Pet care'))) && /^Deleted 1 item/.test(await said()), await said())
+  check('Delete items: Delete hides the marked row and says so', !(await page.$(box('Select', 'Pet care'))) && /^Items deleted from your lists: 1\./.test(await said()), await said())
   await page.evaluate(() => [...document.querySelectorAll('#setup .dialog-actions button')].find(b => b.textContent.trim() === 'Save')?.click()); await sleep(500)
   check('Delete items: Save stores it and closes', !(await openIds()).includes('setup'), JSON.stringify(await openIds()))
   await page.click('#item'); await page.keyboard.type('Pet care'); await settle()

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { UID_RE, type SyncTab } from '../db'
 
 /** Sheet tabs, in the order they are read and written (0015 §3). */
@@ -56,10 +57,10 @@ export function parseRow(row: number, cells: unknown[], now: number): ParsedRow 
   const text = (v: unknown) => (v == null ? '' : unneutralize(String(v)).trim())
   const id = text(cells[0])
   if (!id && cells.every(c => c == null || c === '')) return null
-  if (!ID_RE.test(id)) return { row, id: '', error: 'has an id that isn’t valid' }
-  const t = typeof cells[1] === 'number' ? cells[1] : Number(text(cells[1]))
-  if (!Number.isInteger(t) || t <= 0 || t > now + CLOCK_SKEW_MS) return { row, id, error: 'has a time that isn’t valid' }
+  if (!ID_RE.test(id)) return { row, id: '', error: t('row_bad_id') }
+  const time = typeof cells[1] === 'number' ? cells[1] : Number(text(cells[1]))
+  if (!Number.isInteger(time) || time <= 0 || time > now + CLOCK_SKEW_MS) return { row, id, error: t('row_bad_time') }
   const d = typeof cells[2] === 'boolean' ? String(cells[2]) : text(cells[2]).toLowerCase()
-  if (d !== 'true' && d !== 'false' && d !== '') return { row, id, error: 'has a deleted mark that isn’t valid' }
-  return { row, id, updatedAt: t, deleted: d === 'true', content: text(cells[3]) }
+  if (d !== 'true' && d !== 'false' && d !== '') return { row, id, error: t('row_bad_deleted') }
+  return { row, id, updatedAt: time, deleted: d === 'true', content: text(cells[3]) }
 }

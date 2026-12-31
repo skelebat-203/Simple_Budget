@@ -3,19 +3,20 @@ import { money, type PlanItem, type TargetChoice } from '../../import'
 import { Combobox, type ComboGroup, type ComboOption } from '../ui'
 import { announce } from '../ui/announcer'
 import { ADD, addFromCategory, choicePath, SKIP, SKIP_LABEL, toChoice, type Places } from './choices'
-import { plural } from './text'
+import { t } from '../../i18n'
+import { nameLabel } from '../../i18n/names'
 
 /**
  * Where a row was placed (0017 Q9 g), shown as a tag. Matched and New have none: their group's heading says it
  * (human, 2026-11-29, to save space). A close match says so.
  */
 const TAG: Partial<Record<PlanItem['how'], { text: string; cls: string }>> = {
-  need: { text: 'Needs a place', cls: 'need' },
-  chosen: { text: 'You chose', cls: 'chosen' },
-  misc: { text: 'Miscellaneous', cls: '' },
-  description: { text: 'Description on the row above', cls: '' },
+  need: { text: t('tag_need'), cls: 'need' },
+  chosen: { text: t('tag_chosen'), cls: 'chosen' },
+  misc: { text: nameLabel('Miscellaneous'), cls: '' },
+  description: { text: t('tag_description'), cls: '' },
 }
-const CLOSE_TEXT = { spelling: 'Close spelling', plural: 'Plural or singular' } as const
+const CLOSE_TEXT = { spelling: t('close_spelling'), plural: t('close_plural') } as const
 
 const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 const labels = (groups: ComboGroup[]) => groups.flatMap(g => [...(g.heading ? [g.heading] : []), ...g.options.flatMap(o => [o.label, ...(o.search ?? [])])])
@@ -29,7 +30,7 @@ function PickField({ id, label, groups, valueLabel, noun, skip, required, invali
   label: string
   groups: ComboGroup[]
   valueLabel: string
-  noun: string
+  noun: 'row' | 'category'
   skip?: boolean
   required?: boolean
   invalid?: boolean
@@ -44,14 +45,14 @@ function PickField({ id, label, groups, valueLabel, noun, skip, required, invali
   const named = typed && labels(groups).some(l => sameText(l, typed))
   const all: ComboGroup[] = [
     ...groups,
-    ...(typed && !named && typed !== valueLabel ? [{ key: 'add', options: [{ value: ADD, label: `Add “${typed}” as a new ${noun}`, search: [typed], className: 'option-add' }] }] : []),
+    ...(typed && !named && typed !== valueLabel ? [{ key: 'add', options: [{ value: ADD, label: t(noun === 'row' ? 'add_row_as' : 'add_category_as', typed), search: [typed], className: 'option-add' }] }] : []),
     ...(skip ? [{ key: 'skip', heading: SKIP_LABEL, choice: SKIP, options: [] }] : []),
   ]
   return (
     <div onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setText(null) }}>
       <Combobox id={id} label={label} groups={all} query={query} search={text ?? ''} onQueryChange={setText}
         onPick={o => { setText(null); if (o.value === ADD) onAdd(typed); else onPick(o) }}
-        emptyText="No rows match." announceCount chevron required={required} invalid={invalid} describedBy={describedBy} />
+        emptyText={t('no_rows')} announceCount chevron required={required} invalid={invalid} describedBy={describedBy} />
     </div>
   )
 }
@@ -89,48 +90,48 @@ export function ItemCard({ item, domId, places, goesTo, categories, parents, cho
     const c = addFromCategory(value, adding!.name)
     if (!c) return
     setAdding(null)
-    onChoice(c, `${adding!.name} will be a new row in ${choicePath(places, { ...c, add: '' }).replace(/ › $/, '')}.`)
+    onChoice(c, t('will_be_row', adding!.name, choicePath(places, { ...c, add: '' }).replace(/ › $/, '')))
   }
 
   return (
     <div className="item-card" id={domId}>
-      <h3 className="item-name">{item.name}</h3>
+      <h3 className="item-name">{nameLabel(item.name)}</h3>
       {(tag || (!choice && item.close)) && (
         <p className="item-tags">
           {tag && <span className={`tag ${tag.cls}`.trim()}>{tag.text}</span>}
           {!choice && item.close && <span className="tag">{CLOSE_TEXT[item.close]}</span>}
         </p>
       )}
-      <p id={noteId} className="help">In {plural(item.sheets.length, 'sheet')} · {plural(item.purchases, 'purchase')} · {money(item.total)}</p>
-      <label htmlFor={goesId} className="label">Goes to{item.needsPlace && <span aria-hidden="true"> *</span>}</label>
-      <PickField id={goesId} label={`Goes to, ${item.name}`} groups={goesTo} valueLabel={current} noun="row" skip required={item.needsPlace} invalid={invalid}
+      <p id={noteId} className="help">{t('in_counts', item.sheets.length, item.purchases, money(item.total))}</p>
+      <label htmlFor={goesId} className="label">{t('goes_to')}{item.needsPlace && <span aria-hidden="true"> *</span>}</label>
+      <PickField id={goesId} label={t('goes_to_of', item.name)} groups={goesTo} valueLabel={current} noun="row" skip required={item.needsPlace} invalid={invalid}
         describedBy={invalid ? `${noteId} ${errId}` : noteId}
-        onPick={o => pick(o.value, o.value === SKIP ? `${item.name} will not be imported.` : `${item.name} goes to ${choicePath(places, toChoice(o.value, item.name))}.`)}
-        onAdd={text => { setAdding({ name: text }); announce(`Choose the Category of ${text}.`); requestAnimationFrame(() => document.getElementById(catId)?.focus()) }} />
-      {invalid && <p id={errId} className="error">Error: Where {item.name} goes cannot be empty. Choose a place, or choose {SKIP_LABEL}.</p>}
+        onPick={o => pick(o.value, o.value === SKIP ? t('not_imported_said', item.name) : t('goes_said', item.name, choicePath(places, toChoice(o.value, item.name))))}
+        onAdd={text => { setAdding({ name: text }); announce(t('choose_category_of', text)); requestAnimationFrame(() => document.getElementById(catId)?.focus()) }} />
+      {invalid && <p id={errId} className="error">{t('err_where_goes', item.name, SKIP_LABEL)}</p>}
       {sheetNotes.map(n => <p key={n} className="help">{n}</p>)}
       {adding && (
         <div className="item-add">
-          <p id={`${catId}-help`} className="help">“{adding.name}” will be a new row. Choose its Category.</p>
-          <label htmlFor={catId} className="label">Category<span aria-hidden="true"> *</span></label>
-          <PickField id={catId} label={`Category of ${adding.name}`} groups={categories} valueLabel={adding.category ?? ''} noun="category" required describedBy={`${catId}-help`}
+          <p id={`${catId}-help`} className="help">{t('new_row_choose', adding.name)}</p>
+          <label htmlFor={catId} className="label">{t('field_category')}<span aria-hidden="true"> *</span></label>
+          <PickField id={catId} label={t('category_of', adding.name)} groups={categories} valueLabel={adding.category ?? ''} noun="category" required describedBy={`${catId}-help`}
             onPick={o => addUnder(o.value)}
-            onAdd={text => { setAdding({ ...adding, category: text }); announce(`Choose the Parent of ${text}.`); requestAnimationFrame(() => document.getElementById(parentId)?.focus()) }} />
+            onAdd={text => { setAdding({ ...adding, category: text }); announce(t('choose_parent_of', text)); requestAnimationFrame(() => document.getElementById(parentId)?.focus()) }} />
           {adding.category && (
             <div className="field">
-              <label htmlFor={parentId} className="label">Parent of the new category<span aria-hidden="true"> *</span></label>
+              <label htmlFor={parentId} className="label">{t('parent_new')}<span aria-hidden="true"> *</span></label>
               <select id={parentId} className="input" aria-required="true" aria-describedby={`${parentId}-help`} defaultValue=""
                 onChange={e => {
                   const root = parents.find(p => String(p.id) === e.target.value)
                   if (!root) return
                   const c = { add: adding.name, parentId: root.id, category: adding.category! }
                   setAdding(null)
-                  onChoice(c, `${adding.name} will be a new row in ${root.name} › ${c.category}. ${c.category} is a new category and now appears in every list.`)
+                  onChoice(c, t('new_cat_said', adding.name, root.name, c.category))
                 }}>
-                <option value="" disabled>Choose…</option>
-                {parents.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <option value="" disabled>{t('choose')}</option>
+                {parents.map(p => <option key={p.id} value={p.id}>{nameLabel(p.name)}</option>)}
               </select>
-              <p id={`${parentId}-help`} className="help">Choose Income, Savings or Expenses. “{adding.category}” then appears in every Goes to and Category list in this review.</p>
+              <p id={`${parentId}-help`} className="help">{t('parent_help', adding.category)}</p>
             </div>
           )}
         </div>
@@ -159,10 +160,10 @@ export function SheetItems({ sheet, items, places, options, values, allLabel, on
         const value = values.get(it.key) ?? ''
         return (
           <div key={it.key} className="item-card">
-            <label htmlFor={id} className="label">{it.name}: goes to in the {sheet.name} sheet</label>
+            <label htmlFor={id} className="label">{t('goes_in_sheet', it.name, sheet.name)}</label>
             <select id={id} className="input" value={value}
-              onChange={e => onChoice(it, e.target.value, e.target.value ? `${sheet.name}: ${it.name} goes to ${choicePath(places, toChoice(e.target.value, it.name))}.` : `${sheet.name}: ${it.name} uses the All sheets choice.`)}>
-              <option value="">Same as all sheets ({allLabel(it) || 'not chosen yet'})</option>
+              onChange={e => onChoice(it, e.target.value, e.target.value ? t('sheet_goes_said', sheet.name, it.name, choicePath(places, toChoice(e.target.value, it.name))) : t('sheet_all_said', sheet.name, it.name))}>
+              <option value="">{t('same_all', allLabel(it) || t('not_chosen'))}</option>
               {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               {value && !options.some(o => o.value === value) && <option value={value}>{choicePath(places, toChoice(value, it.name))}</option>}
             </select>

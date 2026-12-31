@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useWide } from './useWide'
 
@@ -93,7 +94,7 @@ function ScreensMenu({ tabs, current, onPick }: {
           if (e.key === 'ArrowDown') { e.preventDefault(); show() }
           else if (e.key === 'ArrowUp') { e.preventDefault(); show(tabs.length - 1) }
         }}>
-        Screens <span className="menu-current">({tabs.find(t => t.id === current)?.label})</span> <span aria-hidden="true">▾</span>
+        {t('screens')} <span className="menu-current">({tabs.find(t => t.id === current)?.label})</span> <span aria-hidden="true">▾</span>
       </button>
       {open && (
         <ul id="screens-menu" role="menu" aria-labelledby="screens-button" className="menu"
@@ -104,11 +105,11 @@ function ScreensMenu({ tabs, current, onPick }: {
             else if (e.key === 'Escape') { e.preventDefault(); close() }
             else if (e.key === 'Tab') close(false)
           }}>
-          {tabs.map((t, i) => (
-            <li key={t.id} role="menuitemradio" aria-checked={t.id === current}
+          {tabs.map((tab, i) => (
+            <li key={tab.id} role="menuitemradio" data-mark={t('current_mark')} aria-checked={tab.id === current}
               tabIndex={-1} ref={el => { items.current[i] = el }} className="menu-item"
               onClick={() => pick(i)} onMouseEnter={() => setActive(i)}>
-              {t.label}
+              {tab.label}
             </li>
           ))}
         </ul>

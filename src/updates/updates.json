@@ -1,6 +1,12 @@
 {
   "releases": [
     {
+      "version": "0.8.17",
+      "changes": [
+        "In the Android app, words, dates and numbers can now follow your phone’s language."
+      ]
+    },
+    {
       "version": "0.8.16",
       "changes": [
         "Switches no longer show a line beside the chosen option.",

@@ -1,6 +1,7 @@
 // Minimal zip reader for XLSX and ODS. Reads the central directory itself so
 // each entry is inflated in small pieces and stopped at the size limit: a zip's stated
 // sizes can lie, so they are never trusted (zip bombs, 0013 §2).
+import { t } from '../i18n'
 import { Inflate } from 'fflate'
 import { DAMAGED_FILE as DAMAGED, IMPORT_MAX_UNZIPPED, IMPORT_MAX_ZIP_ENTRIES, ImportError } from './grid'
 
@@ -29,7 +30,7 @@ export class Zip {
     if (eocd < 0) throw new ImportError(DAMAGED)
     const count = dv.getUint16(eocd + 10, true)
     let p = dv.getUint32(eocd + 16, true)
-    if (count > IMPORT_MAX_ZIP_ENTRIES) throw new ImportError('File has too many parts to be a budget spreadsheet.')
+    if (count > IMPORT_MAX_ZIP_ENTRIES) throw new ImportError(t('f_parts'))
     const utf8 = new TextDecoder()
     for (let n = 0; n < count; n++) {
       if (p + 46 > data.length || dv.getUint32(p, true) !== SIG_CENTRAL) throw new ImportError(DAMAGED)
@@ -40,7 +41,7 @@ export class Zip {
       const skip = nameLen + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true)
       const offset = dv.getUint32(p + 42, true)
       const name = utf8.decode(data.subarray(p + 46, p + 46 + nameLen))
-      if (flags & 1) throw new ImportError('File is password-protected. Save it without a password and try again.')
+      if (flags & 1) throw new ImportError(t('f_password'))
       if (size === 0xffffffff || offset === 0xffffffff) throw new ImportError(DAMAGED)
       if (method === 0 || method === 8) this.entries.set(name, { method, size, offset })
       p += 46 + skip
@@ -60,7 +61,7 @@ export class Zip {
     const chunks: Uint8Array[] = []
     const add = (c: Uint8Array) => {
       this.used += c.length
-      if (this.used > IMPORT_MAX_UNZIPPED) throw new ImportError('File unpacks to more than 40 MB, which is too large to be a budget spreadsheet.')
+      if (this.used > IMPORT_MAX_UNZIPPED) throw new ImportError(t('f_unpacks'))
       chunks.push(c)
     }
     if (e.method === 0) add(raw)

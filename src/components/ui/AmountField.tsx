@@ -1,6 +1,7 @@
+import { t } from '../../i18n'
 import { useId, type InputHTMLAttributes } from 'react'
 import { parseAmount } from '../../budget/validate'
-import { formatAmount } from '../../budget/tree'
+import { formatAmount, sample } from '../../budget/tree'
 import { Input } from './Input'
 
 /**
@@ -15,7 +16,7 @@ export function AmountField({ allowNegative, describedBy, ...props }: Omit<Input
 }) {
   const resultId = useId()
   const r = parseAmount(props.value, { allowNegative })
-  const result = r.ok && r.expr ? `Result: ${formatAmount(r.value) || '0.00'}` : ''
+  const result = r.ok && r.expr ? t('result_is', formatAmount(r.value) || sample(0)) : ''
   const described = [props['aria-describedby'], describedBy, result ? resultId : ''].filter(Boolean).join(' ') || undefined
   return (
     <>

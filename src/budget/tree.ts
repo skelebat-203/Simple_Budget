@@ -2,6 +2,8 @@
 // Structure and rules: docs/design/0004-table-design.md, docs/human_scratch_files/stuff.md.
 import type { AnnualColumns, BudgetItem, Category, DueDay, Frequency, MonthBoundary, PastEstimate, Range } from '../storage/db'
 import { MISC_MONTHS_DEFAULT, slug } from './validate'
+import { dateLocale, lang, t } from '../i18n'
+import { nameLabel } from '../i18n/names'
 
 export type Cat = Category & { id: number }
 
@@ -76,13 +78,13 @@ export const autopayApplies = recurrenceApplies
 
 /** Every Recurrence list offers all of these, in every category (v0.7 step 11b; replaces the 0007 §3 limit). */
 export const FREQUENCIES: { value: Frequency; label: string }[] = [
-  { value: 'day', label: 'Daily' },
-  { value: 'week', label: 'Weekly' },
-  { value: 'biweek', label: 'Every 2 weeks' },
-  { value: 'bimonthly', label: 'Bi-monthly (twice a month)' },
-  { value: 'month', label: 'Monthly' },
-  { value: 'quarter', label: 'Quarterly' },
-  { value: 'annual', label: 'Annual' },
+  { value: 'day', label: t('freq_day') },
+  { value: 'week', label: t('freq_week') },
+  { value: 'biweek', label: t('freq_biweek') },
+  { value: 'bimonthly', label: t('freq_bimonthly') },
+  { value: 'month', label: t('freq_month') },
+  { value: 'quarter', label: t('freq_quarter') },
+  { value: 'annual', label: t('freq_annual') },
 ]
 
 /** Occurrences per month (security-v0.2 3.4: a month is one month, never days ÷ 30.44). */
@@ -107,7 +109,8 @@ export type ScheduleKind = 'none' | 'weekday' | 'date' | 'day' | 'two-days'
 export const scheduleKind = (f: Frequency): ScheduleKind =>
   f === 'day' ? 'none' : f === 'week' ? 'weekday' : f === 'bimonthly' ? 'two-days' : f === 'month' ? 'day' : 'date'
 
-export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const DAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
+export const WEEKDAYS: string[] = DAY_KEYS.map(d => t(`day_${d}`))
 /** Day-of-month choices: from..to, plus Last (the month's last day) when `last`. */
 export const dayChoices = (from: number, to: number, last: boolean): DueDay[] =>
   [...Array.from({ length: to - from + 1 }, (_, i) => from + i), ...(last ? ['last' as const] : [])]
@@ -127,19 +130,22 @@ export function scheduleClears(c: Category, f: Frequency): Partial<Category> {
 }
 
 const ordinal = (d: DueDay) => {
-  if (d === 'last') return 'last day'
-  const t = d % 100, o = t >= 11 && t <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[d % 10] ?? 'th'
+  if (d === 'last') return t('last_day')
+  // Only English writes "1st"; a translation gets the bare number.
+  if (lang !== 'en') return String(d)
+  const tens = d % 100, o = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[d % 10] ?? 'th'
   return `${d}${o}`
 }
 
 /** Schedule in words for the table's row note, e.g. "Due Fridays", "Due the 1st and 20th" (spelled out, no abbreviations). */
 export function scheduleText(c: Category, word: 'Pay' | 'Due'): string | null {
   const f = c.frequency ?? 'month'
+  const w = word === 'Due' ? 'due' : 'pay'
   switch (scheduleKind(f)) {
-    case 'weekday': return c.dueWeekday === undefined ? null : `${word} ${WEEKDAYS[c.dueWeekday]}s`
-    case 'day': return c.dueDay === undefined ? null : `${word} the ${ordinal(c.dueDay)}`
-    case 'two-days': return c.dueDay === undefined || c.dueDay2 === undefined ? null : `${word} the ${ordinal(c.dueDay)} and ${ordinal(c.dueDay2)}`
-    case 'date': return c.dueDate ? `Next ${word.toLowerCase()} ${parseIso(c.dueDate).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}` : null
+    case 'weekday': return c.dueWeekday === undefined ? null : t(`${w}_${DAY_KEYS[c.dueWeekday]}`)
+    case 'day': return c.dueDay === undefined ? null : t(`${w}_the`, ordinal(c.dueDay))
+    case 'two-days': return c.dueDay === undefined || c.dueDay2 === undefined ? null : t(`${w}_two`, ordinal(c.dueDay), ordinal(c.dueDay2))
+    case 'date': return c.dueDate ? t(`${w}_next`, long(parseIso(c.dueDate))) : null
     default: return null
   }
 }
@@ -236,12 +242,12 @@ export function estimateFor(c: Category, p: EstimatePeriod): number {
 export interface Period { label: string; fullLabel?: string; from: string; to: string; days: number; months?: number }
 
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x }
-const short = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+const short = (d: Date) => d.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' })
 /** Adds the year to a title date when it isn't the current year (v0.4 review). */
 const yearIfOther = (d: Date): Intl.DateTimeFormatOptions => d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }
-const long = (d: Date) => d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })
+const long = (d: Date) => d.toLocaleDateString(dateLocale, { month: 'long', day: 'numeric' })
 const span = (from: Date, to: Date): Period =>
-  ({ label: `${short(from)} – ${short(to)}`, fullLabel: `${long(from)} to ${long(to)}`, from: isoDate(from), to: isoDate(to), days: Math.round((to.getTime() - from.getTime()) / 864e5) + 1 })
+  ({ label: `${short(from)} – ${short(to)}`, fullLabel: t('range_to', long(from), long(to)), from: isoDate(from), to: isoDate(to), days: Math.round((to.getTime() - from.getTime()) / 864e5) + 1 })
 
 /**
  * Calendar settings (0007 §1): week start day (0 = Sunday), month boundaries, the Annual table's columns (0019 §8) and the Misc grouping's months (0014 M4).
@@ -265,8 +271,8 @@ export const weekStartOf = (d: Date, weekStart: number) => addDays(d, -((d.getDa
 export function periodsFor(range: Range, today: Date, cal: Calendar = DEFAULT_CALENDAR): { columns: Period[]; total: Period | null; title: string; navTitle: string } {
   if (range === 'day') {
     const d = isoDate(today)
-    const label = today.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
-    const title = today.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', ...yearIfOther(today) })
+    const label = today.toLocaleDateString(dateLocale, { weekday: 'long', month: 'long', day: 'numeric' })
+    const title = today.toLocaleDateString(dateLocale, { weekday: 'long', month: 'long', day: 'numeric', ...yearIfOther(today) })
     return { columns: [{ label, from: d, to: d, days: 1, months: WEEK_MONTHS / 7 }], total: null, title, navTitle: title }
   }
   if (range === 'week') {
@@ -274,10 +280,10 @@ export function periodsFor(range: Range, today: Date, cal: Calendar = DEFAULT_CA
     // One column per day from the week start, plus the week total.
     const columns = Array.from({ length: 7 }, (_, i) => {
       const d = addDays(s, i)
-      return { ...span(d, d), months: WEEK_MONTHS / 7, label: d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }), fullLabel: d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) }
+      return { ...span(d, d), months: WEEK_MONTHS / 7, label: d.toLocaleDateString(dateLocale, { weekday: 'short', month: 'short', day: 'numeric' }), fullLabel: d.toLocaleDateString(dateLocale, { weekday: 'long', month: 'long', day: 'numeric' }) }
     })
-    const title = `Week of ${s.toLocaleDateString(undefined, { month: 'long', day: 'numeric', ...yearIfOther(s) })}`
-    return { columns, total: { ...span(s, addDays(s, 6)), months: WEEK_MONTHS, label: 'Total', fullLabel: undefined }, title, navTitle: title }
+    const title = t('week_of', s.toLocaleDateString(dateLocale, { month: 'long', day: 'numeric', ...yearIfOther(s) }))
+    return { columns, total: { ...span(s, addDays(s, 6)), months: WEEK_MONTHS, label: t('total'), fullLabel: undefined }, title, navTitle: title }
   }
   if (range === 'annual') {
     // Calendar months, so no day falls in two columns. Calendar: January to December of the year; Rolling: the 12 months that end with this month (0019 §8).
@@ -286,15 +292,15 @@ export function periodsFor(range: Range, today: Date, cal: Calendar = DEFAULT_CA
     const columns = Array.from({ length: ANNUAL_MONTHS }, (_, m) => {
       const start = new Date(first.getFullYear(), first.getMonth() + m, 1)
       const p = span(start, new Date(start.getFullYear(), start.getMonth() + 1, 0))
-      const month = start.toLocaleDateString(undefined, { month: 'short' })
-      return { ...p, months: 1, label: rolling ? `${month} ’${String(start.getFullYear()).slice(-2)}` : month, fullLabel: start.toLocaleDateString(undefined, rolling ? { month: 'long', year: 'numeric' } : { month: 'long' }) }
+      const month = start.toLocaleDateString(dateLocale, { month: 'short' })
+      return { ...p, months: 1, label: rolling ? `${month} ’${String(start.getFullYear()).slice(-2)}` : month, fullLabel: start.toLocaleDateString(dateLocale, rolling ? { month: 'long', year: 'numeric' } : { month: 'long' }) }
     })
     const last = new Date(first.getFullYear(), first.getMonth() + ANNUAL_MONTHS, 0)
-    const total = { ...span(first, last), months: ANNUAL_MONTHS, label: 'Total', fullLabel: undefined }
+    const total = { ...span(first, last), months: ANNUAL_MONTHS, label: t('total'), fullLabel: undefined }
     if (!rolling) return { columns, total, title: String(first.getFullYear()), navTitle: String(first.getFullYear()) }
-    const monthYear = (d: Date) => d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+    const monthYear = (d: Date) => d.toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
     const years = first.getFullYear() === last.getFullYear() ? String(last.getFullYear()) : `${first.getFullYear()} - ${last.getFullYear()}`
-    return { columns, total, title: `${monthYear(first)} to ${monthYear(last)}`, navTitle: years }
+    return { columns, total, title: t('range_to', monthYear(first), monthYear(last)), navTitle: years }
   }
   let monthOf = new Date(today.getFullYear(), today.getMonth(), 1)
   // Whole weeks: days before this month's first week start belong to last month's period.
@@ -303,7 +309,7 @@ export function periodsFor(range: Range, today: Date, cal: Calendar = DEFAULT_CA
     const start = s0 < monthOf ? addDays(s0, 7) : s0
     if (today < start) monthOf = new Date(today.getFullYear(), today.getMonth() - 1, 1)
   }
-  const title = monthOf.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+  const title = monthOf.toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
   let first = new Date(monthOf.getFullYear(), monthOf.getMonth(), 1)
   let last = new Date(monthOf.getFullYear(), monthOf.getMonth() + 1, 0)
   if (cal.monthBoundary === 'weeks') {
@@ -322,7 +328,7 @@ export function periodsFor(range: Range, today: Date, cal: Calendar = DEFAULT_CA
   const all = span(first, last)
   // The month's estimate is the typed monthly amount; week columns share it by days.
   for (const c of columns) c.months = c.days / all.days
-  return { columns, total: { ...all, months: 1, label: 'Total', fullLabel: undefined }, title, navTitle: title }
+  return { columns, total: { ...all, months: 1, label: t('total'), fullLabel: undefined }, title, navTitle: title }
 }
 
 /** A date in the range before (-1) or after (1) the one containing `anchor` (0007 §9.5). */
@@ -351,7 +357,15 @@ export const formatAmount = (n: number) =>
   n === 0 ? '' : (n < 0 ? '−' : '') + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /** Label used where a name repeats (e.g. "Car (Insurance)"). */
-export const displayName = (n: CatNode) => (n.depth >= 2 && n.parent ? `${n.cat.name} (${n.parent.cat.name})` : n.cat.name)
+export const displayName = (n: CatNode) => (n.depth >= 2 && n.parent ? `${nameLabel(n.cat.name)} (${nameLabel(n.parent.cat.name)})` : nameLabel(n.cat.name))
+
+/** A dollar amount written the way the language on screen writes it. */
+export const money = (n: number) => n.toLocaleString(dateLocale, { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' })
+
+/** A number as the phone writes it, for examples and empty amounts. */
+export const sample = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** A stored date as the words around it expect: unchanged in English, the phone's short date otherwise. */
+export const showDate = (iso: string) => (lang === 'en' ? iso : parseIso(iso).toLocaleDateString(dateLocale))
 
 /** Child color by parent (0004 Colors; Income is blue at every level, 0007 §2). */
 export function childColor(parent: CatNode): string {
@@ -371,7 +385,7 @@ export const repeatedNames = (roots: CatNode[]) => {
 
 /** Accessible name: "Name, Parent" when the name repeats (0007 §8.3). */
 export const spokenName = (n: CatNode, repeated: Set<string>) =>
-  repeated.has(n.cat.name) && n.parent ? `${n.cat.name}, ${n.parent.cat.name}` : n.cat.name
+  repeated.has(n.cat.name) && n.parent ? `${nameLabel(n.cat.name)}, ${nameLabel(n.parent.cat.name)}` : nameLabel(n.cat.name)
 
 /** DOM id per the CLAUDE.md convention: {field}-{parent}-{item}-{databaseId}. Unsaved rows (negative ids) use new{n}. */
 export const domId = (field: string, n: CatNode) =>

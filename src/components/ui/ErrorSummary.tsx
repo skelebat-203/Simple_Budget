@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { forwardRef } from 'react'
 
 import type { FieldError } from './errors'
@@ -10,11 +11,11 @@ import { useAnnounce } from './announcer'
  * focus then waits one frame so the section is open.
  */
 export const ErrorSummary = forwardRef<HTMLDivElement, { errors: FieldError[]; reveal?: () => void }>(function ErrorSummary({ errors, reveal }, ref) {
-  useAnnounce(errors.length ? `To continue, correct the following errors. ${errors.map(e => e.message).join('. ')}` : '')
+  useAnnounce(errors.length ? `${t('fix_errors')}. ${errors.map(e => e.message).join('. ')}` : '')
   if (!errors.length) return null
   return (
     <div ref={ref} className="banner" tabIndex={-1}>
-      <h2 className="banner-title">To continue, correct the following errors</h2>
+      <h2 className="banner-title">{t('fix_errors')}</h2>
       <ul>
         {errors.map(e => (
           <li key={e.fieldId}>

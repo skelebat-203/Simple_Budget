@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Dialog, Toggle } from '../components/ui'
 import { Expander } from '../components/ui/Expander'
@@ -9,28 +10,29 @@ import { SETUP_CONFLICT_TEXT, SetupConflictError, saveSetup, settingsRepo } from
 import type { Category } from '../storage/db'
 import { buildTree, flatten, isTotal, liveCats, type Cat } from '../budget/tree'
 import * as edit from '../budget/setupEdits'
+import { nameLabel } from '../i18n/names'
 
 type Step = 1 | 2 | 3
 type Mode = 'local' | 'google'
 const MODE_OPTIONS: { value: Mode; label: string }[] = [
-  { value: 'local', label: 'Local only' },
-  { value: 'google', label: 'Sync with Google' },
+  { value: 'local', label: t('local_only') },
+  { value: 'google', label: t('sync_google') },
 ]
-const MODE_HELP = 'Sync keeps the same budget on your devices and with people you share it with, using a Google Sheet.'
-const RETURNING_HELP = 'Used Simple Budget before? Your browser may have cleared its saved data. To get your budget back, choose Sync with Google and link your sheet. Or choose Local only, then Import a file in the next step to restore a backup.'
-const PAY_HELP = 'Set how often you get paid, and your estimated amounts, later in Advanced options.'
-const NOT_LINKED = 'Error: The budget isn’t synced yet. Finish New Budget or Existing Budget, or choose Local only.'
+const MODE_HELP = t('mode_help')
+const RETURNING_HELP = t('returning_help')
+const PAY_HELP = t('pay_help')
+const NOT_LINKED = t('not_linked')
 const GROUPS_OPEN = 2 // step 3: how many groups start open
 
 type Choice = 'presets' | 'own' | 'import'
-const STEP2_NAME = 'Use presets, choose your own categories, or import a file?'
-const STEP2_HINT = 'You can change presets later in Budget setup.'
+const STEP2_NAME = t('step2_name')
+const STEP2_HINT = t('step2_hint')
 const STEP2_OPTIONS: { value: Choice; label: string }[] = [
-  { value: 'presets', label: 'Use presets' },
-  { value: 'own', label: 'Add categories' },
-  { value: 'import', label: 'Import a file' },
+  { value: 'presets', label: t('use_presets') },
+  { value: 'own', label: t('add_categories') },
+  { value: 'import', label: t('import_a_file') },
 ]
-const IMPORT_NOTE = 'Your other answers in this setup are not used when you import.'
+const IMPORT_NOTE = t('import_note')
 
 interface Option { key: string; name: string; group: string; groupKey: string }
 
@@ -56,8 +58,8 @@ export function Onboarding({ cats, onSkip, onDone, onAdvanced }: {
   const options: Option[] = useMemo(() => roots
     .filter(r => r.cat.name === 'Savings' || r.cat.name === 'Expenses')
     .flatMap(r => flatten([r]).filter(n => n !== r && !isTotal(n)).map(n => ({
-      key: String(n.cat.id), name: n.cat.name,
-      group: n.parent === r ? r.cat.name : `${r.cat.name} › ${n.parent!.cat.name}`, groupKey: String(n.parent!.cat.id),
+      key: String(n.cat.id), name: nameLabel(n.cat.name),
+      group: n.parent === r ? nameLabel(r.cat.name) : `${nameLabel(r.cat.name)} › ${nameLabel(n.parent!.cat.name)}`, groupKey: String(n.parent!.cat.id),
     }))), [roots])
   const groups = useMemo(() => {
     const m = new Map<string, { key: string; label: string; items: Option[] }>()
@@ -95,7 +97,7 @@ export function Onboarding({ cats, onSkip, onDone, onAdvanced }: {
 
   function chooseStep2(v: Choice) {
     setChoice(v)
-    setStatus(v === 'import' ? 'Import options shown' : '')
+    setStatus(v === 'import' ? t('import_shown') : '')
   }
 
   /** After a successful import or restore: mark the wizard done without applying the other answers. */
@@ -107,8 +109,8 @@ export function Onboarding({ cats, onSkip, onDone, onAdvanced }: {
   // The step count follows the chosen path.
   const existing = mode === 'google' && syncTab === 'existing'
   const total = existing ? 1 : choice === 'own' ? 3 : 2
-  function go(s: Step) { setError(''); setStep(s); setStatus(`Step ${s} of ${s === 1 || !existing ? total : choice === 'own' ? 3 : 2}`) }
-  function chooseMode(m: Mode) { setMode(m); setError(''); setStatus(m === 'google' ? 'Sync options shown' : '') }
+  function go(s: Step) { setError(''); setStep(s); setStatus(t('step_of', s, s === 1 || !existing ? total : choice === 'own' ? 3 : 2)) }
+  function chooseMode(m: Mode) { setMode(m); setError(''); setStatus(m === 'google' ? t('sync_shown') : '') }
   /** Step 1: sync must be finished before going on, unless Local only. */
   function leaveStep1() {
     if (mode === 'google' && !syncState.linked) { setError(NOT_LINKED); return }
@@ -131,34 +133,34 @@ export function Onboarding({ cats, onSkip, onDone, onAdvanced }: {
       await saveSetup(work, original, { onboarded: true })
     } catch (e) {
       setSaving(false)
-      setError(e instanceof SetupConflictError ? SETUP_CONFLICT_TEXT : 'Error: Your answers weren’t saved, and nothing was changed. Check that your device has free storage space, then try again.')
+      setError(e instanceof SetupConflictError ? SETUP_CONFLICT_TEXT : t('err_answers'))
       return
     }
     then()
   }
 
   const left = step === 1
-    ? <Button type="button" className="secondary" id="onboarding-skip" onClick={onSkip}>Skip</Button>
-    : <Button type="button" className="secondary" id="onboarding-back" onClick={() => go((step - 1) as Step)} disabled={saving}>Back</Button>
+    ? <Button type="button" className="secondary" id="onboarding-skip" onClick={onSkip}>{t('skip')}</Button>
+    : <Button type="button" className="secondary" id="onboarding-back" onClick={() => go((step - 1) as Step)} disabled={saving}>{t('back')}</Button>
   const right = step === 1
     ? existing
-      ? <Button type="button" id="onboarding-done" onClick={leaveStep1} disabled={saving}>{saving ? 'Saving…' : 'Done'}</Button>
-      : <Button type="button" id="onboarding-next" onClick={leaveStep1}>Next</Button>
+      ? <Button type="button" id="onboarding-done" onClick={leaveStep1} disabled={saving}>{saving ? t('saving') : t('done')}</Button>
+      : <Button type="button" id="onboarding-next" onClick={leaveStep1}>{t('next')}</Button>
     : step === 2
-      ? choice === 'import' ? null : <Button type="button" id="onboarding-next" onClick={() => (choice === 'presets' ? finish(false, onDone) : go(3))} disabled={saving}>{saving ? 'Saving…' : 'Next'}</Button>
+      ? choice === 'import' ? null : <Button type="button" id="onboarding-next" onClick={() => (choice === 'presets' ? finish(false, onDone) : go(3))} disabled={saving}>{saving ? t('saving') : t('next')}</Button>
       : step === 3
-      ? <Button type="button" id="onboarding-done" onClick={() => finish(true, onDone)} disabled={saving}>{saving ? 'Saving…' : 'Done'}</Button>
+      ? <Button type="button" id="onboarding-done" onClick={() => finish(true, onDone)} disabled={saving}>{saving ? t('saving') : t('done')}</Button>
       : null
 
   return (
-    <Dialog id="onboarding" title="Let’s set up your budget" onClose={onSkip} className="onboarding" suspended={suspended}
+    <Dialog id="onboarding" title={t('wizard_title')} onClose={onSkip} className="onboarding" suspended={suspended}
       buttons={<>
         <div className="actions">{left}{right}</div>
-        <Button type="button" className="secondary" id="onboarding-advanced-options" onClick={() => finish(step === 3, onAdvanced)} disabled={saving}>Advanced options</Button>
+        <Button type="button" className="secondary" id="onboarding-advanced-options" onClick={() => finish(step === 3, onAdvanced)} disabled={saving}>{t('advanced_options')}</Button>
       </>}>
       <div ref={body}>
         <div className="wizard-steps">
-          <p id="onboarding-step" aria-hidden="true">Step {step} of {total}</p>
+          <p id="onboarding-step" aria-hidden="true">{t('step_of', step, total)}</p>
           <div className="wizard-bar" role="progressbar" aria-labelledby="onboarding-step" aria-valuemin={1} aria-valuemax={total} aria-valuenow={step}>
             <span style={{ width: `${step / total * 100}%` }} />
           </div>
@@ -167,7 +169,7 @@ export function Onboarding({ cats, onSkip, onDone, onAdvanced }: {
         {step === 1 && (
           <>
             <fieldset className="fieldset" role="radiogroup" aria-labelledby="sync_mode-legend" aria-describedby="sync_mode-help sync_mode-returning">
-              <legend id="sync_mode-legend" className="legend">Keep your budget on this device only, or sync it?</legend>
+              <legend id="sync_mode-legend" className="legend">{t('keep_or_sync')}</legend>
               <p id="sync_mode-help" className="help">{MODE_HELP}</p>
               <p id="sync_mode-returning" className="help">{RETURNING_HELP}</p>
               <ul className="plain-list choice-buttons">
@@ -197,8 +199,8 @@ export function Onboarding({ cats, onSkip, onDone, onAdvanced }: {
         {step === 3 && (
           <div className="wizard-layout">
             <div>
-              <h3 id="onboarding-list-title" className="legend">Choose the categories you track</h3>
-              <p id="onboarding-list-help" className="help">Select a group to select everything in it. Open a group to pick single items.</p>
+              <h3 id="onboarding-list-title" className="legend">{t('choose_tracked')}</h3>
+              <p id="onboarding-list-help" className="help">{t('tracked_help')}</p>
               <div className="wizard-list" role="group" aria-labelledby="onboarding-list-title" aria-describedby="onboarding-list-help onboarding-list-count">
                 {groups.map((g, i) => {
                   const n = g.items.filter(o => selected.has(o.key)).length
@@ -207,7 +209,7 @@ export function Onboarding({ cats, onSkip, onDone, onAdvanced }: {
                       {/* Two separate controls, no nesting: the checkbox selects the group, the name button expands it. */}
                       <div className="wizard-group">
                         <label className="wizard-group-check">
-                          <input type="checkbox" id={`group-${g.key}`} aria-label={`Select all in ${g.label}`} checked={n === g.items.length}
+                          <input type="checkbox" id={`group-${g.key}`} aria-label={t('select_all_in', g.label)} checked={n === g.items.length}
                             ref={el => { if (el) el.indeterminate = n > 0 && n < g.items.length }}
                             onChange={e => toggleGroup(g.items, e.target.checked)} />
                         </label>
@@ -229,9 +231,9 @@ export function Onboarding({ cats, onSkip, onDone, onAdvanced }: {
                   )
                 })}
               </div>
-              <p id="onboarding-list-count" className="wizard-count">{selected.size} selected</p>
+              <p id="onboarding-list-count" className="wizard-count">{t('n_selected', selected.size)}</p>
             </div>
-            <div><Button type="button" className="secondary" id="onboarding-advanced" onClick={() => finish(true, onAdvanced)} disabled={saving}>Advanced setup</Button></div>
+            <div><Button type="button" className="secondary" id="onboarding-advanced" onClick={() => finish(true, onAdvanced)} disabled={saving}>{t('advanced_setup')}</Button></div>
           </div>
         )}
         {error && <p className="error">{error}</p>}

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { Capacitor } from '@capacitor/core'
 import type { SyncTab } from '../db'
 import { AuthError, PopupError, RateLimitError, RemoteError, type CellWrite, type RemoteSheet, type StorageAdapter } from './adapter'
@@ -59,7 +60,7 @@ function loadScript(src: string): Promise<void> {
       s.src = src
       s.async = true
       s.onload = () => resolve()
-      s.onerror = () => { loaded.delete(src); reject(new RemoteError('Google sign-in couldn’t load. Check your connection and try again.')) }
+      s.onerror = () => { loaded.delete(src); reject(new RemoteError(t('gsi_load'))) }
       document.head.appendChild(s)
     })
     loaded.set(src, p)
@@ -77,11 +78,11 @@ export const accessToken = () => (isSignedIn() ? token!.value : null)
 /** Our message for each sign-in failure; Google's own text is never shown (0015 §7.1). Known codes only. */
 function signInMessage(code?: string): string {
   switch (code) {
-    case 'popup_failed_to_open': return 'Google’s sign-in window was blocked. Allow pop-ups for this site and try again.'
-    case 'popup_closed': return 'The Google sign-in window closed before sign-in finished. Try again; if it keeps closing, allow pop-ups and third-party sign-in for this site.'
-    case 'access_denied': return 'Google access wasn’t granted. Sync needs it to reach your sheet.'
-    case 'scope_missing': return 'The permission to see and edit files used with this app was left unticked. Try again and tick it.'
-    default: return `Google sign-in didn’t finish (${code && /^[a-z_]{1,40}$/.test(code) ? code : 'unknown'}).`
+    case 'popup_failed_to_open': return t('popup_blocked')
+    case 'popup_closed': return t('popup_closed')
+    case 'access_denied': return t('access_denied')
+    case 'scope_missing': return t('scope_missing')
+    default: return t('gsi_unfinished', code && /^[a-z_]{1,40}$/.test(code) ? code : 'unknown')
   }
 }
 
@@ -101,7 +102,7 @@ async function requestToken(silent: boolean): Promise<void> {
   const run = (async () => {
     await loadScript(GSI_SCRIPT)
     const g = win().google
-    if (!g) throw new RemoteError('Google sign-in couldn’t load. Check your connection and try again.')
+    if (!g) throw new RemoteError(t('gsi_load'))
     await new Promise<void>((resolve, reject) => {
       // A quiet renewal that Google never answers (a blocked window) counts as failed.
       const timer = silent ? setTimeout(() => reject(new AuthError(signInMessage('timeout'))), SILENT_RENEW_TIMEOUT_MS) : undefined
@@ -145,7 +146,7 @@ export const tokenDetails = () => isSignedIn() ? { token: token!.value, expiresI
 
 /** Gets a new token without a sign-in window, when Google allows it; otherwise rejects (the caller then asks the person to sign in). */
 export const renewSignIn = () => Capacitor.isNativePlatform()
-  ? Promise.reject(new AuthError('Sign in with Google to sync.')) // no quiet renewal: it would open the browser on its own
+  ? Promise.reject(new AuthError(t('sign_in_to_sync'))) // no quiet renewal: it would open the browser on its own
   : requestToken(true)
 
 /** Keeps the token in memory; returns our message when the one permission sync needs was unticked (granular consent). */
@@ -167,7 +168,7 @@ const redirectUri = () => `${location.origin}${import.meta.env.BASE_URL}`
 export function signInRedirect(returnTo: SignInReturn) {
   const state = crypto.randomUUID()
   try { sessionStorage.setItem(REDIRECT_PENDING_KEY, JSON.stringify({ state, returnTo })) } catch {
-    throw new AuthError('This browser blocks the storage the other sign-in needs. Allow site data for this site and try again.')
+    throw new AuthError(t('storage_blocked'))
   }
   const query = new URLSearchParams({
     client_id: GOOGLE_CONFIG.clientId, redirect_uri: redirectUri(), response_type: 'token', scope: DRIVE_FILE_SCOPE, state,
@@ -204,27 +205,27 @@ export function redirectResult(): RedirectResult | null {
 export const clearRedirectResult = () => { redirected = null }
 
 export function signOut() {
-  const t = token?.value
+  const live = token?.value
   token = null
-  if (t) win().google?.accounts.oauth2.revoke(t)
+  if (live) win().google?.accounts.oauth2.revoke(live)
 }
 
 // ---------- Sheets API calls ----------
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const t = accessToken()
-  if (!t) throw new AuthError('Sign in with Google to sync.')
+  const bearer = accessToken()
+  if (!bearer) throw new AuthError(t('sign_in_to_sync'))
   let res: Response
   try {
-    res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+    res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
   } catch {
-    throw new RemoteError('Google couldn’t be reached. Check your connection.')
+    throw new RemoteError(t('google_unreachable'))
   }
   // Plain messages only; the response body is never shown or logged (CWE-209).
-  if (res.status === 429) throw new RateLimitError('Google asked the app to slow down.')
-  if (res.status === 401) { token = null; throw new AuthError('Your Google sign-in expired. Sign in again to sync.') }
-  if (res.status === 403 || res.status === 404) throw new RemoteError('The sheet can’t be opened. It may have been deleted or unshared.')
-  if (!res.ok) throw new RemoteError('Google had a problem with the request.')
+  if (res.status === 429) throw new RateLimitError(t('google_slow'))
+  if (res.status === 401) { token = null; throw new AuthError(t('sign_in_expired')) }
+  if (res.status === 403 || res.status === 404) throw new RemoteError(t('sheet_cant_open'))
+  if (!res.ok) throw new RemoteError(t('google_problem'))
   return res.json() as Promise<T>
 }
 
@@ -277,8 +278,8 @@ export async function createSpreadsheet(): Promise<string> {
 /** Google Picker for "Link a sheet": resolves with the picked sheet's id, or null when cancelled. */
 export async function pickSpreadsheet(): Promise<string | null> {
   if (Capacitor.isNativePlatform()) return viaBrowser(true) // signs in and picks in one visit
-  const t = accessToken()
-  if (!t) throw new AuthError('Sign in with Google to link a sheet.')
+  const bearer = accessToken()
+  if (!bearer) throw new AuthError(t('sign_in_to_link'))
   await loadScript(GAPI_SCRIPT)
   const w = win()
   await new Promise<void>(resolve => w.gapi!.load('picker', resolve))
@@ -286,9 +287,9 @@ export async function pickSpreadsheet(): Promise<string | null> {
   return new Promise(resolve => {
     // Two tabs: the user's own sheets first (the usual case; D005: an empty "Shared with me" first looked like no files),
     // then sheets shared with this account (how a second person links, 0015 Q2).
-    const own = new p.DocsView(p.ViewId.SPREADSHEETS).setMode(p.DocsViewMode.LIST).setOwnedByMe(true).setLabel('My sheets')
-    const shared = new p.DocsView(p.ViewId.SPREADSHEETS).setMode(p.DocsViewMode.LIST).setOwnedByMe(false).setLabel('Shared with me')
-    new p.PickerBuilder().addView(own).addView(shared).setOAuthToken(t).setDeveloperKey(GOOGLE_CONFIG.apiKey).setAppId(GOOGLE_CONFIG.appId)
+    const own = new p.DocsView(p.ViewId.SPREADSHEETS).setMode(p.DocsViewMode.LIST).setOwnedByMe(true).setLabel(t('my_sheets'))
+    const shared = new p.DocsView(p.ViewId.SPREADSHEETS).setMode(p.DocsViewMode.LIST).setOwnedByMe(false).setLabel(t('shared_with_me'))
+    new p.PickerBuilder().addView(own).addView(shared).setOAuthToken(bearer).setDeveloperKey(GOOGLE_CONFIG.apiKey).setAppId(GOOGLE_CONFIG.appId)
       .setCallback(d => {
         if (d.action === p.Action.PICKED) resolve(d.docs?.[0]?.id ?? null)
         else if (d.action === p.Action.CANCEL) resolve(null)

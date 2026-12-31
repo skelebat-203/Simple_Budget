@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { ReactNode } from 'react'
 
 /**
@@ -25,7 +26,7 @@ export function Expander({ open, onToggle, children, id, label, describedBy, ico
 /** Expand/collapse chevron of a table row (0009 §3): the row's name is a separate button. */
 export function Chevron({ open, onToggle, label, id, describedBy }: { open: boolean; onToggle: () => void; label: string; id?: string; describedBy?: string }) {
   return (
-    <button type="button" className="chevron" id={id} aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`} aria-describedby={describedBy} onClick={onToggle}>
+    <button type="button" className="chevron" id={id} aria-expanded={open} aria-label={t(open ? 'collapse_name' : 'expand_name', label)} aria-describedby={describedBy} onClick={onToggle}>
       <span className="twisty" aria-hidden="true">{open ? '▾' : '▴'}</span>
     </button>
   )

@@ -1,6 +1,10 @@
 // Import preview (0013 §4–§9): maps the rows of every budget sheet onto the category tree
 // and lists the purchases, new rows and warnings. Pure: nothing is written here; the
 // confirmed plan is written by `applyImport` in one transaction.
+import { nameLabel } from '../i18n/names'
+import { money } from '../budget/tree'
+export { money }
+import { dateLocale, t } from '../i18n'
 import type { Category } from '../storage/db'
 import { holdsEstimate } from '../budget/tree'
 import { cleanDescription, cleanName, dateBounds } from '../budget/validate'
@@ -358,7 +362,6 @@ function spanOf(p: PlannedPurchase, kind: SheetKind): [string, string] {
   return [p.date, end.toISOString().slice(0, 10)]
 }
 
-export const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const cents = (n: number) => Math.round(n * 100)
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const monthEnd = (y: number, m: number) => isoOf(y, m, new Date(y, m, 0).getDate())!
@@ -391,7 +394,7 @@ function keepPastEstimates(list: ImportPlan['pastEstimates']): ImportPlan['pastE
 
 export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}): ImportPlan {
   const layouts = wb.sheets.map(detect)
-  if (!layouts.some(l => l.kind !== 'skipped')) throw new ImportError('File has no budget sheets. A budget sheet has week dates, days, a full date or the months Jan to Dec in row 1.')
+  if (!layouts.some(l => l.kind !== 'skipped')) throw new ImportError(t('f_no_budget'))
   const excluded = new Set(opts.excludedSheets ?? [])
   const bounds = dateBounds(snap.today)
   const warnings: string[] = []
@@ -481,7 +484,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
     const { rows: src, unnamed } = parsed[s.index]!
     for (const c of ignoredColumns(wb.sheets[s.index], layout)) ignored.push({ sheet: s.name, ...c })
     if (unnamed.length) {
-      const w = `${s.name}: row${unnamed.length > 1 ? 's' : ''} ${unnamed.join(', ')} ${unnamed.length > 1 ? 'have' : 'has'} amounts but no name, so ${unnamed.length > 1 ? 'they were' : 'it was'} skipped.`
+      const w = t('w_unnamed', s.name, unnamed.join(', '))
       warnings.push(w)
       addCheck('unnamed', w)
     }
@@ -545,7 +548,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
         const match = tree.findClose(parentNode.id, r.name)
         if (match) { node = match.node; close = match.close }
         else { node = tree.add(r.name, parentNode.id); how = 'new' }
-        if (r.minutes < 0) warn(row, 'badTime', 'Its time couldn’t be read, so it has none.')
+        if (r.minutes < 0) warn(row, 'badTime', t('w_bad_time'))
       } else {
         const found = tree.findClose(parentNode.id, r.name)
         node = found?.node ?? tree.add(r.name, parentNode.id)
@@ -608,7 +611,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
       const rowNoteFor = (d: (typeof dated)[number]) => (owner.length === 1 ? (owner[0] === d ? r.note : undefined) : r.note)
       for (const d of dated) {
         if (!d.date || d.date < bounds.min || d.date > bounds.max) {
-          warn(row, 'outsideDates', `Cell ${d.cell} has a date outside ${bounds.min.slice(0, 4)} to next year, so it was skipped.`)
+          warn(row, 'outsideDates', t('w_outside', d.cell, bounds.min.slice(0, 4)))
           continue
         }
         purchases.push({
@@ -645,7 +648,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
     for (const e of pastEstimates) if (e.categoryId === n.id) e.categoryId = misc.id
     for (const row of rows) if (row.target?.categoryId === n.id && row.role === 'item') {
       row.target = { ...row.target, categoryId: misc.id, path: tree.path(misc.id), isNew: !misc.existing }
-      warn(row, 'toMisc', `${n.name} has items, so its amounts go to ${n.name} › ${MISC}.`)
+      warn(row, 'toMisc', t('w_to_misc', nameLabel(n.name), nameLabel(MISC)))
     }
     // An existing row that gains its first child keeps nothing of its own (Charity has its own rule, 0009 §6).
     if (movesExisting && !n.children.some(id => tree.get(id).existing)) moves.push({ from: n.id, to: misc.id, path: tree.path(misc.id) })
@@ -677,7 +680,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
         if (noted.has(key)) continue
         noted.add(key)
         const row = rowOf.get(x.rowKey)
-        if (row) warn(row, 'overlap', `${other.name.trim()} also has ${row.target?.path ?? 'this row'} purchases in these dates. Importing both may count them twice.`)
+        if (row) warn(row, 'overlap', t('w_overlap', other.name.trim(), row.target?.path ?? t('this_row')))
       }
     }
   }
@@ -703,7 +706,7 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
   const estimateList = [...estimates].filter(([id]) => id < 0 || !tree.get(id).hasEstimate).map(([categoryId, e]) => ({ categoryId, estimate: e.estimate, frequency: e.frequency }))
   for (const [id, e] of estimates) {
     if (id > 0 && tree.get(id).hasEstimate) {
-      for (const row of rows) if (row.target?.categoryId === id && row.estimate != null) warn(row, 'keepsEstimate', `${tree.get(id).name} keeps its estimate. The sheet’s ${money(e.estimate)} is saved for the sheet’s own dates only.`)
+      for (const row of rows) if (row.target?.categoryId === id && row.estimate != null) warn(row, 'keepsEstimate', t('w_keeps', nameLabel(tree.get(id).name), money(e.estimate)))
     }
   }
 
@@ -749,12 +752,12 @@ export function buildPlan(wb: Workbook, snap: Snapshot, opts: ImportOptions = {}
     e.parents.add(tree.get(n.parentId).name)
     parentsOf.set(nameKey(n.name), e)
   }
-  for (const e of parentsOf.values()) if (e.parents.size > 1) addCheck('sameName', `${e.name}: under ${[...e.parents].join(' and ')}`)
+  for (const e of parentsOf.values()) if (e.parents.size > 1) addCheck('sameName', t('w_same_name', e.name, t('and_last', [...e.parents].slice(0, -1).join(', '), [...e.parents].at(-1)!)))
   // A sheet named for one month whose headers are another (check 18).
   for (const s of sheets) {
     if (!s.included || s.kind !== 'month') continue
     const named = MONTH_NAMES.findIndex(m => new RegExp(`^${m.slice(0, 3)}[a-z]*\\.?(\\s|$|\\d)`, 'i').test(s.name.trim())) + 1
-    if (named && named !== s.guessedMonth) addCheck('sheetName', `“${s.name.trim()}” has ${monthName(s.guessedMonth!)} dates`)
+    if (named && named !== s.guessedMonth) addCheck('sheetName', t('w_sheet_dates', s.name.trim(), new Date(2000, s.guessedMonth! - 1, 1).toLocaleDateString(dateLocale, { month: 'long' })))
   }
   const checks: PlanCheck[] = CHECK_ORDER.flatMap(kind => {
     const lines = checkLines.get(kind)

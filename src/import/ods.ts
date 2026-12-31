@@ -1,11 +1,12 @@
 // ODS reader: stored cell values, sheet names and cell notes from content.xml only.
 // Formulas (`table:formula`), macros, charts, embedded objects and links are never read or run (0013 §2).
+import { t } from '../i18n'
 import { XMLParser } from 'fast-xml-parser'
 import { Zip } from './zip'
 import { CellBudget, DAMAGED_FILE, IMPORT_MAX_CELLS, IMPORT_MAX_COLS, IMPORT_MAX_ROWS, IMPORT_MAX_SHEETS, IMPORT_MAX_TEXT, ImportError, tooManyCols, tooManyRows, tooManySheets, type Cell, type Sheet, type Workbook } from './grid'
 
 const ODS_MIMETYPE = 'application/vnd.oasis.opendocument.spreadsheet'
-export const NOT_ODS = 'File isn’t a real .ods spreadsheet, so it can’t be read.'
+export const NOT_ODS = t('f_not_ods')
 /** Largest repeat count read; real files repeat blank cells and rows up to the sheet's end (about 1,048,576 rows). */
 const MAX_REPEAT = 1 << 24
 /** Element groups that only wrap rows. */

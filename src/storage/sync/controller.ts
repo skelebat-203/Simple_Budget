@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { db } from '../db'
 import { AuthError, RateLimitError, RemoteError, type StorageAdapter } from './adapter'
 import { deriveKey, fromBase64, newSalt, toBase64 } from './crypto'
@@ -79,8 +80,8 @@ export async function configure(o: { adapter: AdapterFactory; canSync?: () => bo
 
 const message = (e: unknown) =>
   e instanceof PasscodeError || e instanceof AuthError || e instanceof RemoteError ? e.message
-  : e instanceof RateLimitError ? 'Google is busy. Sync will try again in a few minutes.'
-  : 'Something went wrong.'
+  : e instanceof RateLimitError ? t('busy_google')
+  : t('went_wrong')
 
 /** One sync run if linked, signed in and visible; a request during a run queues one more run. */
 export async function requestSync(): Promise<SyncResult | null> {
@@ -106,7 +107,7 @@ export async function requestSync(): Promise<SyncResult | null> {
       nextAllowed = clock() + backoff
     }
     // Never the raw error or response (security-v0.2 8.6, CWE-209).
-    set({ busy: false, error: `Sync failed: ${message(e)} Your data on this device is safe.` })
+    set({ busy: false, error: t('sync_failed', message(e)) })
   }
   if (again) { again = false; void requestSync() }
   return result
@@ -114,13 +115,13 @@ export async function requestSync(): Promise<SyncResult | null> {
 
 /** Create a new sheet's sync data, or link an existing one, and remember the key (0015 §5). */
 export async function link(spreadsheetId: string, passcode: string, isNew: boolean) {
-  if (!makeAdapter) throw new RemoteError('Sync isn’t available.')
+  if (!makeAdapter) throw new RemoteError(t('sync_unavailable'))
   const adapter = makeAdapter(spreadsheetId)
   let salt: string | null
   if (isNew) salt = toBase64(newSalt())
   else {
     salt = await readSalt(adapter, clock())
-    if (!salt) throw new PasscodeError('This sheet isn’t set up for Simple Budget. Choose a sheet the app created.')
+    if (!salt) throw new PasscodeError(t('sheet_not_setup'))
   }
   const key = await deriveKey(passcode, fromBase64(salt))
   if (isNew) await initSheet(adapter, key, salt, clock())
@@ -135,8 +136,8 @@ export async function link(spreadsheetId: string, passcode: string, isNew: boole
   if (!r && state.error && !isNew) {
     const failure = lastFailure
     await unlink()
-    if (failure instanceof PasscodeError) throw new PasscodeError('The passcode doesn’t match this sheet, or the sheet isn’t set up for Simple Budget.')
-    throw new RemoteError('The sheet couldn’t be reached to check the passcode. Check your connection and try again.')
+    if (failure instanceof PasscodeError) throw new PasscodeError(t('passcode_mismatch'))
+    throw new RemoteError(t('sheet_unreachable'))
   }
 }
 

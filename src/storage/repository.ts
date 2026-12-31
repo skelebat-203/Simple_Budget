@@ -1,3 +1,5 @@
+import { nameLabel } from '../i18n/names'
+import { t } from '../i18n'
 import { db, markTx, UID_RE, type AnnualColumns, type BudgetItem, type Category, type Frequency, type DefaultRange, type MonthBoundary, type PastEstimate, type Settings } from './db'
 import { cleanDescription, cleanName, DESCRIPTION_MAX, MISC_MONTHS_DEFAULT, MISC_MONTHS_MAX, MONEY_MAX, PAST_ESTIMATES_MAX, slug } from '../budget/validate'
 import { toV7Structure } from './structure'
@@ -214,19 +216,19 @@ export const categoryRepo = {
   async rename(id: number, name: string, move?: { parentId: number; recolor: { id: number; color: string }[] }): Promise<number> {
     return db.transaction('rw', db.categories, db.budgetItems, async () => {
       const c = await db.categories.get(id)
-      if (!c) throw new RowInUseError('it no longer exists.')
-      if (c.parentId == null) throw new RowInUseError('top-level rows can’t be renamed.')
+      if (!c) throw new RowInUseError(t('r_gone'))
+      if (c.parentId == null) throw new RowInUseError(t('r_top_rename'))
       const target = move && move.parentId !== c.parentId ? await db.categories.get(move.parentId) : undefined
-      if (move && move.parentId !== c.parentId && !target) throw new RowInUseError('the category it was moving to no longer exists.')
+      if (move && move.parentId !== c.parentId && !target) throw new RowInUseError(t('r_move_gone'))
       const parentId = target ? target.id! : c.parentId
       const parent = target ?? await db.categories.get(c.parentId)
       const sibs = await db.categories.where('parentId').equals(parentId).toArray()
-      if (sibs.some(s => s.id !== id && !s.removed && slug(s.name) === slug(name))) throw new NameTakenError(`“${cleanName(name)}” already exists in ${parent?.name ?? 'this category'}`)
+      if (sibs.some(s => s.id !== id && !s.removed && slug(s.name) === slug(name))) throw new NameTakenError(t('n_exists', cleanName(name), parent?.name ? nameLabel(parent.name) : t('this_category')))
       await absorbRemoved(id, sibs, name, parent?.name ?? 'this category')
       if (!target) { await db.categories.update(id, { name: cleanName(name) }); return 0 }
       // The destination must hold items already, or be empty of purchases and estimate, so nothing is stranded.
       if (sibs.length === 0 && target.parentId != null && (holdsEstimate(target) || await db.budgetItems.where('categoryId').equals(target.id!).count()))
-        throw new RowInUseError(`${target.name} holds its own amounts, so nothing can be moved into it.`)
+        throw new RowInUseError(t('r_holds_amounts', nameLabel(target.name)))
       const order = sibs.reduce((m, s) => Math.max(m, (s.order ?? -1) + 1), 0)
       await db.categories.update(id, { name: cleanName(name), parentId, order })
       for (const r of move!.recolor) await db.categories.update(r.id, { color: r.color })
@@ -246,16 +248,16 @@ export const categoryRepo = {
   async moveTo(id: number, parentId: number, recolor: { id: number; color: string }[]): Promise<{ charity: number; movedFrom?: string }> {
     return db.transaction('rw', db.categories, db.budgetItems, async () => {
       const c = await db.categories.get(id)
-      if (!c || c.parentId == null) throw new RowInUseError('it no longer exists.')
+      if (!c || c.parentId == null) throw new RowInUseError(t('r_gone'))
       const target = await db.categories.get(parentId)
-      if (!target) throw new RowInUseError('the category it was moving to no longer exists.')
-      if (target.id === id || target.parentId === id) throw new RowInUseError('a row can’t go inside itself.')
+      if (!target) throw new RowInUseError(t('r_move_gone'))
+      if (target.id === id || target.parentId === id) throw new RowInUseError(t('r_inside_itself'))
       if (target.parentId != null) {
-        if ((await db.categories.get(target.parentId))?.parentId != null) throw new RowInUseError(`${target.name} is an item, so nothing can go inside it.`)
-        if (await db.categories.where('parentId').equals(id).count()) throw new RowInUseError('it has items, so it can’t go inside another subcategory. Move its items out first.')
+        if ((await db.categories.get(target.parentId))?.parentId != null) throw new RowInUseError(t('r_is_item', nameLabel(target.name)))
+        if (await db.categories.where('parentId').equals(id).count()) throw new RowInUseError(t('r_has_items_move'))
       }
       const sibs = await db.categories.where('parentId').equals(target.id!).toArray()
-      if (sibs.some(s => s.id !== id && !s.removed && slug(s.name) === slug(c.name))) throw new NameTakenError(`“${c.name}” already exists in ${target.name}`)
+      if (sibs.some(s => s.id !== id && !s.removed && slug(s.name) === slug(c.name))) throw new NameTakenError(t('n_exists', nameLabel(c.name), nameLabel(target.name)))
       await absorbRemoved(id, sibs, c.name, target.name)
       let order = sibs.reduce((m, s) => Math.max(m, (s.order ?? -1) + 1), 0)
       // A destination with no rows under it that holds its own amounts: they move to a new
@@ -263,7 +265,7 @@ export const categoryRepo = {
       const own = db.budgetItems.where('categoryId').equals(target.id!)
       let movedFrom: string | undefined
       if (sibs.length === 0 && !target.computed && (holdsEstimate(target) || await own.count())) {
-        if (slug(c.name) === 'miscellaneous') throw new NameTakenError(`“${c.name}” is the name used for ${target.name}’s own amounts`)
+        if (slug(c.name) === 'miscellaneous') throw new NameTakenError(t('n_own_amounts', c.name, nameLabel(target.name)))
         const held = { estimate: target.estimate, frequency: target.frequency, estimateHistory: target.estimateHistory, autopay: target.autopay, selected: target.selected || undefined }
         await db.categories.update(target.id!, { estimate: undefined, frequency: undefined, estimateHistory: undefined, autopay: undefined })
         const misc = await db.categories.add({ name: 'Miscellaneous', color: recolor[0]?.color ?? c.color, parentId: target.id!, order: order++, ...held })
@@ -283,11 +285,11 @@ export const categoryRepo = {
   async removeEmpty(id: number) {
     await db.transaction('rw', db.categories, db.budgetItems, async () => {
       const c = await db.categories.get(id)
-      if (!c || c.parentId == null) throw new RowInUseError('top-level rows can’t be deleted.')
-      if (await db.categories.where('parentId').equals(id).count()) throw new RowInUseError('it has items. Delete its items first.')
+      if (!c || c.parentId == null) throw new RowInUseError(t('r_top_delete'))
+      if (await db.categories.where('parentId').equals(id).count()) throw new RowInUseError(t('r_has_items'))
       const bought = db.budgetItems.where('categoryId').equals(id)
       // A row with a single purchase can go, taking that purchase with it (0007 §10).
-      if (await bought.count() > 1) throw new RowInUseError('it has more than one purchase. Delete them in the Day table first.')
+      if (await bought.count() > 1) throw new RowInUseError(t('r_many_purchases'))
       await bought.delete()
       await db.categories.delete(id)
     })
@@ -306,7 +308,7 @@ export class NameTakenError extends Error {}
  */
 async function removedSibling(parentId: number, name: string, where: string): Promise<Category | undefined> {
   const same = (await db.categories.where('parentId').equals(parentId).toArray()).find(c => slug(c.name) === slug(name))
-  if (same && !same.removed) throw new NameTakenError(`“${cleanName(name)}” already exists in ${where}`)
+  if (same && !same.removed) throw new NameTakenError(t('n_exists', cleanName(name), where))
   return same
 }
 
@@ -321,7 +323,7 @@ async function absorbRemoved(id: number, sibs: Category[], name: string, where: 
   const bought = db.budgetItems.where('categoryId').equals(gone.id!)
   const held = await bought.count()
   if (await db.categories.where('parentId').equals(gone.id!).count() || (held && await db.categories.where('parentId').equals(id).count()))
-    throw new NameTakenError(`“${cleanName(name)}” is a deleted row in ${where} that still holds purchases. Bring it back from Add purchase first`)
+    throw new NameTakenError(t('n_deleted_row', cleanName(name), where))
   await bought.modify({ categoryId: id })
   await db.categories.delete(gone.id!)
 }
@@ -408,9 +410,9 @@ export interface RowUpdate {
  * then the amount is added as a new purchase on the item. Records outside the period never change unless `all`.
  */
 export async function updateRow(o: RowUpdate): Promise<{ moved: number; renamedTo?: string; created?: string; charity: number; movedFrom?: string }> {
-  if (o.amount && (!isMoney(o.amount.value) || !DATE_RE.test(o.amount.date))) throw new RowInUseError('the amount or date isn’t valid.')
+  if (o.amount && (!isMoney(o.amount.value) || !DATE_RE.test(o.amount.date))) throw new RowInUseError(t('r_bad_amount'))
   return db.transaction('rw', db.categories, db.budgetItems, async () => {
-    if (!(await db.categories.get(o.rowId))) throw new RowInUseError('it no longer exists.')
+    if (!(await db.categories.get(o.rowId))) throw new RowInUseError(t('r_gone'))
     let charity = 0, movedFrom: string | undefined, renamedTo: string | undefined, created: string | undefined
     if (o.moveTo) {
       const r = await categoryRepo.moveTo(o.rowId, o.moveTo.parentId, o.moveTo.recolor)
@@ -419,7 +421,7 @@ export async function updateRow(o: RowUpdate): Promise<{ moved: number; renamedT
     const row = (await db.categories.get(o.rowId))!
     let targetId = o.rowId
     if (o.item?.kind === 'existing' && o.item.id !== o.rowId) {
-      if (!(await db.categories.get(o.item.id))) throw new RowInUseError('the item it was moving to no longer exists.')
+      if (!(await db.categories.get(o.item.id))) throw new RowInUseError(t('r_item_gone'))
       targetId = o.item.id
     } else if (o.item?.kind === 'new') {
       const item = o.item
@@ -453,7 +455,7 @@ export async function updateRow(o: RowUpdate): Promise<{ moved: number; renamedT
  */
 export async function pinItem(id: number): Promise<void> {
   const n = await db.categories.update(id, { pinned: true, selected: true })
-  if (!n) throw new RowInUseError('that item no longer exists.')
+  if (!n) throw new RowInUseError(t('r_that_gone'))
 }
 
 /**
@@ -461,9 +463,9 @@ export async function pinItem(id: number): Promise<void> {
  * Written straight to the database, also when the dialog was opened from Budget setup. `setAt` is the moment Save was pressed; it is stored with them as `balanceSetAt`.
  */
 export async function saveBalances(list: { id: number; balance: number; asOf: string }[], setAt = Date.now()): Promise<void> {
-  if (!Number.isInteger(setAt) || setAt < 0 || list.some(b => !isMoney(b.balance) || b.balance < 0 || !DATE_RE.test(b.asOf))) throw new RowInUseError('the amount or date isn’t valid.')
+  if (!Number.isInteger(setAt) || setAt < 0 || list.some(b => !isMoney(b.balance) || b.balance < 0 || !DATE_RE.test(b.asOf))) throw new RowInUseError(t('r_bad_amount'))
   await db.transaction('rw', db.categories, async () => {
-    for (const b of list) if (!(await db.categories.update(b.id, { openingBalance: b.balance, balanceAsOf: b.asOf, balanceSetAt: setAt }))) throw new RowInUseError('it no longer exists.')
+    for (const b of list) if (!(await db.categories.update(b.id, { openingBalance: b.balance, balanceAsOf: b.asOf, balanceSetAt: setAt }))) throw new RowInUseError(t('r_gone'))
   })
 }
 
@@ -537,7 +539,7 @@ export async function saveSetup(working: Category[], original: Category[], setti
 
 /** Budget setup or the wizard could not save because the budget changed while it was open (another tab or a sync). Nothing was written. */
 export class SetupConflictError extends Error {}
-export const SETUP_CONFLICT_TEXT = 'Error: The budget changed in another tab or on another device while this was open, so nothing was saved. Close this and open it again.'
+export const SETUP_CONFLICT_TEXT = t('conflict')
 
 // ---------- backup (security-v0.2 6.2) ----------
 
@@ -570,17 +572,17 @@ export class BackupError extends Error {}
 /** Check a parsed backup file fully before anything is written. */
 export function checkBackup(data: unknown): Backup {
   const b = data as Backup
-  if (!b || b.format !== BACKUP_FORMAT || b.version !== 1) throw new BackupError('is not a Simple Budget backup. Choose the .json file you exported.')
-  if (!Array.isArray(b.categories) || !Array.isArray(b.budgetItems) || !Array.isArray(b.settings)) throw new BackupError('is incomplete. Export a new backup and try again.')
+  if (!b || b.format !== BACKUP_FORMAT || b.version !== 1) throw new BackupError(t('b_not_backup'))
+  if (!Array.isArray(b.categories) || !Array.isArray(b.budgetItems) || !Array.isArray(b.settings)) throw new BackupError(t('b_incomplete'))
   // Backups made before Dexie v8 store frequency 'year'; map it to 'annual'.
   for (const c of b.categories as { frequency?: string }[]) if (c?.frequency === 'year') c.frequency = 'annual'
-  if (!b.categories.every(c => validCategory(c) && Number.isInteger(c.id))) throw new BackupError('has a damaged category list. Export a new backup and try again.')
+  if (!b.categories.every(c => validCategory(c) && Number.isInteger(c.id))) throw new BackupError(t('b_categories'))
   const ids = new Set(b.categories.map(c => c.id))
-  if (ids.size !== b.categories.length) throw new BackupError('has a damaged category list. Export a new backup and try again.')
-  if (!b.budgetItems.every(i => validItem(i) && ids.has(i.categoryId))) throw new BackupError('has damaged amounts. Export a new backup and try again.')
+  if (ids.size !== b.categories.length) throw new BackupError(t('b_categories'))
+  if (!b.budgetItems.every(i => validItem(i) && ids.has(i.categoryId))) throw new BackupError(t('b_amounts'))
   // Backups made before the v7 structure (no stored order) get the same upgrade the database got.
   const cats = b.categories.some(c => c.order === undefined) ? toV7Structure(b.categories) : b.categories
-  if (badTreeRows(cats).size) throw new BackupError('has categories nested in a loop or more than three levels deep. Export a new backup and try again.')
+  if (badTreeRows(cats).size) throw new BackupError(t('b_nested'))
   // A record id becomes a row id in the sync sheet, so only well-formed, unique ones are kept; any other row gets a fresh id.
   const seenUids = new Set<string>()
   const goodUid = (uid: unknown): uid is string => {
@@ -605,11 +607,11 @@ export const isBackupFile = (file: File) => /\.json$/i.test(file.name)
 
 /** Read and check a chosen `.json` file (`isBackupFile`); nothing is written. Any failure is a BackupError. */
 export async function readBackupFile(file: File): Promise<Backup> {
-  if (file.size > BACKUP_MAX_BYTES) throw new BackupError('is larger than 5 MB, so it isn’t a Simple Budget backup.')
+  if (file.size > BACKUP_MAX_BYTES) throw new BackupError(t('b_large'))
   try {
     return checkBackup(JSON.parse(await file.text()))
   } catch (e) {
-    throw e instanceof BackupError ? e : new BackupError('can’t be read. Choose the .json file you exported.')
+    throw e instanceof BackupError ? e : new BackupError(t('b_unreadable'))
   }
 }
 
@@ -622,14 +624,14 @@ export async function readBackupFile(file: File): Promise<Backup> {
  * the transaction, since another tab may have changed the tree while the preview was open.
  */
 export async function applyImport(plan: ImportPlan): Promise<{ purchases: number; categories: number; charityMoved: number; removed: number }> {
-  if (plan.unplaced.length) throw new ImportError('File has rows that need a place. Choose where they go in the preview, or skip them.')
+  if (plan.unplaced.length) throw new ImportError(t('i_unplaced'))
   return db.transaction('rw', db.categories, db.budgetItems, async () => {
     const existing = new Map((await db.categories.toArray()).map(c => [c.id!, c]))
-    const changed = () => new ImportError('File changed in another tab while the preview was open. Choose the file again.')
+    const changed = () => new ImportError(t('i_changed'))
     // Sheets set to Overwrite (0017 rule 9): their dates' existing purchases go first, in this transaction.
     let removed = 0
     for (const g of plan.overwrite) {
-      if (!DATE_RE.test(g.from) || !DATE_RE.test(g.to) || g.from > g.to) throw new ImportError('File has a date range that isn’t valid.')
+      if (!DATE_RE.test(g.from) || !DATE_RE.test(g.to) || g.from > g.to) throw new ImportError(t('i_bad_range'))
       removed += await db.budgetItems.where('date').between(g.from, g.to, true, true).delete()
     }
     const real = new Map<number, number>()
@@ -656,7 +658,7 @@ export async function applyImport(plan: ImportPlan): Promise<{ purchases: number
     for (const id of plan.select) await db.categories.update(idOf(id), { selected: true, removed: undefined })
     for (const e of plan.estimates) {
       const id = idOf(e.categoryId)
-      if (!isMoney(e.estimate) || e.estimate <= 0) throw new ImportError('File has an estimate that isn’t a valid amount.')
+      if (!isMoney(e.estimate) || e.estimate <= 0) throw new ImportError(t('i_estimate'))
       const now = await db.categories.get(id)
       if (now?.estimate == null) await db.categories.update(id, { estimate: e.estimate, frequency: e.frequency })
     }
@@ -664,7 +666,7 @@ export async function applyImport(plan: ImportPlan): Promise<{ purchases: number
     for (const e of plan.pastEstimates) {
       const id = idOf(e.categoryId)
       const past: PastEstimate = { from: e.from, to: e.to, amount: e.estimate, frequency: e.frequency }
-      if (!validPastEstimates([past])) throw new ImportError('File has an estimate that isn’t a valid amount or period.')
+      if (!validPastEstimates([past])) throw new ImportError(t('i_estimate_period'))
       const kept = ((await db.categories.get(id))?.estimateHistory ?? []).filter(x => x.from !== past.from || x.to !== past.to)
       const next = [...kept, past].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)).slice(-PAST_ESTIMATES_MAX)
       await db.categories.update(id, { estimateHistory: next })
@@ -672,7 +674,7 @@ export async function applyImport(plan: ImportPlan): Promise<{ purchases: number
     const stamp = Date.now()
     const rows: BudgetItem[] = plan.purchases.map((p, i) => {
       const description = p.description ? cleanDescription(p.description) : ''
-      if (!isMoney(p.amount) || !DATE_RE.test(p.date)) throw new ImportError('File has an amount or date that isn’t valid.')
+      if (!isMoney(p.amount) || !DATE_RE.test(p.date)) throw new ImportError(t('i_bad_amount'))
       // The sheet's time sets when the purchase shows in the Day table (Q10); others keep the sheet's order.
       const createdAt = p.minutes != null && Number.isInteger(p.minutes) && p.minutes >= 0 && p.minutes < MINUTES_PER_DAY
         ? new Date(`${p.date}T00:00:00`).getTime() + p.minutes * 60_000

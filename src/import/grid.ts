@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 // Shared shapes for the import readers (0013 §1–§3) and their limits (§2).
 
 /** Limits checked while reading; over any of them the import stops and writes nothing (0013 §2). */
@@ -31,15 +32,15 @@ export interface Workbook { format: 'csv' | 'xlsx' | 'ods'; sheets: Sheet[] }
 export class ImportError extends Error {}
 
 /** Messages shared by the zip-based readers (XLSX, ODS). */
-export const DAMAGED_FILE = 'File is damaged or isn’t a real spreadsheet, so it can’t be read.'
-export const tooManySheets = (n: number) => new ImportError(`File has ${n} sheets. Import at most ${IMPORT_MAX_SHEETS} (one per month and the annual sheet).`)
-export const tooManyRows = (sheet: string) => new ImportError(`File has more than ${IMPORT_MAX_ROWS} rows in sheet “${sheet}”.`)
-export const tooManyCols = (sheet: string) => new ImportError(`File has more than ${IMPORT_MAX_COLS} columns in sheet “${sheet}”.`)
+export const DAMAGED_FILE = t('f_damaged')
+export const tooManySheets = (n: number) => new ImportError(t('f_sheets', n, IMPORT_MAX_SHEETS))
+export const tooManyRows = (sheet: string) => new ImportError(t('f_rows_sheet', IMPORT_MAX_ROWS, sheet))
+export const tooManyCols = (sheet: string) => new ImportError(t('f_cols_sheet', IMPORT_MAX_COLS, sheet))
 
 /** Counts cells across a workbook and stops at the limit. */
 export class CellBudget {
   private n = 0
-  take() { if (++this.n > IMPORT_MAX_CELLS) throw new ImportError('File has too many cells. Import one year or fewer sheets at a time.') }
+  take() { if (++this.n > IMPORT_MAX_CELLS) throw new ImportError(t('f_cells')) }
 }
 
 /** Column letter for a 0-based index (0 → A, 26 → AA). */

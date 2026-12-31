@@ -1,12 +1,13 @@
+import { t } from '../i18n'
 import { useRef, useState } from 'react'
 import { Button, Dialog, ErrorSummary, focusFirstError } from './ui'
 import { usePurchaseForm, type PurchaseSave } from './PurchaseForm'
 import { NameTakenError } from '../storage/repository'
-import { formatAmount, type CatNode } from '../budget/tree'
+import { formatAmount, sample, type CatNode } from '../budget/tree'
 import type { PaidAccount } from '../budget/paidFrom'
 
-const AMOUNT_HELP = 'This will add or remove from current value, not replace it.'
-const MOVE_HELP = 'Changes the location for ALL historic records.'
+const AMOUNT_HELP = t('amount_adds')
+const MOVE_HELP = t('move_help')
 
 /** What Update's Save asks for: Move to, Item Search with the amount and date, and the ALL box. */
 export interface UpdateChoice {
@@ -51,11 +52,11 @@ export function UpdateDialog({ id, spoken, period, roots, node, total, defaultDa
   const banner = useRef<HTMLDivElement>(null)
   const form = usePurchaseForm(roots, { target: takes ? node : undefined, date: defaultDate }, `${id}-`, {
     noDescription: true, amountOptional: true, amountHelp: AMOUNT_HELP, ...(paid ? { paid } : {}),
-    itemHelp: all ? 'Moves ALL records to this item.' : `Moves the records in ${period} to this item.`,
+    itemHelp: all ? t('moves_all') : t('moves_period', period),
     beforeAmount: (
       <label className="check">
         <input type="checkbox" id={`${id}-all`} checked={all} onChange={e => setAll(e.target.checked)} />
-        <span>Change <em><strong>ALL</strong> historic records</em></span>
+        <span>{t('change_all')}</span>
       </label>
     ),
   })
@@ -75,20 +76,20 @@ export function UpdateDialog({ id, spoken, period, roots, node, total, defaultDa
       if (err instanceof NameTakenError) {
         const l = form.nameTaken(err.message)
         requestAnimationFrame(() => focusFirstError(l, banner.current))
-      } else setError(`Error: ${spoken} wasn’t updated. Try again.`)
+      } else setError(t('err_not_updated', spoken))
     }
     setBusy(false)
   }
 
   return (
-    <Dialog id={id} title={`Update ${spoken}`} className="update-dialog purchase-dialog" onClose={onCancel}
-      form={{ submitLabel: 'Save', onSubmit: submit, error, busy, enterSubmits: false, endButton: onDelete && <Button type="button" className="danger" onClick={onDelete}>Delete</Button> }}>
-      {takes && <p className="help">Change individual records in the <strong>Day table</strong>.</p>}
-      {takes && <dl className="detail"><dt>Total, {period}:</dt><dd>{formatAmount(total) || '0.00'}</dd></dl>}
+    <Dialog id={id} title={t('update_title', spoken)} className="update-dialog purchase-dialog" onClose={onCancel}
+      form={{ submitLabel: t('save'), onSubmit: submit, error, busy, enterSubmits: false, endButton: onDelete && <Button type="button" className="danger" onClick={onDelete}>{t('delete')}</Button> }}>
+      {takes && <p className="help">{t('change_individual')}</p>}
+      {takes && <dl className="detail"><dt>{t('total_for', period)}</dt><dd>{formatAmount(total) || sample(0)}</dd></dl>}
       <ErrorSummary ref={banner} errors={form.errorList} />
       {moves && moves.length > 1 && (
         <div className="field">
-          <label className="label" htmlFor={moveId}>Move to</label>
+          <label className="label" htmlFor={moveId}>{t('move_to')}</label>
           <p id={`${moveId}-help`} className="help">{MOVE_HELP}</p>
           <select id={moveId} className="input" value={move} aria-describedby={`${moveId}-help`} onChange={e => setMove(e.target.value)}>
             {moves.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}

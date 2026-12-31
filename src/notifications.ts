@@ -1,5 +1,6 @@
 // Daily reminder (0008 §6). The Android app schedules it on the phone. A web app can't
 // fire a notification at a set time while closed, so the web version only saves the choice.
+import { t } from './i18n'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 
@@ -39,8 +40,8 @@ export async function syncDailyReminder(enabled: boolean): Promise<void> {
   await LocalNotifications.schedule({
     notifications: [{
       id: REMINDER_ID,
-      title: 'Simple Budget',
-      body: 'Did you add all your purchases?',
+      title: t('app_name'),
+      body: t('reminder_body'),
       schedule: { on: { hour: REMINDER_HOUR, minute: REMINDER_MINUTE }, allowWhileIdle: true },
     }],
   })

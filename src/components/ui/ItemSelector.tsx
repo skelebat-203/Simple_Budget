@@ -1,5 +1,7 @@
+import { t } from '../../i18n'
 import { useMemo, useState } from 'react'
 import { ancestors, buildTree, displayName, domId, flatten, isSoloCharity, isTotal, liveCats, repeatedNames, spokenName, type CatNode } from '../../budget/tree'
+import { nameLabel } from '../../i18n/names'
 import { Combobox, type ComboGroup, type ComboOption } from './Combobox'
 
 interface Group { heading: CatNode; options: CatNode[] }
@@ -59,18 +61,18 @@ export function ItemSelector({ id, roots: all, mode = 'item', initial, defaultTa
   const nodes = useMemo(() => new Map(groups.flatMap(g => g.options).map(n => [String(n.cat.id), n])), [groups])
   const comboGroups: ComboGroup[] = useMemo(() => groups.map(g => ({
     key: String(g.heading.cat.id),
-    heading: g.heading.cat.name,
+    heading: nameLabel(g.heading.cat.name),
     headingId: domId(`${id}_heading`, g.heading),
     headingClassName: `clr-${g.heading.cat.color}`,
     options: g.options.map((n): ComboOption => ({
-      value: String(n.cat.id), label: n.cat.name, id: domId(id, n),
-      search: [n, ...ancestors(n)].map(x => x.cat.name),
+      value: String(n.cat.id), label: nameLabel(n.cat.name), id: domId(id, n),
+      search: [n, ...ancestors(n)].flatMap(x => [...new Set([nameLabel(x.cat.name), x.cat.name])]),
       ariaLabel: repeated.has(n.cat.name) ? spokenName(n, repeated) : undefined,
       className: `clr-${n.cat.color}`,
     })),
   })), [groups, repeated, id])
 
-  const exact = (text: string) => [...nodes.values()].filter(n => n.cat.name.toLowerCase() === text.trim().toLowerCase())
+  const exact = (text: string) => [...nodes.values()].filter(n => [n.cat.name, nameLabel(n.cat.name)].some(name => name.toLowerCase() === text.trim().toLowerCase()))
 
   function type(text: string) {
     setQuery(text)
@@ -85,7 +87,7 @@ export function ItemSelector({ id, roots: all, mode = 'item', initial, defaultTa
     onChange(n)
   }
 
-  const emptyText = query.trim() ? 'No match.' : mode === 'item' ? 'No items selected yet. Start typing to search every item.' : 'Nothing to pick.'
+  const emptyText = query.trim() ? t('no_match') : mode === 'item' ? t('no_items_yet') : t('nothing_pick')
   return (
     <Combobox id={id} label={label} groups={comboGroups} query={query} onQueryChange={type} onPick={pick}
       initial={initial ? o => initial(nodes.get(o.value)!) : undefined} emptyText={emptyText}

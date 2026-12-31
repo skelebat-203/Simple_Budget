@@ -1,3 +1,4 @@
+import { dateLocale, t } from '../../i18n'
 import { db, markTx, type BudgetItem, type Category, type Settings, type SyncRecord, type SyncTab } from '../db'
 import { badTreeRows, cleanPastEstimates, cleanSettings, validCategory, validItem } from '../repository'
 import { cleanDescription, cleanName, slug } from '../../budget/validate'
@@ -112,7 +113,7 @@ export async function syncOnce(adapter: StorageAdapter, key: CryptoKey, clock: C
   const notes: string[] = []
   const sheet = await adapter.read()
   if (TABS.some(t => sheet[t].length > MAX_ROWS_PER_TAB))
-    throw new RemoteError(`The sheet has more than ${MAX_ROWS_PER_TAB.toLocaleString('en-US')} rows in one tab, which is more than Simple Budget can read. Delete the extra rows in the sheet and try again.`)
+    throw new RemoteError(t('too_many_rows', MAX_ROWS_PER_TAB.toLocaleString(dateLocale)))
 
   // Pull: every row is untrusted. Decrypt first (outside the database transaction, which
   // can't wait on Web Crypto), then the import-style checks run inside it.
@@ -126,7 +127,7 @@ export async function syncOnce(adapter: StorageAdapter, key: CryptoKey, clock: C
       const p = parseRow(raw.row, raw.cells, now)
       if (!p) continue
       if ('error' in p) {
-        notes.push(`${tab} row ${p.row} ${p.error}, so it was skipped.`)
+        notes.push(t('note_skipped', tab, p.row, p.error))
         if (p.id && !p.id.startsWith(META_PREFIX)) remote[tab].set(p.id, { row: p.row, updatedAt: 0, deleted: false, error: p.error })
         continue
       }
@@ -138,7 +139,7 @@ export async function syncOnce(adapter: StorageAdapter, key: CryptoKey, clock: C
       const prior = remote[tab].get(p.id)
       if (prior) {
         // A repeated row: keep the newer copy and clear the older one from the sheet.
-        notes.push(`${tab} row ${p.row} repeats an earlier row, so the older copy was removed.`)
+        notes.push(t('note_repeat', tab, p.row))
         if (prior.updatedAt >= p.updatedAt) { dupClears.push({ tab, row: p.row }); continue }
         dupClears.push({ tab, row: prior.row })
       }
@@ -148,8 +149,8 @@ export async function syncOnce(adapter: StorageAdapter, key: CryptoKey, clock: C
           if (p.content.length > MAX_CONTENT_CHARS) throw new Error('too long')
           r.data = JSON.parse(await decrypt(key, aadOf(tab, p.id), p.content))
         } catch {
-          r.error = 'couldn’t be read (it may have been edited by hand)'
-          notes.push(`${tab} row ${p.row} ${r.error}, so it was skipped.`)
+          r.error = t('row_unreadable')
+          notes.push(t('note_skipped', tab, p.row, r.error))
         }
       }
       remote[tab].set(p.id, r)
@@ -158,12 +159,12 @@ export async function syncOnce(adapter: StorageAdapter, key: CryptoKey, clock: C
   try {
     if (!check || await decrypt(key, aadOf('Settings', CHECK_ID), check) !== CHECK_TEXT) throw new Error('no match')
   } catch {
-    throw new PasscodeError('The passcode doesn’t match this sheet, or the sheet isn’t set up for Simple Budget.')
+    throw new PasscodeError(t('passcode_mismatch'))
   }
   // A sheet saved by a newer copy of the app is not touched: this copy would drop the fields it doesn't know (security-v0.2 4.3).
   const sheetFormat = format && Number.isInteger(format.version) && format.version > 0 ? format.version : 1
   if (sheetFormat > SYNC_FORMAT)
-    throw new RemoteError('This sheet was saved by a newer version of Simple Budget. Reload the app to get the newest version, then sync again.')
+    throw new RemoteError(t('newer_version'))
 
   const merged = await db.transaction('rw', [db.categories, db.budgetItems, db.settings, db.syncRecords], async tx => {
     markTx(tx, 'sync')
@@ -280,7 +281,7 @@ async function mergeLocal(remote: Record<SyncTab, Map<string, Remote>>, now: num
     else if (d === 'pullDelete') { if (v) catDeletes.add(uid); else tombstone('Categories', uid, r!.updatedAt, r) }
     else if (d === 'pull') {
       const rc = readCat(r!.data)
-      if (!rc) { notes.push(`Categories row ${r!.row} has content that isn’t valid, so it was skipped.`); if (v) v.push = true; continue }
+      if (!rc) { notes.push(t('note_invalid', 'Categories', r!.row)); if (v) v.push = true; continue }
       const next: V = { uid, id: v?.id, cat: { ...rc.cat, ...(v ? { id: v.id } : {}) }, parentUid: rc.parentUid, updatedAt: r!.updatedAt, orig: v?.orig, fromRemote: true }
       tree.set(uid, next)
     }
@@ -288,7 +289,7 @@ async function mergeLocal(remote: Record<SyncTab, Map<string, Remote>>, now: num
   }
 
   const revert = (v: V, why: string) => {
-    notes.push(`A category from the sheet (“${v.cat.name}”) ${why}, so it was skipped.`)
+    notes.push(t('note_category', v.cat.name, why))
     if (v.orig) tree.set(v.uid, { ...v.orig, uid: v.uid, orig: v.orig, push: true })
     else tree.delete(v.uid)
   }
@@ -307,7 +308,7 @@ async function mergeLocal(remote: Record<SyncTab, Map<string, Remote>>, now: num
         || (v.id != null && items.some(i => i.categoryId === v.id && itemSurvives(i)))
       if (inUse) {
         catDeletes.delete(uid)
-        notes.push(`“${v.cat.name}” was deleted on another device but still has items or purchases here, so it was kept.`)
+        notes.push(t('note_kept', v.cat.name))
         v.updatedAt = now; v.push = true
         changed = true
       }
@@ -315,15 +316,15 @@ async function mergeLocal(remote: Record<SyncTab, Map<string, Remote>>, now: num
     // Parents must exist; no loops; no deeper than the app supports (security-v0.3 3.1).
     for (const v of [...tree.values()]) {
       if (v.parentUid != null && (!tree.has(v.parentUid) || catDeletes.has(v.parentUid)) && !catDeletes.has(v.uid)) {
-        if (v.fromRemote) revert(v, 'has no parent here')
-        else { notes.push(`“${v.cat.name}” lost its parent on another device, so it was kept.`); catDeletes.delete(v.parentUid!); const p = tree.get(v.parentUid!); if (p) { p.updatedAt = now; p.push = true } }
+        if (v.fromRemote) revert(v, t('row_no_parent'))
+        else { notes.push(t('note_orphan', v.cat.name)); catDeletes.delete(v.parentUid!); const p = tree.get(v.parentUid!); if (p) { p.updatedAt = now; p.push = true } }
         changed = true
       }
     }
     const list = [...tree.values()].filter(v => !catDeletes.has(v.uid))
     const num = new Map(list.map((v, i) => [v.uid, i + 1]))
     const bad = badTreeRows(list.map(v => ({ ...v.cat, id: num.get(v.uid), parentId: v.parentUid == null ? null : num.get(v.parentUid) ?? null })))
-    for (const v of list) if (bad.has(num.get(v.uid)!) && v.fromRemote) { revert(v, 'is nested in a loop or too deep'); changed = true }
+    for (const v of list) if (bad.has(num.get(v.uid)!) && v.fromRemote) { revert(v, t('row_loop')); changed = true }
     if (!changed) break
   }
 
@@ -342,7 +343,7 @@ async function mergeLocal(remote: Record<SyncTab, Map<string, Remote>>, now: num
       let n = 2, name = ''
       do { name = cleanName(`${v.cat.name} (${n++})`) } while (taken.has(slug(name)))
       taken.add(slug(name))
-      notes.push(`Two categories were both named “${v.cat.name}”, so one was renamed “${name}”.`)
+      notes.push(t('note_renamed', v.cat.name, name))
       v.cat = { ...v.cat, name }
       v.updatedAt = now; v.push = true
     }
@@ -400,7 +401,7 @@ async function mergeLocal(remote: Record<SyncTab, Map<string, Remote>>, now: num
       const ri = readItem(r!.data)
       const categoryId = ri && catIdOf(ri.categoryUid)
       if (!ri || categoryId == null) {
-        notes.push(`Purchases row ${r!.row} ${ri ? 'belongs to a category that isn’t here' : 'has content that isn’t valid'}, so it was skipped.`)
+        notes.push(t(ri ? 'note_no_category' : 'note_invalid', 'Purchases', r!.row))
         if (l) pushLocal()
         continue
       }
@@ -422,7 +423,7 @@ async function mergeLocal(remote: Record<SyncTab, Map<string, Remote>>, now: num
   } else if (d === 'pull') {
     const s = readSettings(rs!.data)
     if (!s) {
-      notes.push(`Settings row ${rs!.row} has content that isn’t valid, so it was skipped.`)
+      notes.push(t('note_invalid', 'Settings', rs!.row))
       if (local) pushes.push({ tab: 'Settings', uid: SETTINGS_UID, updatedAt: localAt!, deleted: false, data: settingsContent(cleanSettings(local)) })
     } else {
       const base = cleanSettings(local ?? {})

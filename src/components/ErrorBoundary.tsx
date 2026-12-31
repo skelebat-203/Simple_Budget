@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { Component, useEffect, type ReactNode } from 'react'
 import { announce } from './ui/announcer'
 
@@ -14,18 +15,18 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 
   render() {
     if (!this.state.failed) return this.props.children
-    return <StartupError message="Something went wrong while showing your budget. Your saved data is safe. Reload the page to try again." />
+    return <StartupError message={t('render_error')} />
   }
 }
 
 /** Full-page message used when the app can't start or render. */
 export function StartupError({ message }: { message: string }) {
-  useEffect(() => announce(`Error: The app couldn’t load. ${message}`), [message])
+  useEffect(() => announce(`${t('load_failed_title')}. ${message}`), [message])
   return (
     <main className="main">
-      <h1 className="title">Simple Budget</h1>
+      <h1 className="title">{t('app_name')}</h1>
       <div className="banner">
-        <h2 className="banner-title">Error: The app couldn’t load</h2>
+        <h2 className="banner-title">{t('load_failed_title')}</h2>
         <p>{message}</p>
       </div>
     </main>

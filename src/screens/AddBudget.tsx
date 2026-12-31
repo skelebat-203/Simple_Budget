@@ -1,9 +1,11 @@
+import { t } from '../i18n'
 import { useMemo, useRef, useState } from 'react'
 import { paidAccounts, reconcileBudget } from '../budget/paidFrom'
 import { Button, ErrorSummary, focusFirstError } from '../components/ui'
 import { usePurchaseForm } from '../components/PurchaseForm'
 import { addNewItem, budgetItemRepo, NameTakenError } from '../storage/repository'
-import { displayName, formatAmount, type Calendar, type CatNode } from '../budget/tree'
+import { displayName, formatAmount, showDate, type Calendar, type CatNode } from '../budget/tree'
+import { nameLabel } from '../i18n/names'
 import type { BudgetItem } from '../storage/db'
 import { BudgetTable } from '../components/BudgetTable'
 import { useAnnounce } from '../components/ui/announcer'
@@ -28,7 +30,7 @@ export function AddBudget({ roots, items, calendar, onSaved }: {
   const bannerRef = useRef<HTMLDivElement>(null)
   const [saveError, setSaveError] = useState('')
   // The banner below is visual only; this is the one announcement (single live region).
-  useAnnounce(saved ? `Saved ${saved.what} ${saved.extra} ${saved.info ?? ''}`.replace(/\s+/g, ' ').trim() : '')
+  useAnnounce(saved ? `${t('saved_announce', saved.what)} ${saved.extra} ${saved.info ?? ''}`.replace(/\s+/g, ' ').trim() : '')
   useAnnounce(saveError)
 
   async function save() {
@@ -48,10 +50,10 @@ export function AddBudget({ roots, items, calendar, onSaved }: {
       await whenIdle()
       if (p.kind === 'existing') {
         await budgetItemRepo.add({ categoryId: p.target.cat.id, amount: p.amount, date: p.date, description: p.description, ...(p.paidFrom ? { paidFrom: p.paidFrom } : {}) })
-        setSaved({ what: `${displayName(p.target)}: ${shownAmount} on ${p.date}.`, extra: '' })
+        setSaved({ what: t('saved_line', displayName(p.target), shownAmount, showDate(p.date)), extra: '' })
       } else {
         const { movedFrom: moved, charityMoved } = await addNewItem(p.args)
-        setSaved({ what: `${p.name}: ${shownAmount} on ${p.args.date}.`, extra: moved ? `Your ${moved} estimate moved to ${moved} › Miscellaneous. ${moved} now totals its items.` : '', info: charityMoved ? charityMovedText(charityMoved) : undefined })
+        setSaved({ what: t('saved_line', nameLabel(p.name), shownAmount, showDate(p.args.date)), extra: moved ? t('estimate_moved', nameLabel(moved), nameLabel('Miscellaneous')) : '', info: charityMoved ? charityMovedText(charityMoved) : undefined })
       }
       form.reset()
       onSaved()
@@ -63,7 +65,7 @@ export function AddBudget({ roots, items, calendar, onSaved }: {
       } else {
         // Name and message only; never the record (security-v0.2 8.6).
         console.error('Save failed:', err instanceof Error ? `${err.name}: ${err.message}` : 'unknown')
-        setSaveError('Error: The item wasn’t saved. Check that your device has free storage space, then try again.')
+        setSaveError(t('save_error'))
       }
     } finally {
       setSaving(false)
@@ -72,28 +74,28 @@ export function AddBudget({ roots, items, calendar, onSaved }: {
 
   return (
     <section className="panel" aria-labelledby="add-heading">
-      <h2 id="add-heading" className="sr-only">Add purchase</h2>
+      <h2 id="add-heading" className="sr-only">{t('add_purchase')}</h2>
       <ErrorSummary ref={bannerRef} errors={form.errorList} />
       {saved && (
         <div className="banner banner-success">
-          <p className="banner-title">Saved. Nice work keeping your budget up to date!</p>
+          <p className="banner-title">{t('saved_title')}</p>
           <p>{saved.what}{saved.extra && ` ${saved.extra}`}</p>
         </div>
       )}
       {saved?.info && (
         <div className="banner banner-info">
-          <p className="banner-title">Charity purchases moved</p>
+          <p className="banner-title">{t('charity_moved_title')}</p>
           <p>{saved.info}</p>
         </div>
       )}
       {form.fields}
       <div className="actions actions-end">
         {form.useInFutureField}
-        <Button type="button" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+        <Button type="button" onClick={save} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
       </div>
       {saveError && <p className="error">{saveError}</p>}
       {/* Today's Day table (v0.7 step 12): each purchase has an Update button (Item, Amount, Description, Date; Delete) (v0.7 step 15d). */}
-      <h3 id="add-day-heading" className="add-day-heading">Today’s purchases</h3>
+      <h3 id="add-day-heading" className="add-day-heading">{t('todays_purchases')}</h3>
       <BudgetTable idBase="add-day" headingLevel={4} roots={roots} items={items} reconciled={reconciled} range="day" showEstimates={false} calendar={calendar} onChanged={onSaved} pageHead />
     </section>
   )

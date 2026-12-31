@@ -305,8 +305,8 @@ export async function run(check: Check) {
     + '<table:table-cell table:number-columns-repeated="2"/><table:covered-table-cell table:number-columns-repeated="2"/>' + '<table:table-cell/>' + amount(5) + '<table:table-cell/>' + amount(15))))))
   const lossyLost = plan(lossy, seeded).lostValues
   check(lossyLost.cells === 2 && lossyLost.sheets.join() === 'Sep', 'ODS with empty covered cells in the amount area: warns about 2 cells in Sep')
-  check(lostValuesText(lostO.cells, lostO.sheets) === `This .ods file has ${ODS_LOST_IN_DATA} cells that look empty because of merged cells. Sheets: Jan, Feb, Mar and 9 more. LibreOffice can drop values under merges when it saves. Totals may be too low. Check the totals below, or save the file as .xlsx and import that.`
-    && lostValuesText(1, ['Sep']).startsWith('This .ods file has 1 cell that looks empty because of merged cells. Sheet: Sep. ') && LOST_VALUES_TITLE === 'Some values may be missing', 'lost-values warning text')
+  check(lostValuesText(lostO.cells, lostO.sheets) === `Cells in this .ods file that look empty because of merged cells: ${ODS_LOST_IN_DATA}. Sheets: Jan, Feb, Mar and 9 more. LibreOffice can drop values under merges when it saves. Totals may be too low. Check the totals below, or save the file as .xlsx and import that.`
+    && lostValuesText(1, ['Sep']).startsWith('Cells in this .ods file that look empty because of merged cells: 1. Sheets: Sep. ') && LOST_VALUES_TITLE === 'Some values may be missing', 'lost-values warning text')
   const fc = plan(await read('formula.csv', ff['formula.csv']), seeded)
   check(fc.purchases.every(x => typeof x.amount === 'number') && fc.notImported.length > 0 && fc.rows.every(r => r.warnings.every(w => !w.includes('+5'))), 'CSV formula text is listed as not imported, with no row warning')
   // The 0017 report on a small messy file: items once for all sheets, bulk and per-sheet choices, grouped checks, cleaned names, close matches.

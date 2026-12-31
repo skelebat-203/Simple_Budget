@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from './Button'
 import { useAnnounce } from './announcer'
@@ -66,10 +67,10 @@ export function Dialog({ id, title, children, buttons, confirm, form, onClose, c
   useAnnounce(form?.error ?? '')
   const ref = useRef<HTMLDialogElement>(null)
   const pressedBackdrop = useRef(false)
-  const cancel = <Button type="button" className="secondary" onClick={onClose}>Cancel</Button>
+  const cancel = <Button type="button" className="secondary" onClick={onClose}>{t('cancel')}</Button>
   const formId = `${id}-form`
   const submit = form && <Button type="submit" form={formId} disabled={form.busy}>{form.submitLabel}</Button>
-  const footer = confirm ? <>{cancel}<Button type="button" className={confirm.danger ? 'confirm-ok danger' : 'confirm-ok'} onClick={confirm.onConfirm}>{confirm.label ?? 'Confirm'}</Button></>
+  const footer = confirm ? <>{cancel}<Button type="button" className={confirm.danger ? 'confirm-ok danger' : 'confirm-ok'} onClick={confirm.onConfirm}>{confirm.label ?? t('confirm')}</Button></>
     : form ? (form.endButton ? <><span className="actions">{cancel}{submit}</span>{form.endButton}</> : <>{cancel}{submit}</>)
     : buttons
   const kind = confirm ? 'confirm-dialog' : form ? 'form-dialog' : ''
@@ -111,7 +112,7 @@ export function Dialog({ id, title, children, buttons, confirm, form, onClose, c
         f[next].focus()
       }}>
       {closeButton && (
-        <button type="button" className="dialog-close" aria-label="Close" onClick={onClose}>
+        <button type="button" className="dialog-close" aria-label={t('close')} onClick={onClose}>
           <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4l12 12M16 4L4 16" /></svg>
         </button>
       )}

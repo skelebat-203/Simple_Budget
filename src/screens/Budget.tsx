@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BudgetItem, Range } from '../storage/db'
 import { isoDate, parseIso, periodsFor, rangeHasEstimates, shiftRange, type Calendar, type CatNode, type Period } from '../budget/tree'
@@ -11,10 +12,10 @@ import { Button, Toggle } from '../components/ui'
 
 /** Day lists the chosen day's purchases (0019 §6). Today's are also under the Add purchase form. */
 const RANGES: { value: Range; label: string }[] = [
-  { value: 'day', label: 'Day' },
-  { value: 'week', label: 'Week' },
-  { value: 'month', label: 'Month' },
-  { value: 'annual', label: 'Annual' },
+  { value: 'day', label: t('range_day') },
+  { value: 'week', label: t('range_week') },
+  { value: 'month', label: t('range_month') },
+  { value: 'annual', label: t('range_annual') },
 ]
 
 const Chevron = ({ dir }: { dir: 'left' | 'right' }) => (
@@ -24,7 +25,7 @@ const Chevron = ({ dir }: { dir: 'left' | 'right' }) => (
 )
 
 /** Noun for the Previous / Next button names. */
-const UNIT: Record<Range, string> = { day: 'day', week: 'week', month: 'month', annual: 'year' }
+const UNIT = { day: 'day', week: 'week', month: 'month', annual: 'year' } as const
 
 /** The Annual table's columns are calendar months, so its Left Over and draws are worked in calendar months, whatever Month boundaries says. With whole-week months a Month row and its Annual cell can therefore differ, as the two tables' own rows already do. */
 const annualMonths = (c: Calendar): Calendar => ({ ...c, monthBoundary: 'calendar' })
@@ -53,7 +54,7 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
   const pickerButton = useRef<HTMLButtonElement>(null)
   const { columns, total, navTitle } = periodsFor(range, anchor, calendar)
   const rolling = range === 'annual' && calendar.annualColumns === 'rolling'
-  const unit = rolling ? '12 months' : UNIT[range]
+  const unit = rolling ? 'rolling' : UNIT[range]
   /** Annual: Incidentals items bought in few months are counted in the Misc row (0019 §8). */
   const misc = range === 'annual' ? groupMisc(roots, items, columns, calendar.miscMonths) : null
   const shown = total ?? columns[0]
@@ -86,29 +87,29 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
   const pick = (v: string) => { if (v && v >= bounds.min && v <= bounds.max) setAnchor(parseIso(v)) }
   return (
     <section className="panel wide" aria-labelledby="budget-heading">
-      <h2 id="budget-heading" className="sr-only">Budget</h2>
+      <h2 id="budget-heading" className="sr-only">{t('budget')}</h2>
       <div className="toolbar">
-        <Toggle four name="Range" options={RANGES} value={range} onChange={onRangeChange} />
+        <Toggle four name={t('range')} options={RANGES} value={range} onChange={onRangeChange} />
       </div>
       <div className="date-row">
-        <nav className="toolbar" aria-label="Date range">
+        <nav className="toolbar" aria-label={t('date_range')}>
           <Button type="button" className="secondary icon" disabled={shown.from <= bounds.min} onClick={() => setAnchor(prev)}
-            aria-label={`Previous ${unit}`}>
+            aria-label={t(`prev_${unit}`)}>
             <Chevron dir="left" />
           </Button>
           {/* The title opens the browser calendar; the date input is a hidden helper the calendar attaches to. */}
           <span className="date-nav-title">
             <button type="button" className="btn secondary" ref={pickerButton} id="nav_date-button"
-              aria-label={`${navTitle}, choose a date`} onClick={openCalendar}>
+              aria-label={t('choose_date', navTitle)} onClick={openCalendar}>
               {navTitle}
             </button>
             <input type="date" ref={dateInput} id="nav_date" className={fallback ? 'input' : 'date-helper'}
-              tabIndex={fallback ? 0 : -1} aria-hidden={fallback ? undefined : true} aria-label={rolling ? 'Go to date: shows the 12 months that end with its month' : `Go to date: shows the ${UNIT[range]} that contains it`}
+              tabIndex={fallback ? 0 : -1} aria-hidden={fallback ? undefined : true} aria-label={t(rolling ? 'goto_rolling' : `goto_${range}`)}
               min={bounds.min} max={bounds.max} value={isoDate(anchor)}
               onChange={e => { pick(e.target.value); if (!fallback) pickerButton.current?.focus() }} />
           </span>
           <Button type="button" className="secondary icon" disabled={shown.to >= bounds.max} onClick={() => setAnchor(next)}
-            aria-label={`Next ${unit}`}>
+            aria-label={t(`next_${unit}`)}>
             <Chevron dir="right" />
           </Button>
         </nav>
@@ -121,10 +122,10 @@ export function Budget({ roots, items, range, onRangeChange, calendar, onChanged
             {rangeHasEstimates(range) && (
               <label className="check">
                 <input type="checkbox" checked={showEstimates} onChange={e => setShowEstimates(e.target.checked)} />
-                Show estimates
+                {t('show_estimates')}
               </label>
             )}
-            {withBalances && <Button type="button" className="secondary small" id="balances-button" aria-haspopup="dialog" onClick={() => setBalancesOpen(true)}>Balances</Button>}
+            {withBalances && <Button type="button" className="secondary small" id="balances-button" aria-haspopup="dialog" onClick={() => setBalancesOpen(true)}>{t('balances')}</Button>}
           </div>
         )} />
       {balancesOpen && <Balances roots={roots} items={items} calendar={calendar} onSaved={onChanged} onClose={() => setBalancesOpen(false)} />}

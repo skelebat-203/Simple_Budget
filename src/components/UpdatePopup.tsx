@@ -1,3 +1,4 @@
+import { note, t } from '../i18n'
 import { Dialog } from './ui'
 import type { Updates } from '../updates/updates'
 
@@ -5,18 +6,18 @@ import type { Updates } from '../updates/updates'
 export function UpdatePopup({ updates, version, onClose }: { updates: Updates, version: string, onClose: () => void }) {
   const many = updates.releases.length > 1
   return (
-    <Dialog id="update-popup" title="What’s new" className="update-popup" closeButton onClose={onClose}>
-      <p className="update-sub">Version {version}</p>
+    <Dialog id="update-popup" title={t('whats_new')} className="update-popup" closeButton onClose={onClose}>
+      <p className="update-sub">{t('version_n', version)}</p>
       {updates.releases.map(r => (
         <div key={r.version}>
-          <h3>{many ? `Changes in ${r.version}` : 'Changes'}</h3>
-          <ul className="update-list">{r.changes.map(c => <li key={c}>{c}</li>)}</ul>
+          <h3>{many ? t('changes_in', r.version) : t('changes')}</h3>
+          <ul className="update-list">{r.changes.map(c => <li key={c}>{note(c)}</li>)}</ul>
         </div>
       ))}
       {updates.knownIssues.length > 0 && (
         <div className="update-issues">
-          <h3>Known Issues</h3>
-          <ul className="update-list">{updates.knownIssues.map(i => <li key={i.id}>{i.text}</li>)}</ul>
+          <h3>{t('known_issues')}</h3>
+          <ul className="update-list">{updates.knownIssues.map(i => <li key={i.id}>{note(i.text)}</li>)}</ul>
         </div>
       )}
     </Dialog>
